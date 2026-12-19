@@ -118,6 +118,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+.scroll-shadow-y {
+  background:
+    linear-gradient(var(--bg-surface) 30%, transparent) top / 100% 1.75rem
+    no-repeat local,
+    linear-gradient(transparent, var(--bg-surface) 70%) bottom / 100% 1.75rem
+    no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgb(19 42 46 / 0.12), transparent)
+    top / 100% 0.6rem no-repeat scroll,
+    radial-gradient(
+      farthest-side at 50% 100%,
+      rgb(19 42 46 / 0.12),
+      transparent
+    )
+    bottom / 100% 0.6rem no-repeat scroll,
+    var(--bg-surface);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

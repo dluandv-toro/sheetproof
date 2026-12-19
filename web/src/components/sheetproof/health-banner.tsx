@@ -55,7 +55,8 @@ export function HealthBanner() {
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b border-hairline pb-4">
         <div className="space-y-1">
           <CardTitle className="text-base font-semibold text-ink">
-            Trạng thái kết nối qua proxy Next.js (`/api/health`)
+            Trạng thái kết nối qua proxy Next.js (
+            <code className="font-mono text-sm">/api/health</code>)
           </CardTitle>
           <CardDescription className="text-ink-muted">
             Mọi request từ trình duyệt đi qua rewrite proxy tới FastAPI để tránh

@@ -2,14 +2,20 @@ import {
   AlertTriangle,
   CheckCircle2,
   Database,
+  HelpCircle,
   Info,
   Layers,
   RotateCcw,
+  Scale,
   ShieldAlert,
   XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import type { SemanticLayerStatus, TrapSeverity } from "@/lib/types";
+import type {
+  ResponseStatus,
+  SemanticLayerStatus,
+  TrapSeverity,
+} from "@/lib/types";
 
 const SEVERITY_META: Record<
   TrapSeverity,
@@ -168,5 +174,49 @@ export function SemanticLayerBadge({
         </Badge>
       )}
     </div>
+  );
+}
+
+const RESPONSE_STATUS_META: Record<
+  ResponseStatus,
+  {
+    label: string;
+    className: string;
+    Icon: typeof CheckCircle2;
+  }
+> = {
+  answered: {
+    label: "Đã kiểm chứng",
+    className: "border-verified-border bg-verified-bg text-verified",
+    Icon: CheckCircle2,
+  },
+  abstain: {
+    label: "Chưa đủ đồng thuận",
+    className: "border-warning-border bg-warning-bg text-warning",
+    Icon: Scale,
+  },
+  unanswerable: {
+    label: "Chưa đủ dữ liệu để trả lời",
+    className: "border-info-border bg-info-bg text-info",
+    Icon: HelpCircle,
+  },
+  error: {
+    label: "Không thể hoàn tất truy vấn",
+    className: "border-danger-border bg-danger-bg text-danger",
+    Icon: XCircle,
+  },
+};
+
+export function ResponseStatusBadge({ status }: { status: ResponseStatus }) {
+  const cfg = RESPONSE_STATUS_META[status] ?? RESPONSE_STATUS_META.error;
+  const Icon = cfg.Icon;
+  return (
+    <Badge
+      variant="outline"
+      className={`gap-1 whitespace-nowrap font-medium ${cfg.className}`}
+    >
+      <Icon className="size-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      {cfg.label}
+    </Badge>
   );
 }

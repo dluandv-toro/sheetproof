@@ -72,8 +72,12 @@ export function DeleteWorkspaceDialog({
             <span className="rounded bg-recessed px-1.5 py-0.5 font-mono text-xs font-semibold text-ink">
               {workspaceId ?? ""}
             </span>{" "}
-            cùng toàn bộ `shop.duckdb`, `meta.json`, `traps.json` và
-            `rulebook.md`. Thao tác này không thể hoàn tác.
+            cùng toàn bộ{" "}
+            <code className="font-mono text-xs text-ink">shop.duckdb</code>,{" "}
+            <code className="font-mono text-xs text-ink">meta.json</code>,{" "}
+            <code className="font-mono text-xs text-ink">traps.json</code> và{" "}
+            <code className="font-mono text-xs text-ink">rulebook.md</code>.
+            Thao tác này không thể hoàn tác.
           </DialogDescription>
         </DialogHeader>
 

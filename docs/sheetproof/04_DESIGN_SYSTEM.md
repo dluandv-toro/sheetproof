@@ -229,9 +229,10 @@ Desktop chia 2 cột: **Trái ~42%** (luồng hội thoại + composer IME-safe 
 
 ---
 
-## 7. Lộ trình Triển khai `web/` (Pass 2 – Pass 5)
+## 7. Lộ trình Triển khai `web/` (Pass 2 – Pass 5 — Hoàn tất v1)
 
-- **Pass 2**: Khởi tạo `web/` (`fnm` + `pnpm`, Next.js App Router, Tailwind CSS, `shadcn/ui`, Biome, CodeMirror 6 modular, `@tanstack/react-table`, `react-markdown`), cấu hình `next.config.ts` (`rewrites` + `proxyTimeout` + kiểm tra upload 50 MB), cập nhật `.gitignore` (`web/node_modules/`, `web/.next/`, `web/out/`), tạo `src/lib/types.ts`, `api.ts`, `format.ts`.
-- **Pass 3**: Dựng màn **(a) Workspace & Data-Trap Audit** (Upload Dialog, Delete Confirm Dialog, `STATUS_FINGERPRINTS`, `EXCLUDED_SUMMARY_ROWS`, Rulebook viewer, Schema tables).
-- **Pass 4**: Dựng màn **(b) Q&A Workbench** (IME-safe Enter composer, `vote_groups`/`alternative_proofs` khi `abstain`, SQL Proof + Evidence Table, Read-only SQL Playground với CodeMirror 6).
-- **Pass 5**: Kiểm thử E2E trên trình duyệt thật với `shop_test` (`dev_001`) + cập nhật tóm tắt stack/lệnh verify FE vào `AGENTS.md`.
+- **Pass 1** *(Done)*: Tạo tài liệu Design System & Wireframes (`04_DESIGN_SYSTEM.md`).
+- **Pass 2** *(Done)*: Khởi tạo `web/` (`fnm` + `pnpm`, Next.js App Router, Tailwind CSS v4, `shadcn/ui` v4, Biome, CodeMirror 6 modular, `@tanstack/react-table` v9, `react-markdown`), cấu hình `next.config.ts` (`rewrites` + `proxyTimeout: 300_000` + `proxyClientMaxBodySize: "60mb"`), cập nhật `.gitignore` (`/workspaces/`, `web/node_modules/`, `web/.next/`, `web/out/`), tạo `src/lib/types.ts`, `api.ts`, `format.ts`.
+- **Pass 3** *(Done)*: Màn **(a) Workspace & Data-Trap Audit** (`/`, `/workspaces/[id]`: Upload Dialog, Delete Confirm Dialog, `STATUS_FINGERPRINTS`, `EXCLUDED_SUMMARY_ROWS`, Rulebook viewer, Schema tables).
+- **Pass 4** *(Done)*: Màn **(b) Q&A Workbench** (`/workspaces/[id]/ask`: IME-safe Enter composer, `vote_groups`/`alternative_proofs` khi `abstain`, SQL Proof + Evidence Table, Read-only SQL Playground với CodeMirror 6).
+- **Pass 5** *(Done)*: Kiểm thử E2E trên trình duyệt thật với `shop_test` (`dev_001`) ở desktop `1440×900` và mobile `390×844` + đồng bộ stack/lệnh verify FE vào root `AGENTS.md`.

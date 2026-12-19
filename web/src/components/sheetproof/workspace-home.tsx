@@ -56,9 +56,10 @@ export function WorkspaceHome() {
               Chưa có sổ dữ liệu nào
             </h2>
             <p className="max-w-xl text-sm text-ink-muted">
-              Tải lên file Excel (`.xlsx`), CSV hoặc SQLite bán hàng. SheetProof
-              sẽ nạp phi phá hủy vào DuckDB 2.0 và quét cảnh báo ngay trong vài
-              giây.
+              Tải lên file Excel{" "}
+              <code className="font-mono text-xs text-ink">.xlsx</code>, CSV
+              hoặc SQLite bán hàng. SheetProof sẽ nạp phi phá hủy vào DuckDB 2.0
+              và quét cảnh báo ngay trong vài giây.
             </p>
           </div>
 
@@ -73,8 +74,11 @@ export function WorkspaceHome() {
                 Quét bẫy 0-LLM
               </div>
               <p className="text-xs leading-relaxed text-ink-muted">
-                Tách dòng tổng cộng/footer sang bảng `__excluded` và phát hiện
-                nhãn trạng thái mơ hồ.
+                Tách dòng tổng cộng/footer sang bảng{" "}
+                <code className="font-mono text-[11px] text-ink">
+                  __excluded
+                </code>{" "}
+                và phát hiện nhãn trạng thái mơ hồ.
               </p>
             </div>
             <div className="rounded-md border border-hairline bg-canvas p-3.5 space-y-1">

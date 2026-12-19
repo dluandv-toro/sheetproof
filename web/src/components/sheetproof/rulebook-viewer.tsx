@@ -40,7 +40,9 @@ export function RulebookViewer({
           Sổ này chưa đính kèm rulebook
         </h2>
         <p className="max-w-md text-xs leading-relaxed text-ink-muted">
-          Khi tải sổ mới, bạn có thể đính kèm file `.md`/`.txt` hoặc dán quy tắc
+          Khi tải sổ mới, bạn có thể đính kèm file{" "}
+          <code className="font-mono text-[11px]">.md</code>/
+          <code className="font-mono text-[11px]">.txt</code> hoặc dán quy tắc
           nghiệp vụ. SheetProof luôn lưu nguyên văn chỉ đọc và không tự ý ghi
           đè.
         </p>

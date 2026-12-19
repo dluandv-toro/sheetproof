@@ -242,7 +242,11 @@ export function UploadWorkspaceDialog({
               File dữ liệu bán hàng <span className="text-danger">*</span>
             </label>
             <p id={`${baseId}-files-hint`} className="text-xs text-ink-muted">
-              Hỗ trợ `.xlsx`, `.csv`, `.sqlite`/`.db` (và `README.md` đi kèm).
+              Hỗ trợ <code className="font-mono text-[11px]">.xlsx</code>,{" "}
+              <code className="font-mono text-[11px]">.csv</code>,{" "}
+              <code className="font-mono text-[11px]">.sqlite</code>/
+              <code className="font-mono text-[11px]">.db</code> (và{" "}
+              <code className="font-mono text-[11px]">README.md</code> đi kèm).
               Tổng dung lượng tối đa 50 MB.
             </p>
             <button
@@ -594,8 +598,9 @@ export function UploadWorkspaceDialog({
                   Dựng sẵn view ngữ nghĩa (tốn LLM, mặc định tắt)
                   {!llmConfigured && (
                     <span className="mt-0.5 block text-warning">
-                      Chưa cấu hình LLM trong `.env` — nếu bật tùy chọn này máy
-                      chủ sẽ trả HTTP 503.
+                      Chưa cấu hình LLM trong{" "}
+                      <code className="font-mono text-[11px]">.env</code> — nếu
+                      bật tùy chọn này máy chủ sẽ trả HTTP 503.
                     </span>
                   )}
                 </span>

@@ -11,6 +11,7 @@ import {
   TableProperties,
   Trash2,
 } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RulebookViewer } from "@/components/sheetproof/rulebook-viewer";
 import { SchemaTablesPanel } from "@/components/sheetproof/schema-tables-panel";
@@ -18,7 +19,7 @@ import { SemanticLayerBadge } from "@/components/sheetproof/status-badge";
 import { TrapAuditPanel } from "@/components/sheetproof/trap-audit-panel";
 import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError, getWorkspace } from "@/lib/api";
 import { formatDurationMs, formatNumber } from "@/lib/format";
@@ -96,7 +97,10 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
           strokeWidth={1.75}
           aria-hidden="true"
         />
-        <AlertTitle>Không mở được sổ dữ liệu `{workspaceId}`</AlertTitle>
+        <AlertTitle>
+          Không mở được sổ dữ liệu{" "}
+          <code className="font-mono text-sm">{workspaceId}</code>
+        </AlertTitle>
         <AlertDescription className="mt-2 space-y-3 text-danger/90">
           <p>{error ?? "Không có dữ liệu trả về."}</p>
           <Button
@@ -140,8 +144,11 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
                 <>
                   <span>•</span>
                   <span>
-                    {formatNumber(stats.excludedCount)} dòng đã tách
-                    (`__excluded`)
+                    {formatNumber(stats.excludedCount)} dòng đã tách (
+                    <code className="rounded bg-recessed px-1 py-0.5 font-mono text-[11px] text-ink">
+                      __excluded
+                    </code>
+                    )
                   </span>
                 </>
               )}
@@ -201,19 +208,20 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
               Xóa sổ
             </Button>
 
-            <Button
-              type="button"
-              size="sm"
-              disabled
-              className="whitespace-nowrap opacity-65"
+            <Link
+              href={`/workspaces/${encodeURIComponent(ws.workspace_id)}/ask`}
+              className={buttonVariants({
+                size: "sm",
+                className: "whitespace-nowrap",
+              })}
             >
               <MessageSquareText
                 className="size-3.5"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
-              Hỏi đáp &amp; Bằng chứng (Pass 4)
-            </Button>
+              Hỏi đáp &amp; Bằng chứng
+            </Link>
           </div>
         </div>
       </section>
