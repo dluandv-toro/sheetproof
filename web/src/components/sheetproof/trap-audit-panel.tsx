@@ -2,10 +2,7 @@
 
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-  SeverityBadge,
-  StatusClassificationBadge,
-} from "@/components/sheetproof/status-badge";
+import { StatusClassificationBadge } from "@/components/sheetproof/status-badge";
 import {
   Collapsible,
   CollapsibleContent,
@@ -14,10 +11,27 @@ import {
 import { formatCellValue, formatDateSpan, formatNumber } from "@/lib/format";
 import type { TrapSeverity, TrapWarning } from "@/lib/types";
 
-const SEVERITY_RANK: Record<TrapSeverity, number> = {
-  high: 0,
-  warning: 1,
-  info: 2,
+const SEVERITY_ORDER: TrapSeverity[] = ["high", "warning", "info"];
+
+const GROUP_META: Record<
+  TrapSeverity,
+  { label: string; dotClass: string; textClass: string }
+> = {
+  high: {
+    label: "Cần xử lý",
+    dotClass: "bg-danger",
+    textClass: "text-danger",
+  },
+  warning: {
+    label: "Cần lưu ý",
+    dotClass: "bg-warning",
+    textClass: "text-warning",
+  },
+  info: {
+    label: "Thông tin",
+    dotClass: "bg-info",
+    textClass: "text-info",
+  },
 };
 
 const EXCLUDED_REASON_VI: Record<string, string> = {
@@ -51,7 +65,7 @@ function StatusFingerprintsTable({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide/tall tables
       tabIndex={0}
       aria-label={label}
-      className="max-h-[380px] overflow-auto border-t border-hairline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="max-h-[380px] overflow-auto border-t border-subtle-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <table className="w-full border-separate border-spacing-0 text-xs">
         <thead className="sticky top-0 z-10 bg-[#fafaf8]">
@@ -295,43 +309,46 @@ function GenericSampleTable({
   );
 }
 
-function TrapCard({ trap }: { trap: TrapWarning }) {
+/** Linear-style flat trap row inside a grouped severity surface. */
+function TrapRow({ trap }: { trap: TrapWarning }) {
   const isStatusFp = trap.code === "STATUS_FINGERPRINTS";
   const isExcluded =
     trap.code === "EXCLUDED_SUMMARY_ROWS" ||
     trap.code === "DUPLICATE_EXPORT_ROWS";
   const hasSamples = trap.sample_rows && trap.sample_rows.length > 0;
+  const meta = GROUP_META[trap.severity] ?? GROUP_META.info;
 
   return (
-    <article className="overflow-hidden rounded-lg border border-hairline bg-surface">
-      <div className="space-y-1.5 px-4 py-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <SeverityBadge severity={trap.severity} />
-            <span className="text-ink-muted/50">·</span>
+    <article className="bg-surface">
+      <div className="px-4 py-3 transition-colors hover:bg-recessed/25">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span
+              className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
+              aria-hidden="true"
+            />
             <code className="font-mono text-[11px] text-ink-muted">
               {trap.code}
             </code>
+            <h3 className="text-sm font-medium text-ink">{trap.title}</h3>
             {trap.table && (
-              <>
-                <span className="text-ink-muted/50">·</span>
-                <span className="truncate font-mono text-[11px] text-ink-muted">
-                  {trap.table}
-                  {trap.column ? `.${trap.column}` : ""}
-                </span>
-              </>
+              <span className="truncate font-mono text-[11px] text-ink-muted">
+                · {trap.table}
+                {trap.column ? `.${trap.column}` : ""}
+              </span>
             )}
           </div>
 
           {trap.affected_rows > 0 && (
-            <span className="shrink-0 font-mono text-xs font-medium text-ink tabular-nums whitespace-nowrap">
+            <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">
               {formatNumber(trap.affected_rows)} dòng
             </span>
           )}
         </div>
 
-        <h3 className="text-sm font-semibold text-ink">{trap.title}</h3>
-        <p className="text-xs leading-relaxed text-ink-muted">{trap.detail}</p>
+        <p className="mt-1 pl-4 text-xs leading-relaxed text-ink-muted">
+          {trap.detail}
+        </p>
       </div>
 
       {hasSamples && isStatusFp && (
@@ -388,15 +405,6 @@ function TrapCard({ trap }: { trap: TrapWarning }) {
 export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
   const [filter, setFilter] = useState<"all" | TrapSeverity>("all");
 
-  const sorted = useMemo(() => {
-    return [...traps].sort((a, b) => {
-      const rankDiff =
-        (SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9);
-      if (rankDiff !== 0) return rankDiff;
-      return (b.affected_rows ?? 0) - (a.affected_rows ?? 0);
-    });
-  }, [traps]);
-
   const counts = useMemo(() => {
     let high = 0;
     let warning = 0;
@@ -409,10 +417,17 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
     return { all: traps.length, high, warning, info };
   }, [traps]);
 
-  const filtered = useMemo(() => {
-    if (filter === "all") return sorted;
-    return sorted.filter((t) => t.severity === filter);
-  }, [filter, sorted]);
+  const grouped = useMemo(() => {
+    const severities = filter === "all" ? SEVERITY_ORDER : [filter];
+    return severities
+      .map((sev) => ({
+        severity: sev,
+        items: traps
+          .filter((t) => t.severity === sev)
+          .sort((a, b) => (b.affected_rows ?? 0) - (a.affected_rows ?? 0)),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [filter, traps]);
 
   if (traps.length === 0) {
     return (
@@ -447,7 +462,7 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
   ];
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-4 text-xs">
           {filterItems.map((item) => {
@@ -478,18 +493,38 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
         </span>
       </div>
 
-      {filtered.length === 0 ? (
+      {grouped.length === 0 ? (
         <div className="rounded-lg border border-hairline bg-surface px-4 py-8 text-center text-xs text-ink-muted">
           Không có cảnh báo nào ở mức độ này.
         </div>
       ) : (
-        <div className="space-y-3">
-          {filtered.map((trap, idx) => (
-            <TrapCard
-              key={`${trap.code}-${trap.table ?? ""}-${trap.column ?? ""}-${idx}`}
-              trap={trap}
-            />
-          ))}
+        <div className="space-y-5">
+          {grouped.map((group) => {
+            const meta = GROUP_META[group.severity];
+            return (
+              <section key={group.severity} className="space-y-2">
+                <div className="flex items-center gap-2 px-1 text-xs font-medium text-ink">
+                  <span
+                    className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
+                    aria-hidden="true"
+                  />
+                  <span>{meta.label}</span>
+                  <span className="font-mono text-[11px] font-normal text-ink-muted tabular-nums">
+                    {formatNumber(group.items.length)}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
+                  {group.items.map((trap, idx) => (
+                    <TrapRow
+                      key={`${trap.code}-${trap.table ?? ""}-${trap.column ?? ""}-${idx}`}
+                      trap={trap}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

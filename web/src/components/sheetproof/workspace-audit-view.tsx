@@ -5,6 +5,7 @@ import {
   Database,
   Loader2,
   MessageSquareText,
+  MoreHorizontal,
   RefreshCw,
   Trash2,
 } from "lucide-react";
@@ -17,6 +18,13 @@ import { TrapAuditPanel } from "@/components/sheetproof/trap-audit-panel";
 import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError, getWorkspace } from "@/lib/api";
 import { formatDurationMs, formatNumber } from "@/lib/format";
@@ -117,7 +125,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="space-y-5">
-      {/* Flat ledger header */}
+      {/* Flat ledger header with single primary action + overflow menu */}
       <header className="flex flex-wrap items-end justify-between gap-4 pb-1">
         <div className="min-w-0 space-y-1.5">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
@@ -160,38 +168,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => void loadWorkspace()}
-            disabled={loading}
-            className="cursor-pointer text-ink-muted hover:bg-recessed hover:text-ink whitespace-nowrap"
-          >
-            <RefreshCw
-              className={`size-3.5 ${loading ? "animate-spin" : ""}`}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            Làm mới
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => requestDelete(ws.workspace_id)}
-            className="cursor-pointer text-ink-muted hover:bg-danger-bg hover:text-danger whitespace-nowrap"
-          >
-            <Trash2
-              className="size-3.5"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            Xóa sổ
-          </Button>
-
+        <div className="flex items-center gap-2">
           <Link
             href={`/workspaces/${encodeURIComponent(ws.workspace_id)}/ask`}
             className={buttonVariants({
@@ -207,18 +184,58 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
             />
             Hỏi đáp &amp; Bằng chứng
           </Link>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label="Tác vụ khác cho sổ dữ liệu"
+                  className="cursor-pointer border-hairline bg-surface text-ink-muted hover:bg-recessed hover:text-ink"
+                />
+              }
+            >
+              <MoreHorizontal
+                className="size-4"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onClick={() => void loadWorkspace()}
+                disabled={loading}
+              >
+                <RefreshCw
+                  className={loading ? "animate-spin" : ""}
+                  aria-hidden="true"
+                />
+                Làm mới
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => requestDelete(ws.workspace_id)}
+                className="text-danger data-highlighted:bg-danger-bg data-highlighted:text-danger"
+              >
+                <Trash2 aria-hidden="true" />
+                Xóa sổ
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
-      {/* Clean underline tabs */}
+      {/* Clean underline tabs (no vertical scrollbar) */}
       <Tabs defaultValue="traps" className="space-y-4">
         <TabsList
           variant="line"
-          className="h-auto w-full max-w-full justify-start gap-4 overflow-x-auto rounded-none border-b border-hairline bg-transparent p-0 sm:gap-5"
+          className="h-auto w-full max-w-full justify-start gap-5 rounded-none border-b border-hairline bg-transparent p-0"
         >
           <TabsTrigger
             value="traps"
-            className="cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-[-1px]"
+            className="flex-none cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
           >
             <span>Kiểm tra dữ liệu</span>
             <span className="ml-1 font-mono text-xs text-ink-muted tabular-nums">
@@ -228,14 +245,14 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
 
           <TabsTrigger
             value="rulebook"
-            className="cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-[-1px]"
+            className="flex-none cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
           >
             Rulebook nguyên văn
           </TabsTrigger>
 
           <TabsTrigger
             value="schema"
-            className="cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-[-1px]"
+            className="flex-none cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
           >
             <span>Cấu trúc bảng</span>
             <span className="ml-1 font-mono text-xs text-ink-muted tabular-nums">

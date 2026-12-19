@@ -10,7 +10,7 @@ async function WorkspaceAskBody({
   const { id } = await params;
   const workspaceId = decodeURIComponent(id);
   return (
-    <WorkspaceShell activeWorkspaceId={workspaceId}>
+    <WorkspaceShell activeWorkspaceId={workspaceId} fullBleed viewportLocked>
       <QaWorkbench workspaceId={workspaceId} />
     </WorkspaceShell>
   );

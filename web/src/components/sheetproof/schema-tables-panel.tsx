@@ -1,7 +1,6 @@
 "use client";
 
 import { AlertTriangle, Archive, Database } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { formatNumber } from "@/lib/format";
 import type { WorkspaceMeta } from "@/lib/types";
 
@@ -10,25 +9,23 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
   const excludedEntries = Object.entries(meta.excluded_tables ?? {});
 
   return (
-    <div className="space-y-6">
-      {/* Main tables */}
+    <div className="space-y-7">
+      {/* Main tables — dbt Docs minimal style */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink">
-            Bảng dữ liệu chính ({formatNumber(tables.length)})
-          </h2>
-        </div>
+        <h2 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+          Bảng dữ liệu chính ({formatNumber(tables.length)})
+        </h2>
 
         {tables.map((tbl) => (
           <article
             key={tbl.name}
             className="overflow-hidden rounded-lg border border-hairline bg-surface"
           >
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline bg-recessed/35 px-4 py-3">
-              <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-subtle-border px-4 py-3">
+              <div className="min-w-0 space-y-0.5">
                 <div className="flex min-w-0 items-center gap-2">
                   <Database
-                    className="size-4 shrink-0 text-verified"
+                    className="size-3.5 shrink-0 text-verified"
                     strokeWidth={1.75}
                     aria-hidden="true"
                   />
@@ -36,29 +33,19 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                     {tbl.name}
                   </h3>
                 </div>
-                <p className="truncate font-mono text-xs text-ink-muted">
+                <p className="truncate font-mono text-[11px] text-ink-muted">
                   Nguồn: {tbl.source}
                 </p>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <Badge
-                  variant="outline"
-                  className="border-hairline bg-surface font-mono text-xs text-ink tabular-nums whitespace-nowrap"
-                >
-                  {formatNumber(tbl.rows)} dòng
-                </Badge>
-                <Badge
-                  variant="outline"
-                  className="border-hairline bg-surface font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap"
-                >
-                  {formatNumber(tbl.columns.length)} cột
-                </Badge>
-              </div>
+              <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">
+                {formatNumber(tbl.rows)} dòng ·{" "}
+                {formatNumber(tbl.columns.length)} cột
+              </span>
             </div>
 
             {tbl.order_level && tbl.order_level.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-hairline bg-warning-bg/60 px-4 py-2 text-xs text-warning">
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-subtle-border bg-warning-bg/50 px-4 py-2 text-xs text-warning">
                 <AlertTriangle
                   className="size-3.5 shrink-0"
                   strokeWidth={1.75}
@@ -67,14 +54,9 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                 <span className="font-medium">
                   Cột cấp đơn lặp trên dòng hàng:
                 </span>
-                {tbl.order_level.map((col) => (
-                  <code
-                    key={col}
-                    className="rounded border border-warning-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink"
-                  >
-                    {col}
-                  </code>
-                ))}
+                <span className="font-mono text-[11px] text-ink">
+                  {tbl.order_level.join(", ")}
+                </span>
               </div>
             )}
 
@@ -82,21 +64,21 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
               // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide/tall schema tables
               tabIndex={0}
               aria-label={`Cấu trúc cột của bảng ${tbl.name}`}
-              className="max-h-[400px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="max-h-[440px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <table className="w-full border-separate border-spacing-0 text-sm">
-                <thead className="sticky top-0 z-10 bg-recessed">
+              <table className="w-full border-separate border-spacing-0 text-xs">
+                <thead className="sticky top-0 z-10 bg-[#fafaf8]">
                   <tr>
-                    <th className="border-b border-hairline px-3 py-2 text-left text-xs font-semibold text-ink whitespace-nowrap">
+                    <th className="border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
                       Tên cột
                     </th>
-                    <th className="border-b border-hairline px-3 py-2 text-left text-xs font-semibold text-ink whitespace-nowrap">
+                    <th className="border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
                       Kiểu dữ liệu
                     </th>
-                    <th className="border-b border-hairline px-3 py-2 text-right text-xs font-semibold text-ink whitespace-nowrap">
+                    <th className="border-b border-subtle-border px-4 py-2 text-right text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
                       Phân biệt
                     </th>
-                    <th className="border-b border-hairline px-3 py-2 text-left text-xs font-semibold text-ink whitespace-nowrap">
+                    <th className="border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
                       Mẫu giá trị
                     </th>
                   </tr>
@@ -104,20 +86,18 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                 <tbody>
                   {tbl.columns.map(([colName, dtype, distinct, samples]) => (
                     <tr key={colName} className="hover:bg-recessed/30">
-                      <td className="border-b border-hairline/70 px-3 py-2 font-mono text-xs font-medium text-ink whitespace-nowrap">
+                      <td className="border-b border-subtle-border px-4 py-2.5 font-mono text-xs font-medium text-ink whitespace-nowrap">
                         {colName}
                       </td>
-                      <td className="border-b border-hairline/70 px-3 py-2 whitespace-nowrap">
-                        <code className="rounded bg-recessed px-1.5 py-0.5 font-mono text-[11px] text-ink-muted">
-                          {dtype}
-                        </code>
+                      <td className="border-b border-subtle-border px-4 py-2.5 font-mono text-xs text-ink-muted whitespace-nowrap">
+                        {dtype}
                       </td>
-                      <td className="border-b border-hairline/70 px-3 py-2 text-right font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">
+                      <td className="border-b border-subtle-border px-4 py-2.5 text-right font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">
                         {distinct !== null ? formatNumber(distinct) : "—"}
                       </td>
-                      <td className="max-w-[360px] truncate border-b border-hairline/70 px-3 py-2 font-mono text-xs text-ink-muted">
+                      <td className="max-w-[380px] truncate border-b border-subtle-border px-4 py-2.5 font-mono text-[11px] text-ink-muted/90">
                         {Array.isArray(samples) && samples.length > 0
-                          ? samples.slice(0, 4).join(" • ")
+                          ? samples.slice(0, 4).join(" · ")
                           : "—"}
                       </td>
                     </tr>
@@ -129,56 +109,49 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
         ))}
       </section>
 
-      {/* Excluded tables */}
+      {/* Excluded tables — flat, zero bordered pill soup */}
       {excludedEntries.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-ink">
+          <h2 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
             Bảng dòng đã tách phi phá hủy (
             {formatNumber(excludedEntries.length)})
           </h2>
-          <div className="grid gap-3 md:grid-cols-2">
-            {excludedEntries.map(([exclName, info]) => (
-              <div
-                key={exclName}
-                className="rounded-lg border border-warning-border bg-warning-bg/35 p-4 space-y-2.5"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Archive
-                      className="size-4 shrink-0 text-warning"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate font-mono text-xs font-semibold text-ink">
-                      {exclName}
+          <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
+            {excludedEntries.map(([exclName, info]) => {
+              const reasonEntries = Object.entries(info.reasons ?? {});
+              return (
+                <div key={exclName} className="space-y-1 px-4 py-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Archive
+                        className="size-3.5 shrink-0 text-warning"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate font-mono font-semibold text-ink">
+                        {exclName}
+                      </span>
+                    </div>
+                    <span className="shrink-0 font-mono text-warning tabular-nums whitespace-nowrap">
+                      {formatNumber(info.rows)} dòng
                     </span>
                   </div>
-                  <Badge
-                    variant="outline"
-                    className="border-warning-border bg-surface font-mono text-xs text-warning tabular-nums whitespace-nowrap"
-                  >
-                    {formatNumber(info.rows)} dòng
-                  </Badge>
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-ink-muted">
+                    <span>
+                      Từ{" "}
+                      <code className="font-mono text-ink">
+                        {info.source_table}
+                      </code>
+                    </span>
+                    {reasonEntries.map(([reason, cnt]) => (
+                      <span key={reason} className="font-mono text-[11px]">
+                        · {reason}: {formatNumber(cnt)}
+                      </span>
+                    ))}
+                  </p>
                 </div>
-                <p className="text-xs text-ink-muted">
-                  Tách từ bảng gốc{" "}
-                  <code className="font-mono text-ink">
-                    {info.source_table}
-                  </code>
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {Object.entries(info.reasons ?? {}).map(([reason, cnt]) => (
-                    <Badge
-                      key={reason}
-                      variant="outline"
-                      className="border-hairline bg-surface font-mono text-[11px] text-ink-muted tabular-nums whitespace-nowrap"
-                    >
-                      {reason}: {formatNumber(cnt)}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

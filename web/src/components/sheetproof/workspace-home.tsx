@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  ArrowRight,
-  CornerDownLeft,
-  Database,
-  Plus,
-  Trash2,
-} from "lucide-react";
-import Link from "next/link";
+import { CornerDownLeft, Database, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   type FormEvent,
@@ -17,18 +10,26 @@ import {
   useState,
 } from "react";
 import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
-import { formatNumber } from "@/lib/format";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { getWorkspace } from "@/lib/api";
+import { buildSuggestedQuestions } from "@/lib/suggestions";
 import type { InferenceMode } from "@/lib/types";
 
 export function WorkspaceHome() {
   const router = useRouter();
-  const { workspaces, loadingWorkspaces, openUpload, requestDelete } =
+  const { workspaces, loadingWorkspaces, modelDisplayName, openUpload } =
     useWorkspaceShell();
 
   const isComposingRef = useRef(false);
   const [question, setQuestion] = useState("");
   const [mode, setMode] = useState<InferenceMode>("fast");
   const [selectedWs, setSelectedWs] = useState("");
+  const [chips, setChips] = useState<string[]>([]);
+  const [loadingChips, setLoadingChips] = useState(false);
 
   useEffect(() => {
     if (workspaces.length === 0) {
@@ -41,16 +42,46 @@ export function WorkspaceHome() {
     }
   }, [selectedWs, workspaces]);
 
-  function submitPrompt() {
+  const activeWsId = selectedWs || workspaces[0]?.workspace_id || "";
+
+  // Load schema-grounded suggestion chips for the selected workspace (zero hardcoded dev_001).
+  useEffect(() => {
+    if (!activeWsId) {
+      setChips([]);
+      setLoadingChips(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingChips(true);
+    getWorkspace(activeWsId)
+      .then((detail) => {
+        if (!cancelled) {
+          setChips(buildSuggestedQuestions(detail, 4));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setChips([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingChips(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWsId]);
+
+  function navigateToAsk(promptText: string) {
     if (workspaces.length === 0) {
       openUpload();
       return;
     }
-    const q = question.trim();
-    const targetWs = selectedWs || workspaces[0]?.workspace_id;
+    const q = promptText.trim();
+    const targetWs = activeWsId;
     if (!q || !targetWs) return;
     router.push(
-      `/workspaces/${encodeURIComponent(targetWs)}/ask?q=${encodeURIComponent(q)}&mode=${mode}`,
+      `/workspaces/${encodeURIComponent(targetWs)}/ask?q=${encodeURIComponent(q)}&mode=${mode}&from=home`,
     );
   }
 
@@ -64,31 +95,26 @@ export function WorkspaceHome() {
       !isComposingRef.current
     ) {
       e.preventDefault();
-      submitPrompt();
+      navigateToAsk(question);
     }
   }
 
   function handleFormSubmit(e: FormEvent) {
     e.preventDefault();
-    submitPrompt();
+    navigateToAsk(question);
   }
 
-  const activeWsId = selectedWs || workspaces[0]?.workspace_id || "";
-
   return (
-    <div className="bg-ledger-grid min-h-screen px-4 py-12 sm:px-8 sm:py-20">
-      <div className="mx-auto max-w-2xl space-y-6">
-        {/* Centered headline */}
-        <div className="space-y-2 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Bạn muốn kiểm chứng số liệu gì?
-          </h1>
-        </div>
+    <div className="bg-ledger-grid flex min-h-[calc(100dvh-3rem)] flex-col items-center justify-center px-4 py-10 sm:px-8 lg:min-h-dvh">
+      <div className="w-full max-w-2xl space-y-5">
+        <h1 className="text-center text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">
+          Bạn muốn kiểm chứng số liệu gì?
+        </h1>
 
-        {/* Hex-inspired floating prompt box */}
+        {/* Claude-clean floating prompt box */}
         <form
           onSubmit={handleFormSubmit}
-          className="rounded-xl border border-hairline bg-surface shadow-[0_2px_16px_rgba(19,42,46,0.06)] transition-colors focus-within:border-ink/35"
+          className="rounded-2xl border border-hairline bg-surface shadow-[0_2px_18px_rgba(19,42,46,0.06)] transition-colors focus-within:border-ink/35"
         >
           <label htmlFor="home-ask-input" className="sr-only">
             Câu hỏi tiếng Việt
@@ -114,38 +140,60 @@ export function WorkspaceHome() {
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
-            {/* Left segmented mode toggle */}
-            <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
-              <legend className="sr-only">Chế độ suy luận</legend>
-              <button
-                type="button"
-                aria-pressed={mode === "fast"}
-                onClick={() => setMode("fast")}
-                className={`cursor-pointer rounded px-2.5 py-1 font-medium whitespace-nowrap transition-colors ${
-                  mode === "fast"
-                    ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                Nhanh
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === "thorough"}
-                onClick={() => setMode("thorough")}
-                className={`cursor-pointer rounded px-2.5 py-1 font-medium whitespace-nowrap transition-colors ${
-                  mode === "thorough"
-                    ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                Sâu
-              </button>
-            </fieldset>
+            {/* Left: + Upload + Nhanh | Sâu toggle */}
+            <div className="flex items-center gap-1.5">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      aria-label="Tải sổ mới"
+                      onClick={openUpload}
+                      className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  }
+                >
+                  <Plus
+                    className="size-3.5"
+                    strokeWidth={1.85}
+                    aria-hidden="true"
+                  />
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Tải sổ mới</TooltipContent>
+              </Tooltip>
 
-            {/* Right workspace selector + arrow submit */}
-            <div className="flex items-center gap-2">
-              {workspaces.length > 0 ? (
+              <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
+                <legend className="sr-only">Chế độ suy luận</legend>
+                <button
+                  type="button"
+                  aria-pressed={mode === "fast"}
+                  onClick={() => setMode("fast")}
+                  className={`cursor-pointer rounded px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
+                    mode === "fast"
+                      ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  Nhanh
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mode === "thorough"}
+                  onClick={() => setMode("thorough")}
+                  className={`cursor-pointer rounded px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
+                    mode === "thorough"
+                      ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  Sâu
+                </button>
+              </fieldset>
+            </div>
+
+            {/* Right: workspace selector + subtle model name + send arrow */}
+            <div className="flex min-w-0 items-center gap-2.5">
+              {workspaces.length > 0 && (
                 <div className="flex items-center gap-1.5 text-xs text-ink-muted">
                   <Database
                     className="size-3.5 shrink-0 text-verified"
@@ -159,7 +207,7 @@ export function WorkspaceHome() {
                     id="home-ws-select"
                     value={activeWsId}
                     onChange={(e) => setSelectedWs(e.target.value)}
-                    className="cursor-pointer bg-transparent pr-1 font-mono text-xs font-medium text-ink focus:outline-none"
+                    className="max-w-[140px] cursor-pointer truncate bg-transparent pr-1 font-mono text-xs font-medium text-ink focus:outline-none"
                   >
                     {workspaces.map((ws) => (
                       <option key={ws.workspace_id} value={ws.workspace_id}>
@@ -168,22 +216,22 @@ export function WorkspaceHome() {
                     ))}
                   </select>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={openUpload}
-                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-verified hover:underline"
+              )}
+
+              {modelDisplayName && (
+                <span
+                  className="hidden max-w-[155px] truncate font-mono text-[11px] text-ink-muted/70 sm:inline"
+                  title={modelDisplayName}
                 >
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  Tải sổ mới
-                </button>
+                  {modelDisplayName}
+                </span>
               )}
 
               <button
                 type="submit"
                 aria-label="Gửi câu hỏi"
                 disabled={workspaces.length > 0 && !question.trim()}
-                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <CornerDownLeft
                   className="size-3.5"
@@ -195,120 +243,41 @@ export function WorkspaceHome() {
           </div>
         </form>
 
-        {/* Dashed hairline trust note */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-hairline bg-surface/80 px-4 py-3 text-xs text-ink-muted">
-          <p className="min-w-0 leading-relaxed">
-            <span className="font-medium text-ink">
-              Kết quả luôn đối chiếu bằng chứng SQL &amp; cảnh báo bẫy dữ liệu
-            </span>{" "}
-            — mọi truy vấn chạy trong DuckDB chỉ đọc.
-          </p>
-          {activeWsId && (
-            <Link
-              href={`/workspaces/${encodeURIComponent(activeWsId)}`}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink whitespace-nowrap hover:bg-recessed/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        {/* Reserved min-h slot so prompt card never jumps when getWorkspace() resolves */}
+        <div className="flex min-h-[68px] flex-wrap items-start justify-center gap-2 pt-0.5">
+          {!loadingWorkspaces && workspaces.length === 0 ? (
+            <button
+              type="button"
+              onClick={openUpload}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-1.5 text-xs font-medium text-verified shadow-xs transition-colors hover:border-verified/60 hover:bg-verified-bg/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Kiểm tra bẫy dữ liệu
-              <ArrowRight className="size-3" aria-hidden="true" />
-            </Link>
-          )}
-        </div>
-
-        {/* Clean divider + flat workspace directory */}
-        <div className="pt-4 space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="h-px flex-1 bg-hairline/80" />
-            <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-              Sổ dữ liệu
-            </span>
-            <div className="h-px flex-1 bg-hairline/80" />
-          </div>
-
-          {loadingWorkspaces && workspaces.length === 0 ? (
-            <div className="h-14 animate-pulse rounded-lg border border-hairline bg-surface" />
-          ) : workspaces.length === 0 ? (
-            <div className="rounded-lg border border-hairline bg-surface px-4 py-5 text-center text-xs text-ink-muted">
-              Chưa có sổ dữ liệu nào.{" "}
-              <button
-                type="button"
-                onClick={openUpload}
-                className="cursor-pointer font-medium text-verified underline underline-offset-2"
-              >
-                Tải sổ dữ liệu đầu tiên
-              </button>
-            </div>
+              <Plus className="size-3.5" aria-hidden="true" />
+              Tải sổ Excel/CSV đầu tiên
+            </button>
+          ) : loadingChips && chips.length === 0 ? (
+            <>
+              <span className="h-7 w-48 animate-pulse rounded-full border border-subtle-border bg-surface/65" />
+              <span className="h-7 w-44 animate-pulse rounded-full border border-subtle-border bg-surface/65" />
+              <span className="h-7 w-40 animate-pulse rounded-full border border-subtle-border bg-surface/65" />
+            </>
           ) : (
-            <ul className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
-              {workspaces.map((ws) => (
-                <li
-                  key={ws.workspace_id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-recessed/35"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <Database
-                      className="size-4 shrink-0 text-verified"
-                      strokeWidth={1.6}
-                      aria-hidden="true"
-                    />
-                    <Link
-                      href={`/workspaces/${encodeURIComponent(ws.workspace_id)}`}
-                      className="truncate font-mono text-sm font-semibold text-ink hover:text-verified focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {ws.workspace_id}
-                    </Link>
-                    <span className="text-xs text-ink-muted tabular-nums whitespace-nowrap">
-                      {formatNumber(ws.table_count)} bảng
-                    </span>
-                    {ws.trap_count > 0 && (
-                      <span
-                        className={`inline-flex items-center gap-1 text-xs tabular-nums whitespace-nowrap ${
-                          ws.high_trap_count > 0
-                            ? "text-danger"
-                            : "text-warning"
-                        }`}
-                      >
-                        <span
-                          className={`size-1.5 rounded-full ${
-                            ws.high_trap_count > 0 ? "bg-danger" : "bg-warning"
-                          }`}
-                          aria-hidden="true"
-                        />
-                        {formatNumber(ws.trap_count)} cảnh báo
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-3 text-xs">
-                    <Link
-                      href={`/workspaces/${encodeURIComponent(ws.workspace_id)}`}
-                      className="font-medium text-ink-muted hover:text-ink"
-                    >
-                      Kiểm tra
-                    </Link>
-                    <Link
-                      href={`/workspaces/${encodeURIComponent(ws.workspace_id)}/ask`}
-                      className="font-medium text-verified hover:underline"
-                    >
-                      Hỏi đáp
-                    </Link>
-                    <button
-                      type="button"
-                      aria-label={`Xóa sổ ${ws.workspace_id}`}
-                      onClick={() => requestDelete(ws.workspace_id)}
-                      className="cursor-pointer rounded p-1 text-ink-muted/70 hover:bg-danger-bg hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <Trash2
-                        className="size-3.5"
-                        strokeWidth={1.6}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            chips.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => navigateToAsk(chip)}
+                className="max-w-full cursor-pointer rounded-full border border-hairline bg-surface/85 px-3 py-1 text-left text-xs text-ink-muted transition-colors hover:border-ink/30 hover:bg-surface hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="line-clamp-1">{chip}</span>
+              </button>
+            ))
           )}
         </div>
+
+        {/* Ultra-thin single footnote */}
+        <p className="text-center text-[11px] text-ink-muted/80">
+          DuckDB 2.0 chỉ đọc · Mọi câu trả lời đều kèm bằng chứng SQL.
+        </p>
       </div>
     </div>
   );

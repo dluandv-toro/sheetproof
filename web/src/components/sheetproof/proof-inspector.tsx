@@ -10,6 +10,7 @@ import {
   FileText,
   Scale,
   Terminal,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -58,7 +59,7 @@ function formatHeroAnswer(answer: unknown): string {
 function InlineSqlLines({ sql }: { sql: string }) {
   const lines = sql.split("\n");
   return (
-    <div className="overflow-x-auto bg-surface px-0 py-3 font-mono text-[12.5px] leading-[1.65] text-ink">
+    <div className="overflow-x-auto bg-surface py-3 font-mono text-[12.5px] leading-[1.65] text-ink">
       <table className="w-full border-collapse">
         <tbody>
           {lines.map((line, i) => (
@@ -240,6 +241,7 @@ export function ProofInspector({
   onPlaygroundSqlChange,
   onOpenInPlayground,
   sqlSchema,
+  onClose,
 }: {
   workspace: WorkspaceDetail;
   selectedResponse: ProofResponse | null;
@@ -250,6 +252,7 @@ export function ProofInspector({
   onPlaygroundSqlChange: (sql: string) => void;
   onOpenInPlayground: (sql: string) => void;
   sqlSchema: Record<string, string[]>;
+  onClose?: () => void;
 }) {
   const hasStatusFpTrap = workspace.traps.some(
     (t) => t.code === "STATUS_FINGERPRINTS",
@@ -275,379 +278,406 @@ export function ProofInspector({
     : [];
 
   return (
-    <Tabs value={activeTab} onValueChange={onTabChange} className="space-y-4">
-      {/* Clean underline tabs — zero double header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline">
+    <Tabs
+      value={activeTab}
+      onValueChange={onTabChange}
+      className="flex h-full min-h-0 flex-col gap-0"
+    >
+      {/* Fixed clean pane header + underline tabs (zero vertical scrollbar) */}
+      <div className="shrink-0 border-b border-hairline bg-surface px-5 pt-2.5">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-xs font-semibold text-ink">
+              Bằng chứng kiểm toán
+            </span>
+            {turnNumber !== null && (
+              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                Câu #{turnNumber}
+              </span>
+            )}
+          </div>
+
+          {onClose && (
+            <button
+              type="button"
+              aria-label="Đóng bảng bằng chứng"
+              onClick={onClose}
+              className="hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="size-4" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
         <TabsList
           variant="line"
-          className="h-auto max-w-full justify-start gap-4 overflow-x-auto rounded-none bg-transparent p-0 sm:gap-5"
+          className="h-auto w-full max-w-full justify-start gap-5 rounded-none bg-transparent p-0"
         >
           <TabsTrigger
             value="proof"
-            className="cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-[-1px]"
+            className="flex-none cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
           >
             Bằng chứng SQL
           </TabsTrigger>
           <TabsTrigger
             value="consensus"
-            className="cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-[-1px]"
+            className="flex-none cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
           >
             Đồng thuận &amp; Quy tắc
           </TabsTrigger>
           <TabsTrigger
             value="playground"
-            className="cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-[-1px]"
+            className="flex-none cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
           >
             SQL Playground
           </TabsTrigger>
         </TabsList>
-
-        {turnNumber !== null && (
-          <span className="pb-2 font-mono text-[11px] text-ink-muted tabular-nums">
-            Câu #{turnNumber}
-          </span>
-        )}
       </div>
 
-      {/* Tab 1: Unified Hex Proof Cell */}
-      <TabsContent value="proof" className="space-y-4">
-        {!selectedResponse ? (
-          <div className="rounded-lg border border-dashed border-hairline bg-surface/70 px-5 py-14 text-center space-y-2">
-            <p className="text-sm font-medium text-ink">
-              Chưa có câu trả lời nào được chọn
-            </p>
-            <p className="mx-auto max-w-md text-xs leading-relaxed text-ink-muted">
-              Đặt câu hỏi tiếng Việt ở khung bên trái để xem kết quả kèm câu SQL
-              và bảng bằng chứng trong một khung thống nhất. Hoặc mở{" "}
-              <button
-                type="button"
-                onClick={() => onTabChange("playground")}
-                className="cursor-pointer font-medium text-verified underline underline-offset-2"
-              >
-                SQL Playground
-              </button>{" "}
-              để tự kiểm chứng ngay.
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* Quiet flat answer strip */}
-            <div className="space-y-1.5 px-0.5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                <ResponseStatusBadge status={selectedResponse.status} />
-                {totalVotes > 0 && (
-                  <span className="font-mono text-ink-muted tabular-nums">
-                    {topVoteCount}/{totalVotes} phiếu (
-                    {formatConfidence(selectedResponse.confidence)})
-                  </span>
-                )}
-                <span className="text-ink-muted/45">·</span>
-                <span className="text-ink-muted">
-                  {selectedResponse.mode === "thorough"
-                    ? "Sâu (8+4)"
-                    : "Nhanh (2+2)"}
-                </span>
-                {selectedResponse.as_of_date && (
-                  <>
-                    <span className="text-ink-muted/45">·</span>
+      {/* Independent scrollable tab body */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        {/* Tab 1: Unified Hex Proof Cell */}
+        <TabsContent value="proof" className="mt-0 space-y-4">
+          {!selectedResponse ? (
+            <div className="space-y-2 rounded-lg border border-dashed border-hairline bg-surface/70 px-5 py-14 text-center">
+              <p className="text-sm font-medium text-ink">
+                Chưa có câu trả lời nào được chọn
+              </p>
+              <p className="mx-auto max-w-md text-xs leading-relaxed text-ink-muted">
+                Đặt câu hỏi tiếng Việt ở khung bên trái để xem kết quả kèm câu
+                SQL và bảng bằng chứng trong một khung thống nhất. Hoặc mở{" "}
+                <button
+                  type="button"
+                  onClick={() => onTabChange("playground")}
+                  className="cursor-pointer font-medium text-verified underline underline-offset-2"
+                >
+                  SQL Playground
+                </button>{" "}
+                để tự kiểm chứng ngay.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Quiet flat answer strip */}
+              <div className="space-y-1.5 px-0.5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <ResponseStatusBadge status={selectedResponse.status} />
+                  {totalVotes > 0 && (
                     <span className="font-mono text-ink-muted tabular-nums">
-                      chốt {selectedResponse.as_of_date}
+                      {topVoteCount}/{totalVotes} phiếu (
+                      {formatConfidence(selectedResponse.confidence)})
                     </span>
-                  </>
+                  )}
+                  <span className="text-ink-muted/45">·</span>
+                  <span className="text-ink-muted">
+                    {selectedResponse.mode === "thorough"
+                      ? "Sâu (8+4)"
+                      : "Nhanh (2+2)"}
+                  </span>
+                  {selectedResponse.as_of_date && (
+                    <>
+                      <span className="text-ink-muted/45">·</span>
+                      <span className="font-mono text-ink-muted tabular-nums">
+                        chốt {selectedResponse.as_of_date}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <p className="font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums break-words">
+                  {formatHeroAnswer(selectedResponse.answer)}
+                </p>
+
+                {selectedResponse.applied_rules.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-info">
+                    {selectedResponse.applied_rules.map((rule) => (
+                      <span
+                        key={rule}
+                        className="inline-flex items-center gap-1 rounded bg-info-bg px-2 py-0.5"
+                      >
+                        <FileText
+                          className="size-3 shrink-0"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        {rule}
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
 
-              <p className="font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums break-words">
-                {formatHeroAnswer(selectedResponse.answer)}
-              </p>
+              {selectedResponse.status === "abstain" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-border bg-warning-bg/75 px-4 py-3 text-xs">
+                  <div className="flex items-start gap-2 text-ink">
+                    <Scale
+                      className="mt-0.5 size-4 shrink-0 text-warning"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong className="text-warning">
+                        Chưa đủ đồng thuận:
+                      </strong>{" "}
+                      Các luồng SQL trả kết quả khác nhau nên hệ thống không tự
+                      chọn số.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onTabChange("consensus")}
+                    className="inline-flex cursor-pointer items-center gap-1 font-medium text-warning hover:underline whitespace-nowrap"
+                  >
+                    So sánh luồng
+                    <ArrowRight className="size-3" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
 
-              {selectedResponse.applied_rules.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-info">
-                  {selectedResponse.applied_rules.map((rule) => (
-                    <span
-                      key={rule}
-                      className="inline-flex items-center gap-1 rounded bg-info-bg px-2 py-0.5"
+              {/* Single-frame Hex SQL + Evidence Table */}
+              <UnifiedProofCell
+                response={selectedResponse}
+                onOpenInPlayground={onOpenInPlayground}
+              />
+
+              {queryWarnings.length > 0 && (
+                <div className="space-y-2">
+                  {queryWarnings.map((w, idx) => (
+                    <div
+                      key={`${w.code}-${idx}`}
+                      className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-bg/65 px-3.5 py-2.5 text-xs"
                     >
-                      <FileText
-                        className="size-3 shrink-0"
-                        strokeWidth={1.75}
+                      <AlertTriangle
+                        className="mt-0.5 size-3.5 shrink-0 text-warning"
                         aria-hidden="true"
                       />
-                      {rule}
-                    </span>
+                      <div className="space-y-0.5">
+                        <p className="font-medium text-ink">{w.title}</p>
+                        <p className="text-ink-muted">{w.detail}</p>
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
-            </div>
+            </>
+          )}
+        </TabsContent>
 
-            {selectedResponse.status === "abstain" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-border bg-warning-bg/75 px-4 py-3 text-xs">
-                <div className="flex items-start gap-2 text-ink">
-                  <Scale
-                    className="mt-0.5 size-4 shrink-0 text-warning"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <strong className="text-warning">
-                      Chưa đủ đồng thuận:
-                    </strong>{" "}
-                    Các luồng SQL trả kết quả khác nhau nên hệ thống không tự
-                    chọn số.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onTabChange("consensus")}
-                  className="inline-flex cursor-pointer items-center gap-1 font-medium text-warning hover:underline whitespace-nowrap"
-                >
-                  So sánh luồng
-                  <ArrowRight className="size-3" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
-            {/* Single-frame Hex SQL + Evidence Table */}
-            <UnifiedProofCell
-              response={selectedResponse}
-              onOpenInPlayground={onOpenInPlayground}
-            />
-
-            {queryWarnings.length > 0 && (
-              <div className="space-y-2">
-                {queryWarnings.map((w, idx) => (
-                  <div
-                    key={`${w.code}-${idx}`}
-                    className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-bg/65 px-3.5 py-2.5 text-xs"
-                  >
-                    <AlertTriangle
-                      className="mt-0.5 size-3.5 shrink-0 text-warning"
+        {/* Tab 2: Consensus, Alternative Proofs, Rules & Thinking */}
+        <TabsContent value="consensus" className="mt-0 space-y-4">
+          {!selectedResponse ? (
+            <p className="rounded-lg border border-dashed border-hairline bg-surface/70 px-4 py-10 text-center text-xs text-ink-muted">
+              Chọn hoặc gửi một câu hỏi để xem phân bổ phiếu đồng thuận và quy
+              tắc đã áp dụng.
+            </p>
+          ) : (
+            <>
+              {selectedResponse.status === "abstain" && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-border bg-warning-bg/75 px-4 py-3 text-xs">
+                  <div className="flex items-start gap-2 text-ink">
+                    <Scale
+                      className="mt-0.5 size-4 shrink-0 text-warning"
                       aria-hidden="true"
                     />
-                    <div className="space-y-0.5">
+                    <span>
+                      <strong className="text-warning">
+                        Chưa đủ đồng thuận
+                      </strong>{" "}
+                      — tìm thấy{" "}
+                      {formatNumber(selectedResponse.vote_groups.length)} nhóm
+                      kết quả đối lập.
+                    </span>
+                  </div>
+                  {hasStatusFpTrap && (
+                    <Link
+                      href={`/workspaces/${encodeURIComponent(workspace.workspace_id)}`}
+                      className="inline-flex items-center gap-1 font-medium text-warning hover:underline whitespace-nowrap"
+                    >
+                      Đối chiếu STATUS_FINGERPRINTS
+                      <ArrowRight className="size-3" aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
+              )}
+
+              {/* Vote groups */}
+              <section className="space-y-2">
+                <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+                  Phân bổ phiếu
+                </h3>
+                {selectedResponse.vote_groups.length === 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    Không có phiếu hợp lệ nào được ghi nhận.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
+                    {selectedResponse.vote_groups.map((grp) => (
+                      <div
+                        key={grp.key}
+                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono text-sm font-semibold text-ink tabular-nums">
+                            {formatHeroAnswer(grp.answer)}
+                          </span>
+                          <span className="text-ink-muted">
+                            {grp.type} · mẫu{" "}
+                            {grp.sample_indices.map((i) => `#${i}`).join(", ")}
+                          </span>
+                        </div>
+                        <span className="font-mono font-medium text-ink tabular-nums">
+                          {formatNumber(grp.count)} phiếu
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Alternative proofs */}
+              {selectedResponse.alternative_proofs.length > 0 && (
+                <section className="space-y-2">
+                  <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+                    Các luồng SQL đối lập / tham khảo (
+                    {formatNumber(selectedResponse.alternative_proofs.length)})
+                  </h3>
+                  <div
+                    className={`grid gap-3 ${
+                      selectedResponse.alternative_proofs.length >= 2
+                        ? "md:grid-cols-2"
+                        : ""
+                    }`}
+                  >
+                    {selectedResponse.alternative_proofs.map((alt, idx) => (
+                      <AlternativeProofCard
+                        key={`${alt.sample_index ?? idx}-${alt.sql.slice(0, 24)}`}
+                        proof={alt}
+                        index={idx}
+                        onOpenInPlayground={onOpenInPlayground}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Applied rules */}
+              <section className="space-y-1.5">
+                <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+                  Quy tắc nghiệp vụ đã áp dụng
+                </h3>
+                {selectedResponse.applied_rules.length > 0 ? (
+                  <ul className="space-y-1.5">
+                    {selectedResponse.applied_rules.map((rule) => (
+                      <li
+                        key={rule}
+                        className="flex items-start gap-2 rounded-md border border-info-border bg-info-bg/50 px-3 py-2 text-xs text-ink"
+                      >
+                        <FileText
+                          className="mt-0.5 size-3.5 shrink-0 text-info"
+                          aria-hidden="true"
+                        />
+                        <span>{rule}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-ink-muted">
+                    {workspace.rulebook
+                      ? "Không có dòng quy tắc cụ thể nào khớp trực tiếp câu hỏi này."
+                      : "Chưa nạp rulebook cho sổ này."}
+                  </p>
+                )}
+              </section>
+
+              {/* Trap warnings */}
+              {(queryWarnings.length > 0 || workspaceWarnings.length > 0) && (
+                <section className="space-y-2">
+                  <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+                    Cảnh báo đi kèm (
+                    {formatNumber(
+                      queryWarnings.length + workspaceWarnings.length,
+                    )}
+                    )
+                  </h3>
+                  {queryWarnings.map((w, idx) => (
+                    <div
+                      key={`q-${w.code}-${idx}`}
+                      className="space-y-1 rounded-lg border border-warning-border bg-warning-bg/50 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <SeverityBadge severity={w.severity} />
+                        <span className="font-mono text-[11px] text-ink-muted">
+                          {w.code}
+                        </span>
+                      </div>
                       <p className="font-medium text-ink">{w.title}</p>
                       <p className="text-ink-muted">{w.detail}</p>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </TabsContent>
-
-      {/* Tab 2: Consensus, Alternative Proofs, Rules & Thinking */}
-      <TabsContent value="consensus" className="space-y-4">
-        {!selectedResponse ? (
-          <p className="rounded-lg border border-dashed border-hairline bg-surface/70 px-4 py-10 text-center text-xs text-ink-muted">
-            Chọn hoặc gửi một câu hỏi để xem phân bổ phiếu đồng thuận và quy tắc
-            đã áp dụng.
-          </p>
-        ) : (
-          <>
-            {selectedResponse.status === "abstain" && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-border bg-warning-bg/75 px-4 py-3 text-xs">
-                <div className="flex items-start gap-2 text-ink">
-                  <Scale
-                    className="mt-0.5 size-4 shrink-0 text-warning"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <strong className="text-warning">Chưa đủ đồng thuận</strong>{" "}
-                    — tìm thấy{" "}
-                    {formatNumber(selectedResponse.vote_groups.length)} nhóm kết
-                    quả đối lập.
-                  </span>
-                </div>
-                {hasStatusFpTrap && (
-                  <Link
-                    href={`/workspaces/${encodeURIComponent(workspace.workspace_id)}`}
-                    className="inline-flex items-center gap-1 font-medium text-warning hover:underline whitespace-nowrap"
-                  >
-                    Đối chiếu STATUS_FINGERPRINTS
-                    <ArrowRight className="size-3" aria-hidden="true" />
-                  </Link>
-                )}
-              </div>
-            )}
-
-            {/* Vote groups */}
-            <section className="space-y-2">
-              <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-                Phân bổ phiếu
-              </h3>
-              {selectedResponse.vote_groups.length === 0 ? (
-                <p className="text-xs text-ink-muted">
-                  Không có phiếu hợp lệ nào được ghi nhận.
-                </p>
-              ) : (
-                <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
-                  {selectedResponse.vote_groups.map((grp) => (
-                    <div
-                      key={grp.key}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono text-sm font-semibold text-ink tabular-nums">
-                          {formatHeroAnswer(grp.answer)}
-                        </span>
-                        <span className="text-ink-muted">
-                          {grp.type} · mẫu{" "}
-                          {grp.sample_indices.map((i) => `#${i}`).join(", ")}
-                        </span>
-                      </div>
-                      <span className="font-mono font-medium text-ink tabular-nums">
-                        {formatNumber(grp.count)} phiếu
-                      </span>
-                    </div>
                   ))}
-                </div>
-              )}
-            </section>
-
-            {/* Alternative proofs */}
-            {selectedResponse.alternative_proofs.length > 0 && (
-              <section className="space-y-2">
-                <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-                  Các luồng SQL đối lập / tham khảo (
-                  {formatNumber(selectedResponse.alternative_proofs.length)})
-                </h3>
-                <div
-                  className={`grid gap-3 ${
-                    selectedResponse.alternative_proofs.length >= 2
-                      ? "md:grid-cols-2"
-                      : ""
-                  }`}
-                >
-                  {selectedResponse.alternative_proofs.map((alt, idx) => (
-                    <AlternativeProofCard
-                      key={`${alt.sample_index ?? idx}-${alt.sql.slice(0, 24)}`}
-                      proof={alt}
-                      index={idx}
-                      onOpenInPlayground={onOpenInPlayground}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Applied rules */}
-            <section className="space-y-1.5">
-              <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-                Quy tắc nghiệp vụ đã áp dụng
-              </h3>
-              {selectedResponse.applied_rules.length > 0 ? (
-                <ul className="space-y-1.5">
-                  {selectedResponse.applied_rules.map((rule) => (
-                    <li
-                      key={rule}
-                      className="flex items-start gap-2 rounded-md border border-info-border bg-info-bg/50 px-3 py-2 text-xs text-ink"
-                    >
-                      <FileText
-                        className="mt-0.5 size-3.5 shrink-0 text-info"
-                        aria-hidden="true"
-                      />
-                      <span>{rule}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-ink-muted">
-                  {workspace.rulebook
-                    ? "Không có dòng quy tắc cụ thể nào khớp trực tiếp câu hỏi này."
-                    : "Chưa nạp rulebook cho sổ này."}
-                </p>
-              )}
-            </section>
-
-            {/* Trap warnings */}
-            {(queryWarnings.length > 0 || workspaceWarnings.length > 0) && (
-              <section className="space-y-2">
-                <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-                  Cảnh báo đi kèm (
-                  {formatNumber(
-                    queryWarnings.length + workspaceWarnings.length,
+                  {workspaceWarnings.length > 0 && (
+                    <Collapsible>
+                      <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 text-xs text-ink-muted hover:text-ink">
+                        <ChevronDown
+                          className="size-3.5 transition-transform group-data-[panel-open]:rotate-180"
+                          aria-hidden="true"
+                        />
+                        Xem {formatNumber(workspaceWarnings.length)} cảnh báo
+                        cấp sổ dữ liệu
+                      </CollapsibleTrigger>
+                      <CollapsibleContent className="mt-2 divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
+                        {workspaceWarnings.map((w, idx) => (
+                          <div
+                            key={`ws-${w.code}-${idx}`}
+                            className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-xs"
+                          >
+                            <SeverityBadge severity={w.severity} />
+                            <span className="font-mono text-[11px] text-ink-muted">
+                              {w.code}
+                            </span>
+                            <span className="text-ink">{w.title}</span>
+                          </div>
+                        ))}
+                      </CollapsibleContent>
+                    </Collapsible>
                   )}
-                  )
-                </h3>
-                {queryWarnings.map((w, idx) => (
-                  <div
-                    key={`q-${w.code}-${idx}`}
-                    className="space-y-1 rounded-lg border border-warning-border bg-warning-bg/50 px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <SeverityBadge severity={w.severity} />
-                      <span className="font-mono text-[11px] text-ink-muted">
-                        {w.code}
-                      </span>
-                    </div>
-                    <p className="font-medium text-ink">{w.title}</p>
-                    <p className="text-ink-muted">{w.detail}</p>
-                  </div>
-                ))}
-                {workspaceWarnings.length > 0 && (
-                  <Collapsible>
-                    <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 text-xs text-ink-muted hover:text-ink">
-                      <ChevronDown
-                        className="size-3.5 transition-transform group-data-[panel-open]:rotate-180"
-                        aria-hidden="true"
-                      />
-                      Xem {formatNumber(workspaceWarnings.length)} cảnh báo cấp
-                      sổ dữ liệu
-                    </CollapsibleTrigger>
-                    <CollapsibleContent className="mt-2 divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
-                      {workspaceWarnings.map((w, idx) => (
-                        <div
-                          key={`ws-${w.code}-${idx}`}
-                          className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-xs"
-                        >
-                          <SeverityBadge severity={w.severity} />
-                          <span className="font-mono text-[11px] text-ink-muted">
-                            {w.code}
-                          </span>
-                          <span className="text-ink">{w.title}</span>
-                        </div>
-                      ))}
-                    </CollapsibleContent>
-                  </Collapsible>
-                )}
-              </section>
-            )}
+                </section>
+              )}
 
-            {/* Collapsed thinking */}
-            {selectedResponse.thinking && (
-              <Collapsible defaultOpen={false}>
-                <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink">
-                  <Brain
-                    className="size-3.5 shrink-0"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                  <span>Lập luận mô hình (ẩn mặc định)</span>
-                  <ChevronDown
-                    className="size-3.5 transition-transform group-data-[panel-open]:rotate-180"
-                    aria-hidden="true"
-                  />
-                </CollapsibleTrigger>
-                <CollapsibleContent className="pt-2">
-                  <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface p-3.5 font-mono text-xs leading-relaxed text-ink">
-                    {selectedResponse.thinking}
-                  </pre>
-                </CollapsibleContent>
-              </Collapsible>
-            )}
-          </>
-        )}
-      </TabsContent>
+              {/* Collapsed thinking */}
+              {selectedResponse.thinking && (
+                <Collapsible defaultOpen={false}>
+                  <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink">
+                    <Brain
+                      className="size-3.5 shrink-0"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    <span>Lập luận mô hình (ẩn mặc định)</span>
+                    <ChevronDown
+                      className="size-3.5 transition-transform group-data-[panel-open]:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="pt-2">
+                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface p-3.5 font-mono text-xs leading-relaxed text-ink">
+                      {selectedResponse.thinking}
+                    </pre>
+                  </CollapsibleContent>
+                </Collapsible>
+              )}
+            </>
+          )}
+        </TabsContent>
 
-      {/* Tab 3: Supabase-style SQL Playground */}
-      <TabsContent value="playground">
-        <SqlPlayground
-          workspaceId={workspace.workspace_id}
-          sqlValue={playgroundSql}
-          onSqlChange={onPlaygroundSqlChange}
-          schema={sqlSchema}
-        />
-      </TabsContent>
+        {/* Tab 3: Supabase-style SQL Playground */}
+        <TabsContent value="playground" className="mt-0">
+          <SqlPlayground
+            workspaceId={workspace.workspace_id}
+            sqlValue={playgroundSql}
+            onSqlChange={onPlaygroundSqlChange}
+            schema={sqlSchema}
+          />
+        </TabsContent>
+      </div>
     </Tabs>
   );
 }

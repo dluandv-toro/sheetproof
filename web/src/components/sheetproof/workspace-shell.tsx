@@ -6,8 +6,10 @@ import {
   Home,
   Lock,
   Menu,
+  PanelLeft,
   Plus,
   RefreshCw,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -29,6 +31,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { ApiError, getHealth, listWorkspaces } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import type {
@@ -37,12 +49,17 @@ import type {
   WorkspaceSummary,
 } from "@/lib/types";
 
+const SIDEBAR_STORAGE_KEY = "sheetproof:sidebar-collapsed";
+
 interface WorkspaceShellContextValue {
   workspaces: WorkspaceSummary[];
   loadingWorkspaces: boolean;
   workspacesError: string | null;
   health: HealthResponse | null;
   healthError: string | null;
+  modelDisplayName: string | null;
+  sidebarCollapsed: boolean;
+  toggleSidebar: () => void;
   openUpload: () => void;
   requestDelete: (workspaceId: string) => void;
   refreshAll: () => Promise<void>;
@@ -68,6 +85,9 @@ function SidebarList({
   isHome,
   health,
   healthError,
+  modelDisplayName,
+  collapsed = false,
+  onToggleCollapse,
   onSelectNavigate,
   onOpenUpload,
   onRequestDelete,
@@ -80,91 +100,192 @@ function SidebarList({
   isHome: boolean;
   health: HealthResponse | null;
   healthError: string | null;
+  modelDisplayName: string | null;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   onSelectNavigate?: () => void;
   onOpenUpload: () => void;
   onRequestDelete: (workspaceId: string) => void;
   onRefresh: () => void;
 }) {
+  const statusDotClass = healthError
+    ? "bg-danger"
+    : health?.llm_configured
+      ? "bg-verified"
+      : health
+        ? "bg-warning"
+        : "bg-ink-muted/40";
+
+  const statusText = healthError
+    ? "Mất kết nối API"
+    : health?.llm_configured
+      ? "Sẵn sàng"
+      : health
+        ? "Chưa cấu hình LLM"
+        : "Đang kiểm tra…";
+
   return (
     <div className="flex h-full flex-col bg-surface">
       {/* Brand header on desktop */}
-      <div className="hidden h-12 shrink-0 items-center justify-between px-4 lg:flex">
-        <Link
-          href="/"
-          className="flex items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <FileSpreadsheet
-            className="size-4 shrink-0 text-verified"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          <span className="text-sm font-semibold tracking-tight text-ink">
-            SheetProof
-          </span>
-        </Link>
+      <div
+        className={`hidden h-12 shrink-0 items-center lg:flex ${
+          collapsed ? "justify-center px-2" : "justify-between px-3.5"
+        }`}
+      >
+        {!collapsed && (
+          <Link
+            href="/"
+            className="flex min-w-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <FileSpreadsheet
+              className="size-4 shrink-0 text-verified"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <span className="truncate text-sm font-semibold tracking-tight text-ink">
+              SheetProof
+            </span>
+          </Link>
+        )}
+
+        {onToggleCollapse && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={
+                    collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"
+                  }
+                  onClick={onToggleCollapse}
+                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              }
+            >
+              <PanelLeft
+                className="size-4"
+                strokeWidth={1.65}
+                aria-hidden="true"
+              />
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              {collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
 
       {/* Primary sidebar actions */}
-      <div className="space-y-2.5 px-3 pt-3 pb-3 lg:pt-1">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onOpenUpload}
-          className="h-8 w-full cursor-pointer justify-center gap-1.5 rounded-md border-hairline bg-surface font-medium text-ink shadow-none hover:bg-recessed/60"
-        >
-          <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-          Tải sổ mới
-        </Button>
+      <div
+        className={`space-y-1.5 pb-3 pt-3 lg:pt-1 ${
+          collapsed ? "px-2" : "px-3"
+        }`}
+      >
+        {collapsed ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Tải sổ mới"
+                  onClick={onOpenUpload}
+                  className="flex size-9 w-full cursor-pointer items-center justify-center rounded-md border border-hairline bg-surface text-ink transition-colors hover:bg-recessed/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              }
+            >
+              <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              Tải sổ mới
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onOpenUpload}
+            className="h-8 w-full cursor-pointer justify-center gap-1.5 rounded-md border-hairline bg-surface font-medium text-ink shadow-none hover:bg-recessed/60"
+          >
+            <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+            Tải sổ mới
+          </Button>
+        )}
 
-        <Link
-          href="/"
-          onClick={onSelectNavigate}
-          className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-            isHome
-              ? "bg-recessed font-medium text-ink"
-              : "text-ink-muted hover:bg-recessed/60 hover:text-ink"
-          }`}
-        >
-          <Home
-            className="size-4 shrink-0"
-            strokeWidth={1.6}
-            aria-hidden="true"
-          />
-          Trang chủ
-        </Link>
+        {collapsed ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Link
+                  href="/"
+                  onClick={onSelectNavigate}
+                  aria-label="Trang chủ"
+                  className={`flex size-9 w-full items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    isHome
+                      ? "bg-recessed text-ink"
+                      : "text-ink-muted hover:bg-recessed/60 hover:text-ink"
+                  }`}
+                />
+              }
+            >
+              <Home className="size-4" strokeWidth={1.65} aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              Trang chủ
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          <Link
+            href="/"
+            onClick={onSelectNavigate}
+            className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              isHome
+                ? "bg-recessed font-medium text-ink"
+                : "text-ink-muted hover:bg-recessed/60 hover:text-ink"
+            }`}
+          >
+            <Home
+              className="size-4 shrink-0"
+              strokeWidth={1.6}
+              aria-hidden="true"
+            />
+            Trang chủ
+          </Link>
+        )}
       </div>
 
       {/* Flat workspace list */}
       <nav
         aria-label="Danh sách sổ dữ liệu"
-        className="flex-1 overflow-y-auto px-3 pt-3"
+        className={`flex-1 overflow-y-auto pt-2 ${collapsed ? "px-2" : "px-3"}`}
       >
-        <div className="mb-1.5 flex items-center justify-between px-2">
-          <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-            Sổ dữ liệu
-          </span>
-          <button
-            type="button"
-            aria-label="Làm mới danh sách sổ dữ liệu"
-            onClick={onRefresh}
-            className="cursor-pointer rounded p-0.5 text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <RefreshCw
-              className={`size-3 ${loading ? "animate-spin" : ""}`}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </button>
-        </div>
+        {!collapsed && (
+          <div className="mb-1.5 flex items-center justify-between px-2">
+            <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+              Sổ dữ liệu
+            </span>
+            <button
+              type="button"
+              aria-label="Làm mới danh sách sổ dữ liệu"
+              onClick={onRefresh}
+              className="cursor-pointer rounded p-0.5 text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <RefreshCw
+                className={`size-3 ${loading ? "animate-spin" : ""}`}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        )}
 
-        {error && (
+        {!collapsed && error && (
           <p className="mx-1 rounded-md border border-danger-border bg-danger-bg px-2.5 py-2 text-xs text-danger">
             {error}
           </p>
         )}
 
-        {!loading && !error && workspaces.length === 0 && (
+        {!collapsed && !loading && !error && workspaces.length === 0 && (
           <p className="px-2 py-4 text-xs leading-relaxed text-ink-muted">
             Chưa có sổ nào.
           </p>
@@ -175,6 +296,52 @@ function SidebarList({
             const isActive = ws.workspace_id === activeWorkspaceId;
             const hasHigh = ws.high_trap_count > 0;
             const hasWarn = ws.trap_count > 0;
+
+            if (collapsed) {
+              return (
+                <li key={ws.workspace_id}>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Link
+                          href={`/workspaces/${encodeURIComponent(ws.workspace_id)}`}
+                          onClick={onSelectNavigate}
+                          aria-label={ws.workspace_id}
+                          className={`relative flex size-9 w-full items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            isActive
+                              ? "bg-recessed text-verified"
+                              : "text-ink-muted hover:bg-recessed/60 hover:text-ink"
+                          }`}
+                        />
+                      }
+                    >
+                      <Database
+                        className="size-4"
+                        strokeWidth={1.65}
+                        aria-hidden="true"
+                      />
+                      {(hasHigh || hasWarn) && (
+                        <span
+                          className={`absolute top-1.5 right-1.5 size-1.5 rounded-full ${
+                            hasHigh ? "bg-danger" : "bg-warning"
+                          }`}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </TooltipTrigger>
+                    <TooltipContent side="right" sideOffset={10}>
+                      <span className="font-mono">{ws.workspace_id}</span>
+                      {ws.trap_count > 0 && (
+                        <span className="ml-1 opacity-80">
+                          · {formatNumber(ws.trap_count)} cảnh báo
+                        </span>
+                      )}
+                    </TooltipContent>
+                  </Tooltip>
+                </li>
+              );
+            }
+
             return (
               <li
                 key={ws.workspace_id}
@@ -196,10 +363,8 @@ function SidebarList({
                       aria-hidden="true"
                     />
                     <span
-                      className={`truncate font-mono text-xs ${
-                        isActive
-                          ? "font-semibold text-ink"
-                          : "font-medium text-ink"
+                      className={`truncate font-mono text-xs text-ink ${
+                        isActive ? "font-semibold" : "font-medium"
                       }`}
                     >
                       {ws.workspace_id}
@@ -242,40 +407,78 @@ function SidebarList({
         </ul>
       </nav>
 
-      {/* Ultra-light footer */}
-      <div className="space-y-1 border-t border-subtle-border px-4 py-3 text-[11px] text-ink-muted">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span
-            className={`size-1.5 shrink-0 rounded-full ${
-              healthError
-                ? "bg-danger"
-                : health?.llm_configured
-                  ? "bg-verified"
-                  : health
-                    ? "bg-warning"
-                    : "bg-ink-muted/40"
-            }`}
-            aria-hidden="true"
-          />
-          <span className="truncate">
-            {healthError
-              ? "Mất kết nối API"
-              : health?.llm_configured
-                ? (health.model_name?.replace(/^models\//, "") ??
-                  "LLM sẵn sàng")
-                : health
-                  ? "Chưa cấu hình LLM"
-                  : "Đang kiểm tra…"}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5 text-ink-muted/85">
-          <Lock
-            className="size-3 shrink-0"
-            strokeWidth={1.6}
-            aria-hidden="true"
-          />
-          <span>DuckDB 2.0 chỉ đọc</span>
-        </div>
+      {/* Ultra-compact status popover trigger at bottom */}
+      <div
+        className={`flex shrink-0 border-t border-subtle-border py-2.5 ${
+          collapsed ? "justify-center px-2" : "px-3"
+        }`}
+      >
+        <Popover>
+          <PopoverTrigger
+            render={
+              <button
+                type="button"
+                aria-label="Xem trạng thái hệ thống và DuckDB"
+                className={`relative inline-flex cursor-pointer items-center gap-2 rounded-md text-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  collapsed ? "size-8 justify-center" : "px-2 py-1.5"
+                }`}
+              />
+            }
+          >
+            <span className="relative inline-flex items-center justify-center">
+              <ShieldCheck
+                className="size-4"
+                strokeWidth={1.65}
+                aria-hidden="true"
+              />
+              <span
+                className={`absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-surface ${statusDotClass}`}
+                aria-hidden="true"
+              />
+            </span>
+            {!collapsed && <span className="text-xs">Hệ thống</span>}
+          </PopoverTrigger>
+          <PopoverContent side="right" align="end" sideOffset={8}>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-medium text-ink">
+                  <span
+                    className={`size-2 rounded-full ${statusDotClass}`}
+                    aria-hidden="true"
+                  />
+                  API {statusText}
+                </span>
+                <button
+                  type="button"
+                  onClick={onRefresh}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <RefreshCw
+                    className={`size-3 ${loading ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                  Kiểm tra lại
+                </button>
+              </div>
+
+              <div className="space-y-1.5 border-t border-subtle-border pt-2 text-[11px] text-ink-muted">
+                <div className="flex items-center justify-between gap-2">
+                  <span>Mô hình LLM</span>
+                  <span className="truncate font-mono text-ink">
+                    {modelDisplayName ?? "Chưa cấu hình"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1">
+                    <Lock className="size-3" aria-hidden="true" />
+                    DuckDB 2.0
+                  </span>
+                  <span className="text-verified">Chỉ đọc (Guard 2)</span>
+                </div>
+              </div>
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
     </div>
   );
@@ -284,10 +487,12 @@ function SidebarList({
 export function WorkspaceShell({
   activeWorkspaceId,
   fullBleed = false,
+  viewportLocked = false,
   children,
 }: {
   activeWorkspaceId?: string;
   fullBleed?: boolean;
+  viewportLocked?: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -303,6 +508,31 @@ export function WorkspaceShell({
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [liveMessage, setLiveMessage] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarReady, setSidebarReady] = useState(false);
+
+  // Hydration-safe read of sidebar collapse state after mount.
+  useEffect(() => {
+    try {
+      setSidebarCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1");
+    } catch {
+      // Ignore storage access errors in private contexts.
+    }
+    const raf = requestAnimationFrame(() => setSidebarReady(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage errors.
+      }
+      return next;
+    });
+  }, []);
 
   const refreshAll = useCallback(async () => {
     setLoadingWorkspaces(true);
@@ -362,12 +592,19 @@ export function WorkspaceShell({
     [activeWorkspaceId, refreshAll, router],
   );
 
+  const modelDisplayName = health?.model_name
+    ? health.model_name.replace(/^models\//, "")
+    : null;
+
   const contextValue: WorkspaceShellContextValue = {
     workspaces,
     loadingWorkspaces,
     workspacesError,
     health,
     healthError,
+    modelDisplayName,
+    sidebarCollapsed,
+    toggleSidebar,
     openUpload: () => setUploadOpen(true),
     requestDelete: (id) => setDeleteTarget(id),
     refreshAll,
@@ -375,14 +612,22 @@ export function WorkspaceShell({
 
   return (
     <WorkspaceShellContext.Provider value={contextValue}>
-      <div className="flex min-h-screen bg-canvas text-ink">
+      <div
+        className={`flex bg-canvas text-ink ${
+          viewportLocked ? "h-dvh overflow-hidden" : "min-h-screen"
+        }`}
+      >
         <output aria-live="polite" className="sr-only">
           {liveMessage}
         </output>
 
-        {/* Desktop sidebar */}
-        <aside className="hidden w-60 shrink-0 border-r border-hairline bg-surface lg:block">
-          <div className="sticky top-0 h-screen">
+        {/* Collapsible desktop sidebar */}
+        <aside
+          className={`hidden shrink-0 border-r border-hairline bg-surface lg:block ${
+            sidebarCollapsed ? "w-14" : "w-60"
+          } ${sidebarReady ? "transition-[width] duration-200 ease-out" : ""}`}
+        >
+          <div className="sticky top-0 h-dvh">
             <SidebarList
               workspaces={workspaces}
               loading={loadingWorkspaces}
@@ -391,6 +636,9 @@ export function WorkspaceShell({
               isHome={isHome}
               health={health}
               healthError={healthError}
+              modelDisplayName={modelDisplayName}
+              collapsed={sidebarCollapsed}
+              onToggleCollapse={toggleSidebar}
               onOpenUpload={() => setUploadOpen(true)}
               onRequestDelete={(id) => setDeleteTarget(id)}
               onRefresh={() => void refreshAll()}
@@ -399,7 +647,11 @@ export function WorkspaceShell({
         </aside>
 
         {/* Right side: compact mobile header + main column */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div
+          className={`flex min-w-0 flex-1 flex-col ${
+            viewportLocked ? "min-h-0 overflow-hidden" : ""
+          }`}
+        >
           <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface px-4 lg:hidden">
             <div className="flex min-w-0 items-center gap-2">
               <Button
@@ -446,12 +698,14 @@ export function WorkspaceShell({
 
           <main
             className={
-              fullBleed
-                ? "min-w-0 flex-1"
-                : "min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8"
+              viewportLocked
+                ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                : fullBleed
+                  ? "min-w-0 flex-1"
+                  : "min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8"
             }
           >
-            {fullBleed ? (
+            {fullBleed || viewportLocked ? (
               children
             ) : (
               <div className="mx-auto max-w-6xl">{children}</div>
@@ -459,7 +713,7 @@ export function WorkspaceShell({
           </main>
         </div>
 
-        {/* Mobile sidebar drawer */}
+        {/* Mobile sidebar drawer (always expanded) */}
         <Dialog open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
           <DialogContent
             showCloseButton={true}
@@ -484,6 +738,8 @@ export function WorkspaceShell({
                 isHome={isHome}
                 health={health}
                 healthError={healthError}
+                modelDisplayName={modelDisplayName}
+                collapsed={false}
                 onSelectNavigate={() => setMobileMenuOpen(false)}
                 onOpenUpload={() => {
                   setMobileMenuOpen(false);
