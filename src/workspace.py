@@ -19,10 +19,12 @@ from .contracts import TrapWarning, _json_safe
 from .utils import norm, quote
 
 _WORKSPACE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# Keep bare `replace` out of the denylist so Vietnamese `replace(strip_accents(...), 'đ', 'd')` works.
+# Standalone `SET ...` statements are still rejected by `^(?:with|select)\b` and multi-statement `;` checks.
 _READONLY_DENYLIST = re.compile(
     r"(?i)\b("
-    r"insert|update|delete|create|drop|alter|replace|merge|truncate|"
-    r"copy|attach|detach|install|load|pragma|export|import|set|call|"
+    r"insert|update|delete|create|drop|alter|merge|truncate|"
+    r"copy|attach|detach|install|load|pragma|export|import|call|"
     r"read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|"
     r"read_blob|read_text|parquet_scan|scan_csv|glob"
     r")\b"

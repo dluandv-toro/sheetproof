@@ -1,0 +1,429 @@
+"""Unit and integration tests for SheetProof's thin stateless FastAPI backend (`src/api.py`)."""
+from __future__ import annotations
+
+import textwrap
+
+from fastapi.testclient import TestClient
+
+from src import api, llm
+from src.workspace import WorkspaceManager
+
+SAMPLE_ORDERS_CSV = textwrap.dedent(
+    """\
+    BÁO CÁO BÁN HÀNG,,,,,
+    Mã đơn,Ngày,Tên hàng,Số lượng,Thành tiền,Trạng thái
+    DH01,05/01/2026,Set trà sữa,1,45000,Hoàn thành
+    DH02,06/01/2026,Update ghi chú,1,30000,Hoàn thành
+    DH03,07/01/2026,Cà phê đen,2,50000,Hoàn thành
+    DH04,08/01/2026,Trà đào,1,35000,Hủy
+    Tổng cộng,,,5,160000,
+    """
+).encode("utf-8")
+
+SAMPLE_CALENDAR_CSV = textwrap.dedent(
+    """\
+    date,is_holiday
+    2026-01-05,false
+    2026-01-06,false
+    """
+).encode("utf-8")
+
+SAMPLE_RULEBOOK = textwrap.dedent(
+    """\
+    # Rulebook Demo
+    | Tiêu chí | Quy tắc |
+    | --- | --- |
+    | Doanh thu | Chỉ tính đơn có Trạng thái = 'Hoàn thành'. |
+    """
+)
+
+
+class _MockConsensusEngine:
+    """Deterministic mock LLM engine returning clean consensus SQL."""
+
+    supports_thinking = True
+    SamplingParams = llm.ChatParams
+
+    def __init__(self, reply: str) -> None:
+        self._reply = reply
+        self.calls: list[int] = []
+
+    def params(self, **kw):
+        return llm.ChatParams(**kw)
+
+    def chat(self, chats, params, *, thinking=False, lora=False, prefill=False):
+        n = getattr(params, "n", 1) if params is not None else 1
+        self.calls.append(len(chats) * n)
+        return [
+            llm.ChatOutput(
+                outputs=[llm.ChatChoice(text=self._reply, content=self._reply) for _ in range(n)]
+            )
+            for _ in chats
+        ]
+
+
+def _make_settings(tmp_path, **overrides) -> api.SheetProofSettings:
+    defaults = {
+        "openai_base_url": "",
+        "openai_api_key": "",
+        "model_name": "",
+        "sheetproof_workspaces_dir": str(tmp_path / "workspaces"),
+        "sheetproof_fewshot_path": str(tmp_path / "no_fewshot.jsonl"),
+        "sheetproof_cors_origins": "http://localhost:5173",
+    }
+    defaults.update(overrides)
+    return api.SheetProofSettings(**defaults)
+
+
+def _upload_sample(client: TestClient, workspace_id: str = "demo_ws", **form_extra):
+    data = {"workspace_id": workspace_id}
+    data.update(form_extra)
+    files = [
+        ("files", ("orders.csv", SAMPLE_ORDERS_CSV, "text/csv")),
+    ]
+    return client.post("/api/workspaces", data=data, files=files)
+
+
+def test_health_and_zero_llm_boot(tmp_path):
+    settings = _make_settings(tmp_path, openai_api_key="dummy-never-leak")
+    app = api.create_app(settings=settings, workspace_manager=WorkspaceManager(tmp_path / "workspaces"))
+    client = TestClient(app)
+
+    r_health = client.get("/api/health")
+    assert r_health.status_code == 200
+    assert "dummy-never-leak" not in r_health.text
+    payload = r_health.json()
+    assert payload["status"] == "ok"
+    assert payload["llm_configured"] is False
+    assert payload["workspaces_count"] == 0
+    assert payload["fast_budget"]["max_llm_calls"] == 6
+    assert payload["fast_budget"]["max_repairs"] == 1
+    assert payload["fast_budget"]["call_timeout_s"] == 30.0
+    assert payload["fast_budget"]["total_timeout_s"] == 90.0
+
+    # Upload with default build_views=false works with zero LLM config
+    r_up = _upload_sample(client, workspace_id="offline_ws")
+    assert r_up.status_code == 201
+    assert r_up.json()["semantic_layer"]["has_views"] is False
+
+    # SQL Playground works with zero LLM config
+    r_sql = client.post(
+        "/api/workspaces/offline_ws/sql",
+        json={"sql": 'SELECT count(*) AS cnt FROM orders'},
+    )
+    assert r_sql.status_code == 200
+    assert r_sql.json()["error"] is None
+    assert r_sql.json()["rows"] == [[4]]
+
+    # /ask and build_views=true fail cleanly with 503 when LLM is unconfigured
+    r_ask = client.post(
+        "/api/workspaces/offline_ws/ask",
+        json={"question": "Tổng doanh thu là bao nhiêu?"},
+    )
+    assert r_ask.status_code == 503
+
+    r_bv = _upload_sample(client, workspace_id="bv_ws", build_views="true")
+    assert r_bv.status_code == 503
+
+
+def test_workspace_crud_and_upload_validation(tmp_path):
+    settings = _make_settings(tmp_path)
+    app = api.create_app(settings=settings, workspace_manager=WorkspaceManager(tmp_path / "workspaces"))
+    client = TestClient(app)
+
+    # Create with CSV + verbatim rulebook_file + calendar_file
+    r_create = client.post(
+        "/api/workspaces",
+        data={"workspace_id": "shop_01"},
+        files=[
+            ("files", ("orders.csv", SAMPLE_ORDERS_CSV, "text/csv")),
+            ("rulebook_file", ("rulebook.md", SAMPLE_RULEBOOK.encode("utf-8"), "text/markdown")),
+            ("calendar_file", ("calendar.csv", SAMPLE_CALENDAR_CSV, "text/csv")),
+        ],
+    )
+    assert r_create.status_code == 201
+    body = r_create.json()
+    assert body["workspace_id"] == "shop_01"
+    assert body["rulebook"] == SAMPLE_RULEBOOK
+    assert any(t["code"] == "EXCLUDED_SUMMARY_ROWS" for t in body["traps"])
+
+    # List workspaces
+    r_list = client.get("/api/workspaces")
+    assert r_list.status_code == 200
+    items = r_list.json()["workspaces"]
+    assert len(items) == 1
+    assert items[0]["workspace_id"] == "shop_01"
+    assert items[0]["has_rulebook"] is True
+    assert items[0]["trap_count"] >= 1
+
+    # Get workspace matches created payload
+    r_get = client.get("/api/workspaces/shop_01")
+    assert r_get.status_code == 200
+    assert r_get.json()["rulebook"] == SAMPLE_RULEBOOK
+    assert r_get.json()["meta"]["workspace_id"] == "shop_01"
+
+    # Duplicate upload with overwrite=false -> 409
+    r_dup = _upload_sample(client, workspace_id="shop_01", overwrite="false")
+    assert r_dup.status_code == 409
+
+    # Overwrite=true replaces cleanly
+    r_ow = _upload_sample(client, workspace_id="shop_01", overwrite="true")
+    assert r_ow.status_code == 201
+    assert r_ow.json()["rulebook"] == ""
+
+    # Delete returns 200, subsequent GET returns 404
+    r_del = client.delete("/api/workspaces/shop_01")
+    assert r_del.status_code == 200
+    assert r_del.json() == {"workspace_id": "shop_01", "deleted": True}
+    assert client.get("/api/workspaces/shop_01").status_code == 404
+
+    # Disallowed extension -> 400
+    r_bad_ext = client.post(
+        "/api/workspaces",
+        data={"workspace_id": "bad_ext"},
+        files=[("files", ("evil.py", b"print(1)", "text/x-python"))],
+    )
+    assert r_bad_ext.status_code == 400
+
+    # Filename traversal sanitized safely
+    r_trav_file = client.post(
+        "/api/workspaces",
+        data={"workspace_id": "sanitized_ws"},
+        files=[("files", ("../../evil.csv", SAMPLE_ORDERS_CSV, "text/csv"))],
+    )
+    assert r_trav_file.status_code == 201
+    assert not (tmp_path / "evil.csv").exists()
+
+    # Providing both rulebook_file and rulebook_text -> 400
+    r_both_rb = client.post(
+        "/api/workspaces",
+        data={"workspace_id": "both_rb", "rulebook_text": "# Text"},
+        files=[
+            ("files", ("orders.csv", SAMPLE_ORDERS_CSV, "text/csv")),
+            ("rulebook_file", ("rulebook.md", b"# File", "text/markdown")),
+        ],
+    )
+    assert r_both_rb.status_code == 400
+
+    # Upload exceeding size cap -> 413
+    small_settings = _make_settings(tmp_path, sheetproof_max_upload_bytes=100)
+    small_app = api.create_app(
+        settings=small_settings,
+        workspace_manager=WorkspaceManager(tmp_path / "workspaces_small"),
+    )
+    small_client = TestClient(small_app)
+    r_big = _upload_sample(small_client, workspace_id="too_big")
+    assert r_big.status_code == 413
+
+
+def test_path_traversal_and_invalid_workspace_id_rejected(tmp_path):
+    settings = _make_settings(tmp_path)
+    app = api.create_app(settings=settings, workspace_manager=WorkspaceManager(tmp_path / "workspaces"))
+    client = TestClient(app)
+
+    for bad_id in ("bad..id", ".hidden", "a%2Fb", "../escape"):
+        assert _upload_sample(client, workspace_id=bad_id).status_code == 400
+        assert client.get(f"/api/workspaces/{bad_id}").status_code in (400, 404)
+        assert client.delete(f"/api/workspaces/{bad_id}").status_code in (400, 404)
+        assert client.post(
+            f"/api/workspaces/{bad_id}/ask",
+            json={"question": "test?"},
+        ).status_code in (400, 404)
+        assert client.post(
+            f"/api/workspaces/{bad_id}/sql",
+            json={"sql": "SELECT 1"},
+        ).status_code in (400, 404)
+
+
+def test_ask_endpoint_mock_llm_fast_early_stop_and_guard1(tmp_path):
+    reply = (
+        "TYPE: number\n"
+        "```sql\n"
+        'SELECT SUM("Thành tiền") FROM orders WHERE "Trạng thái" = \'Hoàn thành\'\n'
+        "```"
+    )
+    mock_eng = _MockConsensusEngine(reply)
+    settings = _make_settings(tmp_path)
+    app = api.create_app(
+        settings=settings,
+        workspace_manager=WorkspaceManager(tmp_path / "workspaces"),
+        engine=mock_eng,
+    )
+    client = TestClient(app)
+
+    r_up = _upload_sample(client, workspace_id="qa_ws", rulebook_text=SAMPLE_RULEBOOK)
+    assert r_up.status_code == 201
+
+    assert client.get("/api/health").json()["llm_configured"] is True
+
+    # Guard 1: fast mode Wave 1 2/2 clean consensus early-stops at 2 LLM calls
+    r_ask = client.post(
+        "/api/workspaces/qa_ws/ask",
+        json={"question": "Tổng doanh thu là bao nhiêu?", "mode": "fast", "as_of_date": "2026-01-31"},
+    )
+    assert r_ask.status_code == 200
+    ans = r_ask.json()
+    assert ans["status"] == "answered"
+    assert ans["answer"] == 125000
+    assert ans["llm_calls_used"] == 2
+    assert ans["mode"] == "fast"
+    assert ans["winning_proof"] is not None
+    assert "orders" in ans["winning_proof"]["sql"]
+    assert any("Doanh thu" in line for line in ans["applied_rules"])
+    assert any(w["code"] == "EXCLUDED_SUMMARY_ROWS" for w in ans["trap_warnings"])
+
+    # Invalid mode -> 422
+    assert client.post(
+        "/api/workspaces/qa_ws/ask",
+        json={"question": "Doanh thu?", "mode": "turbo"},
+    ).status_code == 422
+
+    # Malformed as_of_date -> 400
+    assert client.post(
+        "/api/workspaces/qa_ws/ask",
+        json={"question": "Doanh thu?", "as_of_date": "2026/01/01"},
+    ).status_code == 400
+
+    # Blank question -> 400
+    assert client.post(
+        "/api/workspaces/qa_ws/ask",
+        json={"question": "   "},
+    ).status_code == 400
+
+
+def test_sql_playground_vietnamese_replace_and_guard2_blocks(tmp_path):
+    settings = _make_settings(tmp_path)
+    app = api.create_app(settings=settings, workspace_manager=WorkspaceManager(tmp_path / "workspaces"))
+    client = TestClient(app)
+
+    assert _upload_sample(client, workspace_id="sql_ws").status_code == 201
+
+    # Positive Vietnamese accent-stripping with replace(...)
+    r_vn = client.post(
+        "/api/workspaces/sql_ws/sql",
+        json={
+            "sql": (
+                "SELECT replace(strip_accents(lower(\"Tên hàng\")), 'đ', 'd') AS ten "
+                "FROM orders WHERE \"Mã đơn\" = 'DH04'"
+            )
+        },
+    )
+    assert r_vn.status_code == 200
+    vn_body = r_vn.json()
+    assert vn_body["error"] is None
+    assert vn_body["columns"] == ["ten"]
+    assert vn_body["rows"] == [["tra dao"]]
+
+    # Guard 2: every dangerous SQL query must return 400 with detail and proof.error
+    blocked = [
+        "INSERT INTO orders VALUES ('X', NULL, 'Y', 1, 1, 'Hoàn thành', 99, 'a', '')",
+        "UPDATE orders SET \"Thành tiền\" = 0",
+        "DELETE FROM orders",
+        "CREATE TABLE evil(a INT)",
+        "DROP TABLE orders",
+        "ATTACH ':memory:' AS x",
+        "COPY orders TO '/tmp/x.csv'",
+        "LOAD httpfs",
+        "PRAGMA database_list",
+        "SET enable_external_access = true",
+        "SELECT * FROM read_csv('/etc/hosts')",
+        "SELECT 1; DROP TABLE orders",
+    ]
+    for bad_sql in blocked:
+        r_bad = client.post("/api/workspaces/sql_ws/sql", json={"sql": bad_sql})
+        assert r_bad.status_code == 400, f"Expected 400 for {bad_sql!r}, got {r_bad.status_code}: {r_bad.text}"
+        err_body = r_bad.json()
+        assert err_body["detail"]
+        assert err_body["proof"]["error"]
+
+    # Valid read-only SQL with nonexistent column returns 200 with error field populated
+    r_runtime_err = client.post(
+        "/api/workspaces/sql_ws/sql",
+        json={"sql": "SELECT nope_col FROM orders"},
+    )
+    assert r_runtime_err.status_code == 200
+    rt_body = r_runtime_err.json()
+    assert rt_body["error"] is not None
+    assert rt_body["rows"] == []
+
+
+def test_openapi_303_and_llm_error_handlers(tmp_path):
+    class _RaisingEngine:
+        supports_thinking = False
+        SamplingParams = llm.ChatParams
+
+        def __init__(self, exc: Exception) -> None:
+            self._exc = exc
+
+        def params(self, **kw):
+            return llm.ChatParams(**kw)
+
+        def chat(self, *args, **kwargs):
+            raise self._exc
+
+    class _TimeoutProofEngine:
+        def __init__(self) -> None:
+            self.engine = None
+            self._known_cache = {}
+
+        def ask(self, *args, **kwargs):
+            raise llm.LLMTimeoutError("upstream timed out")
+
+    # 1) OpenAPI 3.0.3 for Swagger /docs Choose File rendering
+    settings = _make_settings(tmp_path)
+    app_http_err = api.create_app(
+        settings=settings,
+        workspace_manager=WorkspaceManager(tmp_path / "ws_502"),
+        engine=_RaisingEngine(llm.LLMHTTPError('HTTP 400: Unknown name "seed"', status_code=400)),
+    )
+    c_http_err = TestClient(app_http_err, raise_server_exceptions=False)
+    assert c_http_err.get("/openapi.json").json()["openapi"] == "3.0.3"
+
+    assert _upload_sample(c_http_err, workspace_id="err_ws").status_code == 201
+    r_502_http = c_http_err.post(
+        "/api/workspaces/err_ws/ask",
+        json={"question": "Tổng doanh thu?"},
+    )
+    assert r_502_http.status_code == 502
+    assert "seed" in r_502_http.json()["detail"]
+
+    # 2) Plain LLMError -> 502 Bad Gateway
+    app_llm_err = api.create_app(
+        settings=settings,
+        workspace_manager=WorkspaceManager(tmp_path / "ws_502_plain"),
+        engine=_RaisingEngine(llm.LLMError("upstream bad payload")),
+    )
+    c_llm_err = TestClient(app_llm_err, raise_server_exceptions=False)
+    assert _upload_sample(c_llm_err, workspace_id="err_ws2").status_code == 201
+    r_502_plain = c_llm_err.post(
+        "/api/workspaces/err_ws2/ask",
+        json={"question": "Tổng doanh thu?"},
+    )
+    assert r_502_plain.status_code == 502
+    assert "upstream bad payload" in r_502_plain.json()["detail"]
+
+    # 3) LLMTimeoutError -> 504 Gateway Timeout (both build_views=true and /ask)
+    app_to_bv = api.create_app(
+        settings=settings,
+        workspace_manager=WorkspaceManager(tmp_path / "ws_504_bv"),
+        engine=_RaisingEngine(llm.LLMTimeoutError("view draft timed out")),
+    )
+    c_to_bv = TestClient(app_to_bv, raise_server_exceptions=False)
+    r_504_bv = _upload_sample(c_to_bv, workspace_id="to_ws", build_views="true")
+    assert r_504_bv.status_code == 504
+    assert "timed out" in r_504_bv.json()["detail"]
+
+    app_to_ask = api.create_app(
+        settings=settings,
+        workspace_manager=WorkspaceManager(tmp_path / "ws_504_ask"),
+        engine=_RaisingEngine(llm.LLMTimeoutError("upstream timed out")),
+        proof_engine=_TimeoutProofEngine(),
+    )
+    c_to_ask = TestClient(app_to_ask, raise_server_exceptions=False)
+    assert _upload_sample(c_to_ask, workspace_id="to_ws2").status_code == 201
+    r_504_ask = c_to_ask.post(
+        "/api/workspaces/to_ws2/ask",
+        json={"question": "Tổng doanh thu?"},
+    )
+    assert r_504_ask.status_code == 504
+    assert "upstream timed out" in r_504_ask.json()["detail"]

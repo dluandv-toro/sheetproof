@@ -170,6 +170,9 @@ def test_workspace_readonly_sandbox_blocks_dangerous_sql(tmp_path):
             "SELECT 1; DROP TABLE orders",
             "/* harmless comment */ PRAGMA database_list",
             "-- line comment\nCOPY orders TO '/tmp/x.csv'",
+            "SET enable_external_access = true",
+            "INSERT OR REPLACE INTO orders VALUES ('X', NULL, 'Y', 1, 1, 'Hoàn thành', 99, 'a', '')",
+            "CREATE OR REPLACE TABLE evil AS SELECT 1",
         ]
         for q in blocked_queries:
             with pytest.raises(ValueError):
@@ -193,6 +196,14 @@ def test_workspace_readonly_sandbox_blocks_dangerous_sql(tmp_path):
         )
         assert cols == ["Tên hàng"]
         assert rows == [("Set trà sữa",), ("Update ghi chú",)]
+
+        # Vietnamese accent-stripping with replace(...) must work directly via execute_readonly
+        cols_vn, rows_vn = ws.execute_readonly(
+            "SELECT replace(strip_accents(lower(\"Tên hàng\")), 'đ', 'd') AS ten "
+            "FROM orders WHERE \"Mã đơn\" = 'DH04'"
+        )
+        assert cols_vn == ["ten"]
+        assert rows_vn == [("tra dao",)]
 
 
 # ---------------------------------------------------------------------------

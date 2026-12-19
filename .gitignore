@@ -16,6 +16,7 @@ data/
 train/
 result/
 runs/
+workspaces/
 *.jsonl
 !assets/*.jsonl
 *.sqlite

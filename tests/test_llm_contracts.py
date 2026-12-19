@@ -341,3 +341,52 @@ def test_env_factory_and_lazy_vllm_alias(monkeypatch):
 
     with pytest.raises(ValueError):
         llm.create_engine("nonexistent-backend")
+
+
+def test_openai_compat_gemini_auto_disables_seed_and_presence_penalty():
+    ok_payload = {"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]}
+
+    # Gemini OpenAI-compat URL auto-disables seed and presence_penalty
+    sess_gem = _FakeSession(lambda idx, call: _FakeResponse(200, ok_payload))
+    eng_gem = llm.OpenAICompatEngine(
+        "models/gemini-3.5-flash-lite",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        api_key="dummy-key",
+        session=sess_gem,
+    )
+    assert eng_gem.supports_seed is False
+    assert eng_gem.supports_presence_penalty is False
+    sp = eng_gem.params(n=1, temperature=0.2, top_p=0.95, seed=7, presence_penalty=0.5, stop=["END"])
+    eng_gem.chat([[{"role": "user", "content": "hi"}]], sp)
+    sent_gem = sess_gem.calls[0]["json"]
+    assert "seed" not in sent_gem
+    assert "presence_penalty" not in sent_gem
+    assert sent_gem["top_p"] == 0.95
+    assert sent_gem["stop"] == ["END"]
+
+    # Explicit supports_seed=True override still sends seed even on Gemini URL
+    sess_ovr = _FakeSession(lambda idx, call: _FakeResponse(200, ok_payload))
+    eng_ovr = llm.OpenAICompatEngine(
+        "models/gemini-3.5-flash-lite",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        supports_seed=True,
+        supports_presence_penalty=True,
+        session=sess_ovr,
+    )
+    eng_ovr.chat([[{"role": "user", "content": "hi"}]], sp)
+    sent_ovr = sess_ovr.calls[0]["json"]
+    assert sent_ovr["seed"] == 7
+    assert sent_ovr["presence_penalty"] == 0.5
+
+    # Non-Gemini OpenAI-compat URLs keep supports_seed=True by default
+    sess_local = _FakeSession(lambda idx, call: _FakeResponse(200, ok_payload))
+    eng_local = llm.OpenAICompatEngine(
+        "qwen2.5:14b",
+        base_url="http://localhost:11434/v1",
+        session=sess_local,
+    )
+    assert eng_local.supports_seed is True
+    assert eng_local.supports_presence_penalty is True
+    eng_local.chat([[{"role": "user", "content": "hi"}]], sp)
+    assert sess_local.calls[0]["json"]["seed"] == 7
+    assert sess_local.calls[0]["json"]["presence_penalty"] == 0.5

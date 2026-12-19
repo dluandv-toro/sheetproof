@@ -169,6 +169,8 @@ class OpenAICompatEngine:
         max_concurrency: int = 4,
         supports_thinking: bool = False,
         supports_n: bool = False,
+        supports_seed: bool | None = None,
+        supports_presence_penalty: bool | None = None,
         send_chat_template_kwargs: bool = False,
         include_top_k: bool = False,
         extra_headers: dict[str, str] | None = None,
@@ -206,6 +208,11 @@ class OpenAICompatEngine:
         self.max_concurrency = int(max_concurrency)
         self.supports_thinking = bool(supports_thinking)
         self.supports_n = bool(supports_n)
+        is_gemini_compat = "generativelanguage.googleapis.com" in resolved_base.lower()
+        self.supports_seed = (not is_gemini_compat) if supports_seed is None else bool(supports_seed)
+        self.supports_presence_penalty = (
+            (not is_gemini_compat) if supports_presence_penalty is None else bool(supports_presence_penalty)
+        )
         self.send_chat_template_kwargs = bool(send_chat_template_kwargs)
         self.include_top_k = bool(include_top_k)
         self.extra_headers = dict(extra_headers or {})
@@ -258,9 +265,9 @@ class OpenAICompatEngine:
             payload["top_p"] = p.top_p
         if self.include_top_k and p.top_k is not None:
             payload["top_k"] = p.top_k
-        if p.seed is not None:
+        if self.supports_seed and p.seed is not None:
             payload["seed"] = p.seed + seed_offset
-        if p.presence_penalty is not None:
+        if self.supports_presence_penalty and p.presence_penalty is not None:
             payload["presence_penalty"] = p.presence_penalty
         if p.stop is not None:
             payload["stop"] = p.stop

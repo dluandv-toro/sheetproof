@@ -396,3 +396,29 @@ def test_views_cost_qty_recorded_order_level_and_catalog():
     assert db.execute("SELECT * FROM pragma_storage_info('v_orders') WHERE has_updates").fetchall() == []
     assert db.execute("SELECT * FROM pragma_storage_info('v_sales') WHERE has_updates").fetchall() == []
     db.close()
+
+
+def test_excluded_summary_sample_rows_prioritize_non_empty_columns(tmp_path):
+    shop_dir = tmp_path / "data" / "footer_shop"
+    lines = [
+        "STT,Mã đơn,Ngày,Tên hàng,Số lượng,Thành tiền",
+        "1,DH01,05/01/2026,Cà phê đen,2,50000",
+        "2,DH02,06/01/2026,Trà đào,1,35000",
+        "3,DH03,07/01/2026,Bánh mì,2,75000",
+        ",,,Tổng cộng,5,160000",
+    ]
+    _write_csv(shop_dir / "orders.csv", "\n".join(lines) + "\n")
+
+    db, meta = ingest.load_business(tmp_path, "footer_shop", canon=False)
+    try:
+        found = traps.scan_raw_traps(db, meta)
+        excl_warn = next(w for w in found if w.code == "EXCLUDED_SUMMARY_ROWS")
+        assert excl_warn.sample_rows
+        sample = excl_warn.sample_rows[0]
+        assert sample["Tên hàng"] == "Tổng cộng"
+        assert str(sample["Thành tiền"]).startswith("160000")
+        assert "STT" not in sample
+        assert "Mã đơn" not in sample
+        assert "Ngày" not in sample
+    finally:
+        ingest.cleanup_db(db, meta)

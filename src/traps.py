@@ -90,6 +90,44 @@ def _fetch_sample_dicts(db, table: str, cols: list[str], where_sql: str = "", pa
     return [dict(zip(cols, r)) for r in rows]
 
 
+def _fetch_excluded_sample_dicts(
+    db,
+    table: str,
+    prov_cols: list[str],
+    data_cols: list[str],
+    where_sql: str = "",
+    params: list[Any] | None = None,
+    limit: int = 3,
+    max_data_cols: int = 4,
+) -> list[dict[str, Any]]:
+    all_cols = prov_cols + data_cols
+    if not all_cols:
+        return []
+    sel = ", ".join(quote(c) for c in all_cols)
+    sql = f"SELECT {sel} FROM {quote(table)}"
+    if where_sql:
+        sql += f" WHERE {where_sql}"
+    sql += f" LIMIT {int(limit)}"
+    rows = db.execute(sql, params or []).fetchall()
+    samples: list[dict[str, Any]] = []
+    n_prov = len(prov_cols)
+    for r in rows:
+        item = {col: r[i] for i, col in enumerate(prov_cols)}
+        non_empty = [
+            (col, r[n_prov + j])
+            for j, col in enumerate(data_cols)
+            if r[n_prov + j] is not None and str(r[n_prov + j]).strip() != ""
+        ]
+        if non_empty:
+            for col, val in non_empty[:max_data_cols]:
+                item[col] = val
+        else:
+            for j, col in enumerate(data_cols[: min(3, len(data_cols))]):
+                item[col] = r[n_prov + j]
+        samples.append(item)
+    return samples
+
+
 def scan_raw_traps(db, meta: dict[str, Any] | None = None) -> list[TrapWarning]:
     """Deterministically scan ingested raw tables & __excluded tables for spreadsheet data traps."""
     meta = meta or {}
@@ -105,8 +143,8 @@ def scan_raw_traps(db, meta: dict[str, Any] | None = None) -> list[TrapWarning]:
         cols = [c for c, _ in _describe_cols(db, excl_table)]
         if "__excluded_reason" not in cols:
             continue
-        preview_cols = [c for c in ("__source_file", "__source_sheet", "__source_row", "__excluded_reason") if c in cols]
-        preview_cols += [c for c in cols if not c.startswith("_")][:3]
+        prov_cols = [c for c in ("__source_file", "__source_sheet", "__source_row", "__excluded_reason") if c in cols]
+        data_cols = [c for c in cols if not c.startswith("_")]
 
         placeholders = ", ".join("?" for _ in _EXCLUDED_REASONS_NOISE)
         noise_cnt = db.execute(
@@ -114,10 +152,11 @@ def scan_raw_traps(db, meta: dict[str, Any] | None = None) -> list[TrapWarning]:
             list(_EXCLUDED_REASONS_NOISE),
         ).fetchone()[0]
         if noise_cnt:
-            samples = _fetch_sample_dicts(
+            samples = _fetch_excluded_sample_dicts(
                 db,
                 excl_table,
-                preview_cols,
+                prov_cols,
+                data_cols,
                 f'"__excluded_reason" IN ({placeholders})',
                 list(_EXCLUDED_REASONS_NOISE),
             )
@@ -141,10 +180,11 @@ def scan_raw_traps(db, meta: dict[str, Any] | None = None) -> list[TrapWarning]:
             f"""SELECT count(*) FROM {quote(excl_table)} WHERE "__excluded_reason" = 'duplicate_export_row'"""
         ).fetchone()[0]
         if dup_cnt:
-            samples = _fetch_sample_dicts(
+            samples = _fetch_excluded_sample_dicts(
                 db,
                 excl_table,
-                preview_cols,
+                prov_cols,
+                data_cols,
                 '"__excluded_reason" = \'duplicate_export_row\'',
             )
             warnings.append(
