@@ -407,3 +407,52 @@ DEBT_WORDS = re.compile(r"(?:^|_)(?:no|nowj|cong_no|mua_chiu|ghi_no|thieu_tien|c
 
 def question_hints(question, as_of, db, meta):
     return period_hints(question, as_of, db) + grain_hints(question, meta) + lot_hint(question, meta)
+
+
+RULE_STOP = set("trong ky cua mot cac va theo x la co nhat".split())
+RULE_GENERIC = set("nhan vien khach hang mat don tho thang tuan nam ngay quy so".split())
+_RULE_TABLE_HEADERS = frozenset({"Luật", "Cách nói", "Cách ghi", "Từ", "type", "Tên quy tắc", "Quy tắc"})
+_RULE_BULLET_RE = re.compile(r"^\s*[-*]\s+\*\*([^*]{2,80}?)\*\*\s*[:：\-–]\s*(.+?)\s*$")
+
+
+def rule_rows(rulebook):
+    """Extract `(name, text)` rule entries from Markdown tables or bold-headed bullets."""
+    if not rulebook:
+        return []
+    out = []
+    for line in str(rulebook).splitlines():
+        m = re.match(r"^\s*\|\s*([^|]+?)\s*\|\s*(.+?)\s*\|\s*$", line)
+        if m:
+            name, text = m.group(1).strip(), m.group(2).strip()
+            if not (set(name) <= set("-: ")) and name not in _RULE_TABLE_HEADERS:
+                out.append((name, text))
+            continue
+        b = _RULE_BULLET_RE.match(line)
+        if b:
+            out.append((b.group(1).strip(), b.group(2).strip()))
+    return out
+
+
+def rule_lines(question, rows, k=3):
+    """Return up to `k` rulebook rows whose term name is spelled out in full in `question`."""
+    if not question or not rows:
+        return []
+    qn = norm(question)
+    words = set(qn.split("_"))
+    hits = []
+    for name, text in rows:
+        if re.search(r"thứ\s+X\b", name, re.IGNORECASE):
+            term = [w for w in norm(name).split("_") if w and w not in RULE_STOP and w not in ("ngay", "thu")]
+            if re.search(r"thu_(hai|ba|tu|nam|sau|bay|[2-7])(_|$)|chu_nhat|(^|_)cn(_|$)", qn) and all(w in words for w in term):
+                hits.append((set(term), name, text))
+            continue
+        best = set()
+        for part in name.split(","):
+            term = {w for w in norm(part).split("_") if w and w not in RULE_STOP and not w.isdigit()}
+            if len(term) >= 2 and not (term <= RULE_GENERIC) and term <= words and len(term) > len(best):
+                best = term
+        if best:
+            hits.append((best, name, text))
+    hits = [h for h in hits if not any(h[0] and h[0] < o[0] for o in hits)]
+    hits.sort(key=lambda h: -len(h[0]))
+    return [f"{name}: {text.replace('**', '')}" for _, name, text in hits[:k]]
