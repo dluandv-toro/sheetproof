@@ -3,12 +3,9 @@
 import {
   AlertTriangle,
   Database,
-  FileText,
   Loader2,
   MessageSquareText,
   RefreshCw,
-  ShieldAlert,
-  TableProperties,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -78,7 +75,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
 
   if (loading && !ws) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-hairline bg-surface px-5 py-10 text-sm text-ink-muted">
+      <div className="flex items-center gap-2 py-12 text-sm text-ink-muted">
         <Loader2
           className="size-4 animate-spin"
           strokeWidth={1.75}
@@ -119,155 +116,130 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Workspace header summary */}
-      <section className="rounded-lg border border-hairline bg-surface p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-              <Database
-                className="size-5 shrink-0 text-verified"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <h1 className="truncate font-mono text-xl font-semibold tracking-tight text-ink">
-                {ws.workspace_id}
-              </h1>
-              <SemanticLayerBadge semantic={ws.semantic_layer} />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted tabular-nums">
-              <span>{formatNumber(stats.tableCount)} bảng chính</span>
-              <span>•</span>
-              <span>{formatNumber(stats.totalRows)} dòng dữ liệu</span>
-              {stats.excludedCount > 0 && (
-                <>
-                  <span>•</span>
-                  <span>
-                    {formatNumber(stats.excludedCount)} dòng đã tách (
-                    <code className="rounded bg-recessed px-1 py-0.5 font-mono text-[11px] text-ink">
-                      __excluded
-                    </code>
-                    )
-                  </span>
-                </>
-              )}
-              <span>•</span>
-              <span>Mở read-only {formatDurationMs(ws.opened_ms)}</span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
-              <span className="inline-flex items-center gap-1 font-medium text-danger">
-                <ShieldAlert
-                  className="size-3.5"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-                {formatNumber(stats.highCount)} cần xử lý
-              </span>
-              <span className="inline-flex items-center gap-1 font-medium text-warning">
-                <AlertTriangle
-                  className="size-3.5"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-                {formatNumber(stats.warningCount)} cần lưu ý
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void loadWorkspace()}
-              disabled={loading}
-              className="cursor-pointer bg-surface whitespace-nowrap"
-            >
-              <RefreshCw
-                className={`size-3.5 ${loading ? "animate-spin" : ""}`}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              Làm mới
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => requestDelete(ws.workspace_id)}
-              className="cursor-pointer bg-surface text-danger hover:bg-danger-bg hover:text-danger whitespace-nowrap"
-            >
-              <Trash2
-                className="size-3.5"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              Xóa sổ
-            </Button>
-
-            <Link
-              href={`/workspaces/${encodeURIComponent(ws.workspace_id)}/ask`}
-              className={buttonVariants({
-                size: "sm",
-                className: "whitespace-nowrap",
-              })}
-            >
-              <MessageSquareText
-                className="size-3.5"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              Hỏi đáp &amp; Bằng chứng
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Main audit tabs */}
-      <Tabs defaultValue="traps" className="space-y-4">
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-lg border border-hairline bg-recessed/70 p-1 sm:w-fit">
-          <TabsTrigger
-            value="traps"
-            className="cursor-pointer gap-1.5 px-3 py-1.5 text-xs sm:text-sm data-active:bg-surface data-active:text-ink"
-          >
-            <AlertTriangle
-              className="size-3.5 shrink-0"
+    <div className="space-y-5">
+      {/* Flat ledger header */}
+      <header className="flex flex-wrap items-end justify-between gap-4 pb-1">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <Database
+              className="size-4 shrink-0 text-verified"
               strokeWidth={1.75}
               aria-hidden="true"
             />
+            <h1 className="truncate font-mono text-xl font-semibold tracking-tight text-ink">
+              {ws.workspace_id}
+            </h1>
+            <SemanticLayerBadge semantic={ws.semantic_layer} />
+          </div>
+
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted tabular-nums">
+            <span>{formatNumber(stats.tableCount)} bảng chính</span>
+            <span className="text-ink-muted/45">·</span>
+            <span>{formatNumber(stats.totalRows)} dòng</span>
+            {stats.excludedCount > 0 && (
+              <>
+                <span className="text-ink-muted/45">·</span>
+                <span>
+                  {formatNumber(stats.excludedCount)} dòng đã tách (
+                  <code className="font-mono text-[11px] text-ink">
+                    __excluded
+                  </code>
+                  )
+                </span>
+              </>
+            )}
+            <span className="text-ink-muted/45">·</span>
+            <span>
+              {formatNumber(ws.traps.length)} cảnh báo
+              {stats.highCount > 0
+                ? ` (${formatNumber(stats.highCount)} cao)`
+                : ""}
+            </span>
+            <span className="text-ink-muted/45">·</span>
+            <span className="font-mono">{formatDurationMs(ws.opened_ms)}</span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => void loadWorkspace()}
+            disabled={loading}
+            className="cursor-pointer text-ink-muted hover:bg-recessed hover:text-ink whitespace-nowrap"
+          >
+            <RefreshCw
+              className={`size-3.5 ${loading ? "animate-spin" : ""}`}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            Làm mới
+          </Button>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => requestDelete(ws.workspace_id)}
+            className="cursor-pointer text-ink-muted hover:bg-danger-bg hover:text-danger whitespace-nowrap"
+          >
+            <Trash2
+              className="size-3.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            Xóa sổ
+          </Button>
+
+          <Link
+            href={`/workspaces/${encodeURIComponent(ws.workspace_id)}/ask`}
+            className={buttonVariants({
+              size: "sm",
+              className:
+                "whitespace-nowrap bg-verified text-white hover:bg-[#0d665f]",
+            })}
+          >
+            <MessageSquareText
+              className="size-3.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            Hỏi đáp &amp; Bằng chứng
+          </Link>
+        </div>
+      </header>
+
+      {/* Clean underline tabs */}
+      <Tabs defaultValue="traps" className="space-y-4">
+        <TabsList
+          variant="line"
+          className="h-auto w-full max-w-full justify-start gap-4 overflow-x-auto rounded-none border-b border-hairline bg-transparent p-0 sm:gap-5"
+        >
+          <TabsTrigger
+            value="traps"
+            className="cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-[-1px]"
+          >
             <span>Kiểm tra dữ liệu</span>
-            <span className="font-mono text-xs text-ink-muted tabular-nums">
-              ({formatNumber(ws.traps.length)})
+            <span className="ml-1 font-mono text-xs text-ink-muted tabular-nums">
+              {formatNumber(ws.traps.length)}
             </span>
           </TabsTrigger>
 
           <TabsTrigger
             value="rulebook"
-            className="cursor-pointer gap-1.5 px-3 py-1.5 text-xs sm:text-sm data-active:bg-surface data-active:text-ink"
+            className="cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-[-1px]"
           >
-            <FileText
-              className="size-3.5 shrink-0"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span>Rulebook nguyên văn</span>
+            Rulebook nguyên văn
           </TabsTrigger>
 
           <TabsTrigger
             value="schema"
-            className="cursor-pointer gap-1.5 px-3 py-1.5 text-xs sm:text-sm data-active:bg-surface data-active:text-ink"
+            className="cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-[-1px]"
           >
-            <TableProperties
-              className="size-3.5 shrink-0"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
             <span>Cấu trúc bảng</span>
-            <span className="font-mono text-xs text-ink-muted tabular-nums">
-              ({formatNumber(stats.tableCount)})
+            <span className="ml-1 font-mono text-xs text-ink-muted tabular-nums">
+              {formatNumber(stats.tableCount)}
             </span>
           </TabsTrigger>
         </TabsList>

@@ -1,19 +1,17 @@
 "use client";
 
 import {
-  AlertTriangle,
-  CheckCircle2,
   Database,
   FileSpreadsheet,
+  Home,
   Lock,
   Menu,
   Plus,
   RefreshCw,
-  ShieldAlert,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   type ReactNode,
@@ -24,7 +22,6 @@ import {
 } from "react";
 import { DeleteWorkspaceDialog } from "@/components/sheetproof/delete-workspace-dialog";
 import { UploadWorkspaceDialog } from "@/components/sheetproof/upload-workspace-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -68,6 +65,7 @@ function SidebarList({
   loading,
   error,
   activeWorkspaceId,
+  isHome,
   health,
   healthError,
   onSelectNavigate,
@@ -79,6 +77,7 @@ function SidebarList({
   loading: boolean;
   error: string | null;
   activeWorkspaceId?: string;
+  isHome: boolean;
   health: HealthResponse | null;
   healthError: string | null;
   onSelectNavigate?: () => void;
@@ -87,117 +86,153 @@ function SidebarList({
   onRefresh: () => void;
 }) {
   return (
-    <div className="flex h-full flex-col">
-      <div className="space-y-3 border-b border-hairline p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
+    <div className="flex h-full flex-col bg-surface">
+      {/* Brand header on desktop */}
+      <div className="hidden h-12 shrink-0 items-center justify-between px-4 lg:flex">
+        <Link
+          href="/"
+          className="flex items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <FileSpreadsheet
+            className="size-4 shrink-0 text-verified"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <span className="text-sm font-semibold tracking-tight text-ink">
+            SheetProof
+          </span>
+        </Link>
+      </div>
+
+      {/* Primary sidebar actions */}
+      <div className="space-y-2.5 px-3 pt-3 pb-3 lg:pt-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onOpenUpload}
+          className="h-8 w-full cursor-pointer justify-center gap-1.5 rounded-md border-hairline bg-surface font-medium text-ink shadow-none hover:bg-recessed/60"
+        >
+          <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+          Tải sổ mới
+        </Button>
+
+        <Link
+          href="/"
+          onClick={onSelectNavigate}
+          className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            isHome
+              ? "bg-recessed font-medium text-ink"
+              : "text-ink-muted hover:bg-recessed/60 hover:text-ink"
+          }`}
+        >
+          <Home
+            className="size-4 shrink-0"
+            strokeWidth={1.6}
+            aria-hidden="true"
+          />
+          Trang chủ
+        </Link>
+      </div>
+
+      {/* Flat workspace list */}
+      <nav
+        aria-label="Danh sách sổ dữ liệu"
+        className="flex-1 overflow-y-auto px-3 pt-3"
+      >
+        <div className="mb-1.5 flex items-center justify-between px-2">
+          <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
             Sổ dữ liệu
           </span>
           <button
             type="button"
             aria-label="Làm mới danh sách sổ dữ liệu"
             onClick={onRefresh}
-            className="cursor-pointer rounded p-1 text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="cursor-pointer rounded p-0.5 text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <RefreshCw
-              className={`size-3.5 ${loading ? "animate-spin" : ""}`}
+              className={`size-3 ${loading ? "animate-spin" : ""}`}
               strokeWidth={1.75}
               aria-hidden="true"
             />
           </button>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          onClick={onOpenUpload}
-          className="w-full cursor-pointer justify-center gap-1.5"
-        >
-          <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
-          Tải sổ mới
-        </Button>
-      </div>
-
-      <nav
-        aria-label="Danh sách sổ dữ liệu"
-        className="flex-1 overflow-y-auto p-2"
-      >
         {error && (
-          <div className="m-1 rounded-md border border-danger-border bg-danger-bg px-2.5 py-2 text-xs text-danger">
+          <p className="mx-1 rounded-md border border-danger-border bg-danger-bg px-2.5 py-2 text-xs text-danger">
             {error}
-          </div>
-        )}
-
-        {!loading && !error && workspaces.length === 0 && (
-          <p className="px-2.5 py-6 text-center text-xs leading-relaxed text-ink-muted">
-            Chưa có sổ dữ liệu nào. Nhấn &ldquo;Tải sổ mới&rdquo; để bắt đầu
-            quét bẫy.
           </p>
         )}
 
-        <ul className="space-y-1">
+        {!loading && !error && workspaces.length === 0 && (
+          <p className="px-2 py-4 text-xs leading-relaxed text-ink-muted">
+            Chưa có sổ nào.
+          </p>
+        )}
+
+        <ul className="space-y-0.5">
           {workspaces.map((ws) => {
             const isActive = ws.workspace_id === activeWorkspaceId;
+            const hasHigh = ws.high_trap_count > 0;
+            const hasWarn = ws.trap_count > 0;
             return (
               <li
                 key={ws.workspace_id}
-                className={`group flex items-start justify-between gap-1 rounded-md border transition-colors ${
-                  isActive
-                    ? "border-verified-border bg-verified-bg/70"
-                    : "border-transparent hover:bg-recessed/60"
+                className={`group flex items-center justify-between gap-1 rounded-md transition-colors ${
+                  isActive ? "bg-recessed text-ink" : "hover:bg-recessed/55"
                 }`}
               >
                 <Link
                   href={`/workspaces/${encodeURIComponent(ws.workspace_id)}`}
                   onClick={onSelectNavigate}
-                  className="min-w-0 flex-1 px-2.5 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="flex min-w-0 items-center gap-2">
                     <Database
                       className={`size-3.5 shrink-0 ${
                         isActive ? "text-verified" : "text-ink-muted"
                       }`}
-                      strokeWidth={1.75}
+                      strokeWidth={1.6}
                       aria-hidden="true"
                     />
-                    <span className="truncate font-mono text-xs font-semibold text-ink">
+                    <span
+                      className={`truncate font-mono text-xs ${
+                        isActive
+                          ? "font-semibold text-ink"
+                          : "font-medium text-ink"
+                      }`}
+                    >
                       {ws.workspace_id}
                     </span>
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted tabular-nums">
-                    <span>{formatNumber(ws.table_count)} bảng</span>
-                    {ws.high_trap_count > 0 && (
-                      <span className="inline-flex items-center gap-0.5 font-medium text-danger whitespace-nowrap">
-                        <ShieldAlert
-                          className="size-3 shrink-0"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                        {formatNumber(ws.high_trap_count)} cao
-                      </span>
-                    )}
-                    {ws.trap_count > 0 && (
-                      <span className="inline-flex items-center gap-0.5 font-medium text-warning whitespace-nowrap">
-                        <AlertTriangle
-                          className="size-3 shrink-0"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                        {formatNumber(ws.trap_count)} cảnh báo
-                      </span>
-                    )}
-                  </div>
+                  </span>
+
+                  {(hasHigh || hasWarn) && (
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums ${
+                        hasHigh ? "text-danger" : "text-ink-muted"
+                      }`}
+                      title={`${ws.trap_count} cảnh báo`}
+                    >
+                      <span
+                        className={`size-1.5 rounded-full ${
+                          hasHigh ? "bg-danger" : "bg-warning"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {formatNumber(ws.trap_count)}
+                    </span>
+                  )}
                 </Link>
 
                 <button
                   type="button"
                   aria-label={`Xóa sổ ${ws.workspace_id}`}
                   onClick={() => onRequestDelete(ws.workspace_id)}
-                  className="mt-1.5 mr-1.5 shrink-0 cursor-pointer rounded p-1 text-ink-muted/70 opacity-80 transition-opacity hover:bg-danger-bg hover:text-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:opacity-0 lg:group-hover:opacity-100"
+                  className="mr-1 shrink-0 cursor-pointer rounded p-1 text-ink-muted/70 opacity-75 transition-opacity hover:bg-danger-bg hover:text-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:opacity-0 lg:group-hover:opacity-100"
                 >
                   <Trash2
                     className="size-3.5"
-                    strokeWidth={1.75}
+                    strokeWidth={1.6}
                     aria-hidden="true"
                   />
                 </button>
@@ -207,38 +242,39 @@ function SidebarList({
         </ul>
       </nav>
 
-      <div className="space-y-1.5 border-t border-hairline bg-recessed/35 px-3.5 py-3 text-[11px]">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-medium text-ink-muted">API /api/health</span>
-          {healthError ? (
-            <span className="inline-flex items-center gap-1 font-medium text-danger whitespace-nowrap">
-              <AlertTriangle
-                className="size-3"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              Mất kết nối
-            </span>
-          ) : health ? (
-            <span className="inline-flex items-center gap-1 font-medium text-verified whitespace-nowrap">
-              <CheckCircle2
-                className="size-3"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              Hoạt động
-            </span>
-          ) : (
-            <span className="text-ink-muted">Đang kiểm tra…</span>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5 text-ink-muted">
-          <Lock
-            className="size-3 shrink-0"
-            strokeWidth={1.75}
+      {/* Ultra-light footer */}
+      <div className="space-y-1 border-t border-subtle-border px-4 py-3 text-[11px] text-ink-muted">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`size-1.5 shrink-0 rounded-full ${
+              healthError
+                ? "bg-danger"
+                : health?.llm_configured
+                  ? "bg-verified"
+                  : health
+                    ? "bg-warning"
+                    : "bg-ink-muted/40"
+            }`}
             aria-hidden="true"
           />
-          <span>Read-only DuckDB 2.0</span>
+          <span className="truncate">
+            {healthError
+              ? "Mất kết nối API"
+              : health?.llm_configured
+                ? (health.model_name?.replace(/^models\//, "") ??
+                  "LLM sẵn sàng")
+                : health
+                  ? "Chưa cấu hình LLM"
+                  : "Đang kiểm tra…"}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 text-ink-muted/85">
+          <Lock
+            className="size-3 shrink-0"
+            strokeWidth={1.6}
+            aria-hidden="true"
+          />
+          <span>DuckDB 2.0 chỉ đọc</span>
         </div>
       </div>
     </div>
@@ -247,12 +283,17 @@ function SidebarList({
 
 export function WorkspaceShell({
   activeWorkspaceId,
+  fullBleed = false,
   children,
 }: {
   activeWorkspaceId?: string;
+  fullBleed?: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const isHome = pathname === "/";
+
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
   const [workspacesError, setWorkspacesError] = useState<string | null>(null);
@@ -334,108 +375,87 @@ export function WorkspaceShell({
 
   return (
     <WorkspaceShellContext.Provider value={contextValue}>
-      <div className="flex min-h-screen flex-col bg-canvas text-ink">
+      <div className="flex min-h-screen bg-canvas text-ink">
         <output aria-live="polite" className="sr-only">
           {liveMessage}
         </output>
 
-        {/* Top header */}
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface px-4 lg:px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
+        {/* Desktop sidebar */}
+        <aside className="hidden w-60 shrink-0 border-r border-hairline bg-surface lg:block">
+          <div className="sticky top-0 h-screen">
+            <SidebarList
+              workspaces={workspaces}
+              loading={loadingWorkspaces}
+              error={workspacesError}
+              activeWorkspaceId={activeWorkspaceId}
+              isHome={isHome}
+              health={health}
+              healthError={healthError}
+              onOpenUpload={() => setUploadOpen(true)}
+              onRequestDelete={(id) => setDeleteTarget(id)}
+              onRefresh={() => void refreshAll()}
+            />
+          </div>
+        </aside>
+
+        {/* Right side: compact mobile header + main column */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface px-4 lg:hidden">
+            <div className="flex min-w-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Mở danh sách sổ dữ liệu"
+                onClick={() => setMobileMenuOpen(true)}
+                className="cursor-pointer"
+              >
+                <Menu
+                  className="size-4"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </Button>
+              <Link href="/" className="flex items-center gap-1.5">
+                <FileSpreadsheet
+                  className="size-4 shrink-0 text-verified"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span className="text-sm font-semibold tracking-tight text-ink">
+                  SheetProof
+                </span>
+              </Link>
+            </div>
+
             <Button
               type="button"
               variant="outline"
-              size="icon-sm"
-              aria-label="Mở danh sách sổ dữ liệu"
-              onClick={() => setMobileMenuOpen(true)}
-              className="cursor-pointer lg:hidden"
+              size="sm"
+              onClick={() => setUploadOpen(true)}
+              className="h-7 cursor-pointer whitespace-nowrap bg-surface px-2.5 text-xs"
             >
-              <Menu className="size-4" strokeWidth={1.75} aria-hidden="true" />
-            </Button>
-
-            <Link
-              href="/"
-              className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <FileSpreadsheet
-                className="size-5 shrink-0 text-verified"
+              <Plus
+                className="size-3.5"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
-              <span className="text-base font-semibold tracking-tight text-ink whitespace-nowrap">
-                SheetProof
-              </span>
-              <span className="hidden text-xs text-ink-muted md:inline whitespace-nowrap">
-                Sổ kiểm toán &amp; bằng chứng SQL
-              </span>
-            </Link>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {health && (
-              <Badge
-                variant="outline"
-                className={
-                  health.llm_configured
-                    ? "hidden gap-1.5 border-verified-border bg-verified-bg text-verified sm:inline-flex whitespace-nowrap"
-                    : "hidden gap-1.5 border-warning-border bg-warning-bg text-warning sm:inline-flex whitespace-nowrap"
-                }
-              >
-                {health.llm_configured ? (
-                  <CheckCircle2
-                    className="size-3 shrink-0"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <AlertTriangle
-                    className="size-3 shrink-0"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="max-w-[190px] truncate font-mono text-[11px]">
-                  {health.llm_configured
-                    ? (health.model_name ?? "LLM sẵn sàng")
-                    : "Chưa cấu hình LLM"}
-                </span>
-              </Badge>
-            )}
-
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setUploadOpen(true)}
-              className="cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
-              <span className="hidden sm:inline">Tải sổ mới</span>
-              <span className="sm:hidden">Tải sổ</span>
+              Tải sổ
             </Button>
-          </div>
-        </header>
+          </header>
 
-        <div className="flex min-h-0 flex-1">
-          {/* Desktop sidebar */}
-          <aside className="hidden w-64 shrink-0 border-r border-hairline bg-surface lg:block">
-            <div className="sticky top-14 h-[calc(100vh-3.5rem)]">
-              <SidebarList
-                workspaces={workspaces}
-                loading={loadingWorkspaces}
-                error={workspacesError}
-                activeWorkspaceId={activeWorkspaceId}
-                health={health}
-                healthError={healthError}
-                onOpenUpload={() => setUploadOpen(true)}
-                onRequestDelete={(id) => setDeleteTarget(id)}
-                onRefresh={() => void refreshAll()}
-              />
-            </div>
-          </aside>
-
-          {/* Main column */}
-          <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
-            <div className="mx-auto max-w-6xl">{children}</div>
+          <main
+            className={
+              fullBleed
+                ? "min-w-0 flex-1"
+                : "min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8"
+            }
+          >
+            {fullBleed ? (
+              children
+            ) : (
+              <div className="mx-auto max-w-6xl">{children}</div>
+            )}
           </main>
         </div>
 
@@ -445,7 +465,7 @@ export function WorkspaceShell({
             showCloseButton={true}
             className="top-0 left-0 h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 gap-0 rounded-none border-r border-hairline bg-surface p-0 sm:max-w-xs"
           >
-            <DialogHeader className="border-b border-hairline px-4 py-3.5">
+            <DialogHeader className="border-b border-subtle-border px-4 py-3">
               <DialogTitle className="flex items-center gap-2 text-sm font-semibold text-ink">
                 <FileSpreadsheet
                   className="size-4 text-verified"
@@ -455,12 +475,13 @@ export function WorkspaceShell({
                 SheetProof
               </DialogTitle>
             </DialogHeader>
-            <div className="h-[calc(100%-3.25rem)]">
+            <div className="h-[calc(100%-3rem)]">
               <SidebarList
                 workspaces={workspaces}
                 loading={loadingWorkspaces}
                 error={workspacesError}
                 activeWorkspaceId={activeWorkspaceId}
+                isHome={isHome}
                 health={health}
                 healthError={healthError}
                 onSelectNavigate={() => setMobileMenuOpen(false)}

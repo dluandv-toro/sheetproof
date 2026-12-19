@@ -42,6 +42,7 @@ export interface SqlEditorProps {
   onChange?: (next: string) => void;
   onRun?: () => void;
   readOnly?: boolean;
+  borderless?: boolean;
   schema?: Record<string, string[]>;
   minHeight?: string;
   ariaLabel?: string;
@@ -52,8 +53,9 @@ export function SqlEditor({
   onChange,
   onRun,
   readOnly = false,
+  borderless = false,
   schema,
-  minHeight = "180px",
+  minHeight = "200px",
   ariaLabel = "Trình soạn thảo SQL chỉ đọc",
 }: SqlEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -81,40 +83,42 @@ export function SqlEditor({
         color: "var(--ink-primary)",
         fontSize: "13px",
         fontFamily: "var(--font-mono)",
-        borderRadius: "6px",
-        border: "1px solid var(--border-hairline)",
+        borderRadius: borderless ? "0" : "6px",
+        border: borderless ? "none" : "1px solid var(--border-hairline)",
         minHeight,
       },
       "&.cm-focused": {
-        outline: "2px solid var(--status-verified)",
+        outline: borderless ? "none" : "2px solid var(--status-verified)",
         outlineOffset: "0px",
       },
       ".cm-scroller": {
         fontFamily: "var(--font-mono)",
-        lineHeight: "1.6",
+        lineHeight: "1.65",
         minHeight,
         overflow: "auto",
       },
       ".cm-content": {
-        padding: "12px 10px",
+        padding: "14px 12px",
         caretColor: "var(--ink-primary)",
       },
       ".cm-gutters": {
-        backgroundColor: "var(--bg-recessed)",
-        color: "var(--ink-muted)",
-        borderRight: "1px solid var(--border-hairline)",
-        borderTopLeftRadius: "6px",
-        borderBottomLeftRadius: "6px",
-        minWidth: "2.4rem",
+        backgroundColor: borderless ? "#fafaf8" : "var(--bg-recessed)",
+        color: "#8a9398",
+        borderRight: "1px solid var(--border-subtle)",
+        borderTopLeftRadius: borderless ? "0" : "6px",
+        borderBottomLeftRadius: borderless ? "0" : "6px",
+        minWidth: "2.5rem",
       },
       ".cm-lineNumbers .cm-gutterElement": {
-        padding: "0 8px 0 6px",
+        padding: "0 10px 0 8px",
+        fontSize: "11px",
       },
       ".cm-activeLine": {
-        backgroundColor: "rgb(240 239 234 / 0.45)",
+        backgroundColor: "rgb(240 239 234 / 0.38)",
       },
       ".cm-activeLineGutter": {
-        backgroundColor: "rgb(221 220 214 / 0.5)",
+        backgroundColor: "rgb(240 239 234 / 0.75)",
+        color: "var(--ink-primary)",
       },
       ".cm-selectionBackground, ::selection": {
         backgroundColor: "#bfdbfe !important",
@@ -171,7 +175,7 @@ export function SqlEditor({
       view.destroy();
       viewRef.current = null;
     };
-  }, [ariaLabel, minHeight, readOnly]);
+  }, [ariaLabel, borderless, minHeight, readOnly]);
 
   useEffect(() => {
     const view = viewRef.current;

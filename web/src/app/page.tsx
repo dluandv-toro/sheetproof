@@ -3,7 +3,7 @@ import { WorkspaceShell } from "@/components/sheetproof/workspace-shell";
 
 export default function HomePage() {
   return (
-    <WorkspaceShell>
+    <WorkspaceShell fullBleed>
       <WorkspaceHome />
     </WorkspaceShell>
   );

@@ -12,13 +12,25 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Calendar,
+  Check,
+  Copy,
+  Hash,
+  Type,
+} from "lucide-react";
 import { useMemo, useState } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatCellValue, formatDurationMs, formatNumber } from "@/lib/format";
 import type { MissingFilterValue } from "@/lib/types";
 
-type RowRecord = { __rowKey: string } & Record<string, unknown>;
+type RowRecord = { __rowKey: string; __idx: number } & Record<string, unknown>;
+type InferredColType = "number" | "date" | "text";
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
 
 const features = tableFeatures({
   rowSortingFeature,
@@ -31,6 +43,34 @@ const features = tableFeatures({
   },
 });
 
+function TypeIcon({ kind }: { kind: InferredColType }) {
+  if (kind === "number") {
+    return (
+      <Hash
+        className="size-3 shrink-0 text-ink-muted/70"
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+    );
+  }
+  if (kind === "date") {
+    return (
+      <Calendar
+        className="size-3 shrink-0 text-ink-muted/70"
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+    );
+  }
+  return (
+    <Type
+      className="size-3 shrink-0 text-ink-muted/70"
+      strokeWidth={1.75}
+      aria-hidden="true"
+    />
+  );
+}
+
 export function EvidenceTable({
   columns,
   rows,
@@ -38,6 +78,7 @@ export function EvidenceTable({
   elapsedMs,
   ariaLabel,
   missingFilterValues,
+  flush = false,
 }: {
   columns: string[];
   rows: unknown[][];
@@ -45,31 +86,43 @@ export function EvidenceTable({
   elapsedMs?: number;
   ariaLabel: string;
   missingFilterValues?: MissingFilterValue[];
+  flush?: boolean;
 }) {
   const [sorting, setSorting] = useState<SortingState>([]);
+  const [copiedTsv, setCopiedTsv] = useState(false);
 
-  const numericCols = useMemo(() => {
-    const flags = new Set<number>();
-    columns.forEach((_, colIdx) => {
+  const colTypes = useMemo<InferredColType[]>(() => {
+    return columns.map((_, colIdx) => {
       let hasNum = false;
+      let allNum = true;
+      let hasDate = false;
+      let allDate = true;
       for (const r of rows) {
         const val = r[colIdx];
         if (val === null || val === undefined || val === "") continue;
         if (typeof val === "number" && Number.isFinite(val)) {
           hasNum = true;
+          allDate = false;
+        } else if (typeof val === "string" && ISO_DATE_RE.test(val)) {
+          hasDate = true;
+          allNum = false;
         } else {
-          return;
+          allNum = false;
+          allDate = false;
+          break;
         }
       }
-      if (hasNum) flags.add(colIdx);
+      if (hasNum && allNum) return "number";
+      if (hasDate && allDate) return "date";
+      return "text";
     });
-    return flags;
   }, [columns, rows]);
 
   const data = useMemo<RowRecord[]>(() => {
     return rows.map((r, rowIdx) => {
       const rec: RowRecord = {
         __rowKey: `r_${rowIdx}_${columns.length}`,
+        __idx: rowIdx,
       };
       for (let i = 0; i < columns.length; i += 1) {
         rec[`c_${i}`] = r[i];
@@ -85,9 +138,9 @@ export function EvidenceTable({
         accessorFn: (row) => row[`c_${idx}`],
         header: () => colName,
         cell: (ctx) => formatCellValue(ctx.getValue()),
-        sortingFn: numericCols.has(idx) ? "basic" : "alphanumeric",
+        sortingFn: colTypes[idx] === "number" ? "basic" : "alphanumeric",
       })),
-    [columns, numericCols],
+    [colTypes, columns],
   );
 
   const table = useTable({
@@ -98,72 +151,102 @@ export function EvidenceTable({
     onSortingChange: setSorting,
   });
 
+  async function handleCopyTsv() {
+    const header = columns.join("\t");
+    const body = rows
+      .map((r) =>
+        columns
+          .map((_, i) => {
+            const v = r[i];
+            return v === null || v === undefined ? "" : String(v);
+          })
+          .join("\t"),
+      )
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(`${header}\n${body}`);
+      setCopiedTsv(true);
+      setTimeout(() => setCopiedTsv(false), 1600);
+    } catch {
+      setCopiedTsv(false);
+    }
+  }
+
   const hasMissingFilters =
     Array.isArray(missingFilterValues) && missingFilterValues.length > 0;
 
   return (
-    <div className="space-y-2.5">
+    <div
+      className={
+        flush
+          ? "overflow-hidden bg-surface"
+          : "overflow-hidden rounded-lg border border-hairline bg-surface"
+      }
+    >
       {hasMissingFilters && (
-        <Alert className="border-warning-border bg-warning-bg text-warning">
+        <div className="flex items-start gap-2 border-b border-warning-border bg-warning-bg/75 px-3.5 py-2 text-xs text-warning">
           <AlertTriangle
-            className="size-4 shrink-0"
+            className="mt-0.5 size-3.5 shrink-0"
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          <AlertTitle>Giá trị lọc không khớp dữ liệu</AlertTitle>
-          <AlertDescription className="text-ink">
-            <ul className="mt-1 space-y-1 text-xs">
-              {missingFilterValues.map((item) => {
-                const key = `${item.column ?? ""}-${item.value ?? ""}-${item.suggestion ?? ""}`;
-                return (
-                  <li key={key} className="flex flex-wrap items-center gap-1.5">
-                    {item.column && (
-                      <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px] text-ink-muted">
-                        {item.column}
-                      </code>
-                    )}
-                    <span>
-                      không có{" "}
-                      <code className="rounded border border-warning-border bg-surface px-1 py-0.5 font-mono text-[11px] font-semibold text-warning">
-                        {String(item.value ?? "")}
-                      </code>
-                    </span>
-                    {item.suggestion && (
-                      <span className="text-ink-muted">
-                        (gợi ý gần đúng:{" "}
-                        <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px] text-verified">
-                          {item.suggestion}
-                        </code>
-                        )
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </AlertDescription>
-        </Alert>
+          <div className="min-w-0 space-y-0.5 text-ink">
+            <span className="font-medium text-warning">
+              Giá trị lọc không khớp dữ liệu:
+            </span>{" "}
+            {missingFilterValues.map((item, i) => (
+              <span
+                key={`${item.column ?? ""}-${item.value ?? ""}-${item.suggestion ?? ""}`}
+              >
+                {i > 0 ? " · " : ""}
+                {item.column ? (
+                  <code className="font-mono text-[11px] text-ink-muted">
+                    {item.column}
+                  </code>
+                ) : null}{" "}
+                <code className="font-mono text-[11px] font-semibold text-warning">
+                  {String(item.value ?? "")}
+                </code>
+                {item.suggestion ? (
+                  <span className="text-ink-muted">
+                    {" "}
+                    (gợi ý{" "}
+                    <code className="font-mono text-[11px] text-verified">
+                      {item.suggestion}
+                    </code>
+                    )
+                  </span>
+                ) : null}
+              </span>
+            ))}
+          </div>
+        </div>
       )}
 
       {columns.length === 0 ? (
-        <div className="rounded-md border border-hairline bg-surface px-4 py-6 text-center text-xs text-ink-muted">
+        <p className="px-4 py-6 text-center text-xs text-ink-muted">
           Không có cột dữ liệu trả về.
-        </div>
+        </p>
       ) : (
-        <div className="space-y-1.5">
+        <>
           <section
             // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide/tall tables
             tabIndex={0}
             aria-label={ariaLabel}
-            className="scroll-shadow-y max-h-[400px] overflow-auto rounded-md border border-hairline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="scroll-shadow-y max-h-[380px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <table className="w-full border-separate border-spacing-0 text-sm">
-              <thead className="sticky top-0 z-10 bg-recessed">
+              <thead className="sticky top-0 z-10 bg-[#fafaf8]">
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id}>
+                    <th
+                      aria-label="Chỉ số dòng"
+                      className="w-10 border-r border-b border-subtle-border bg-[#fafaf8] px-2 py-2 text-center font-mono text-[11px] font-normal text-ink-muted/60"
+                    />
                     {hg.headers.map((header) => {
                       const colIdx = Number(header.column.id.replace("c_", ""));
-                      const isNum = numericCols.has(colIdx);
+                      const kind = colTypes[colIdx] ?? "text";
+                      const isNum = kind === "number";
                       const sorted = header.column.getIsSorted();
                       const ariaSort =
                         sorted === "asc"
@@ -175,7 +258,7 @@ export function EvidenceTable({
                         <th
                           key={header.id}
                           aria-sort={ariaSort}
-                          className={`border-b border-hairline px-3 py-2 text-xs font-semibold text-ink whitespace-nowrap ${
+                          className={`border-r border-b border-subtle-border px-3 py-2 text-[11px] font-medium tracking-wide text-ink-muted whitespace-nowrap last:border-r-0 ${
                             isNum ? "text-right" : "text-left"
                           }`}
                         >
@@ -183,11 +266,14 @@ export function EvidenceTable({
                             <button
                               type="button"
                               onClick={header.column.getToggleSortingHandler()}
-                              className={`inline-flex cursor-pointer items-center gap-1 rounded px-0.5 hover:text-verified focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-0.5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                 isNum ? "flex-row-reverse" : ""
                               }`}
                             >
-                              <table.FlexRender header={header} />
+                              <TypeIcon kind={kind} />
+                              <span>
+                                <table.FlexRender header={header} />
+                              </span>
                               {sorted === "asc" ? (
                                 <ArrowUp
                                   className="size-3 shrink-0 text-verified"
@@ -200,7 +286,7 @@ export function EvidenceTable({
                                 />
                               ) : (
                                 <ArrowUpDown
-                                  className="size-3 shrink-0 text-ink-muted/60"
+                                  className="size-2.5 shrink-0 text-ink-muted/40"
                                   aria-hidden="true"
                                 />
                               )}
@@ -216,7 +302,7 @@ export function EvidenceTable({
                 {table.getRowModel().rows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={columns.length}
+                      colSpan={columns.length + 1}
                       className="px-4 py-6 text-center text-xs text-ink-muted"
                     >
                       Truy vấn thành công — 0 dòng kết quả.
@@ -228,16 +314,23 @@ export function EvidenceTable({
                       key={row.original.__rowKey}
                       className="hover:bg-recessed/35"
                     >
+                      <td className="border-r border-b border-subtle-border bg-[#fafaf8] px-2 py-1.5 text-center font-mono text-[11px] text-ink-muted/70 tabular-nums">
+                        {row.original.__idx}
+                      </td>
                       {row.getAllCells().map((cell) => {
                         const colIdx = Number(cell.column.id.replace("c_", ""));
-                        const isNum = numericCols.has(colIdx);
+                        const kind = colTypes[colIdx] ?? "text";
+                        const isNum = kind === "number";
+                        const isDate = kind === "date";
                         return (
                           <td
                             key={cell.id}
-                            className={`border-b border-hairline/70 px-3 py-2 font-mono text-xs whitespace-nowrap ${
+                            className={`border-r border-b border-subtle-border px-3 py-1.5 text-xs whitespace-nowrap last:border-r-0 ${
                               isNum
-                                ? "text-right text-ink tabular-nums"
-                                : "text-ink-muted"
+                                ? "text-right font-mono text-ink tabular-nums"
+                                : isDate
+                                  ? "font-mono text-ink-muted tabular-nums"
+                                  : "font-sans text-ink"
                             }`}
                           >
                             <table.FlexRender cell={cell} />
@@ -251,16 +344,49 @@ export function EvidenceTable({
             </table>
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[11px] text-ink-muted tabular-nums">
-            <span>
-              Hiển thị {formatNumber(rows.length)} /{" "}
-              {formatNumber(totalRowsReturned)} dòng
-            </span>
-            {elapsedMs !== undefined && (
-              <span className="font-mono">{formatDurationMs(elapsedMs)}</span>
-            )}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle-border bg-[#fafaf8] px-3 py-1.5 text-[11px] text-ink-muted tabular-nums">
+            <div className="flex items-center gap-2">
+              {elapsedMs !== undefined && (
+                <span className="font-mono">{formatDurationMs(elapsedMs)}</span>
+              )}
+              {rows.length < totalRowsReturned && (
+                <span>
+                  Hiển thị {formatNumber(rows.length)} /{" "}
+                  {formatNumber(totalRowsReturned)} dòng
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="font-mono">
+                {formatNumber(totalRowsReturned)}{" "}
+                {totalRowsReturned === 1 ? "row" : "rows"}
+              </span>
+              {rows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyTsv()}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {copiedTsv ? (
+                    <>
+                      <Check
+                        className="size-3 text-verified"
+                        aria-hidden="true"
+                      />
+                      Đã chép TSV
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="size-3" aria-hidden="true" />
+                      Copy TSV
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

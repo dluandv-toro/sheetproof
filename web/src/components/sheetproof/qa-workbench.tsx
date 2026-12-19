@@ -3,14 +3,14 @@
 import {
   AlertTriangle,
   ArrowLeft,
+  CornerDownLeft,
   Database,
   Loader2,
   MessageSquareText,
   Scale,
-  Send,
-  Sparkles,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   type KeyboardEvent,
   useCallback,
@@ -25,13 +25,8 @@ import {
   ResponseStatusBadge,
   SemanticLayerBadge,
 } from "@/components/sheetproof/status-badge";
-import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { ApiError, askWorkspace, getWorkspace } from "@/lib/api";
 import { formatDurationMs, formatNumber } from "@/lib/format";
 import type {
@@ -103,7 +98,7 @@ function buildSuggestedQuestions(ws: WorkspaceDetail): string[] {
       : null;
     if (completedLabel) {
       suggestions.push(
-        `Có bao nhiêu dòng và đơn hàng có ${statusTrap.column} = "${completedLabel}"?`,
+        `Có bao nhiêu đơn hàng có ${statusTrap.column} = "${completedLabel}"?`,
       );
     } else {
       suggestions.push(
@@ -136,10 +131,10 @@ function buildSuggestedQuestions(ws: WorkspaceDetail): string[] {
 
   if (amtCol && dateCol) {
     suggestions.push(
-      `Tổng "${amtCol[0]}" theo từng tháng dựa trên cột "${dateCol[0]}" là bao nhiêu?`,
+      `Tổng "${amtCol[0]}" theo từng tháng dựa trên "${dateCol[0]}"?`,
     );
   } else if (amtCol) {
-    suggestions.push(`Tổng "${amtCol[0]}" trong toàn bộ dữ liệu là bao nhiêu?`);
+    suggestions.push(`Tổng "${amtCol[0]}" trong toàn bộ dữ liệu?`);
   }
 
   const catCol = cols.find(([name, dtype, distinct]) => {
@@ -155,15 +150,11 @@ function buildSuggestedQuestions(ws: WorkspaceDetail): string[] {
     );
   });
   if (catCol) {
-    suggestions.push(
-      `Top 5 giá trị "${catCol[0]}" xuất hiện nhiều nhất là gì?`,
-    );
+    suggestions.push(`Top 5 giá trị "${catCol[0]}" xuất hiện nhiều nhất?`);
   }
 
   if (firstTable && suggestions.length < 3) {
-    suggestions.push(
-      `Bảng ${firstTable.name} có tổng cộng bao nhiêu dòng dữ liệu?`,
-    );
+    suggestions.push(`Bảng ${firstTable.name} có tổng cộng bao nhiêu dòng?`);
   }
   return suggestions.slice(0, 3);
 }
@@ -178,9 +169,11 @@ function formatCompactAnswer(answer: unknown): string {
 }
 
 export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
-  const { health } = useWorkspaceShell();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const baseId = useId();
   const isComposingRef = useRef(false);
+  const didAutoAskRef = useRef(false);
 
   const [ws, setWs] = useState<WorkspaceDetail | null>(null);
   const [loadingWs, setLoadingWs] = useState(true);
@@ -245,16 +238,24 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   }, []);
 
   const handleAsk = useCallback(
-    async (overrideQuestion?: string) => {
+    async (
+      overrideQuestion?: string,
+      overrideMode?: InferenceMode,
+      targetWs?: WorkspaceDetail,
+      overrideAsOfDate?: string,
+    ) => {
+      const activeWs = targetWs ?? ws;
       const q = (overrideQuestion ?? question).trim();
-      if (!q || asking || !ws) return;
+      const useMode = overrideMode ?? mode;
+      const useDate = (overrideAsOfDate ?? asOfDate).trim() || null;
+      if (!q || asking || !activeWs) return;
 
       const turnId = `t_${Date.now()}`;
       const newTurn: ChatTurn = {
         id: turnId,
         question: q,
-        mode,
-        asOfDate: asOfDate.trim() || null,
+        mode: useMode,
+        asOfDate: useDate,
       };
 
       setTurns((prev) => [...prev, newTurn]);
@@ -262,16 +263,16 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
       if (overrideQuestion === undefined) setQuestion("");
       setAsking(true);
       setLiveStatus(
-        mode === "fast"
+        useMode === "fast"
           ? "Đang chạy 2 luồng SQL độc lập và kiểm tra đồng thuận."
           : "Đang chạy kiểm toán sâu 8+4 luồng SQL.",
       );
 
       try {
-        const resp = await askWorkspace(ws.workspace_id, {
+        const resp = await askWorkspace(activeWs.workspace_id, {
           question: q,
-          mode,
-          as_of_date: asOfDate.trim() || null,
+          mode: useMode,
+          as_of_date: useDate,
         });
         setTurns((prev) =>
           prev.map((t) => (t.id === turnId ? { ...t, response: resp } : t)),
@@ -300,6 +301,23 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     [asOfDate, asking, mode, question, ws],
   );
 
+  // Auto-submit once when arriving from Home `/` with `?q=...&mode=...`, then clear query params.
+  useEffect(() => {
+    if (!ws || didAutoAskRef.current) return;
+    const rawQ = searchParams.get("q");
+    if (!rawQ || !rawQ.trim()) return;
+    didAutoAskRef.current = true;
+    const rawMode = searchParams.get("mode");
+    const validMode: InferenceMode =
+      rawMode === "thorough" ? "thorough" : "fast";
+    setMode(validMode);
+    const initialDate = asOfDate || detectLatestIsoDate(ws);
+    router.replace(`/workspaces/${encodeURIComponent(ws.workspace_id)}/ask`, {
+      scroll: false,
+    });
+    void handleAsk(rawQ.trim(), validMode, ws, initialDate);
+  }, [asOfDate, handleAsk, router, searchParams, ws]);
+
   function handleComposerKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     // IME-safe Enter guard for Vietnamese Telex/VNI input methods.
     if (
@@ -316,7 +334,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
 
   if (loadingWs && !ws) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-hairline bg-surface px-5 py-10 text-sm text-ink-muted">
+      <div className="flex items-center gap-2 py-12 text-sm text-ink-muted">
         <Loader2
           className="size-4 animate-spin"
           strokeWidth={1.75}
@@ -347,254 +365,196 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   }
 
   const chatPane = (
-    <div className="flex flex-col gap-3 rounded-lg border border-hairline bg-surface p-4">
-      <div className="flex items-center justify-between gap-2 border-b border-hairline pb-2.5">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-ink-muted uppercase">
-          <MessageSquareText
-            className="size-3.5 text-verified"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          Hội thoại ({formatNumber(turns.length)})
-        </span>
-        {health && !health.llm_configured && (
-          <Badge
-            variant="outline"
-            className="border-warning-border bg-warning-bg text-[11px] text-warning whitespace-nowrap"
-          >
-            Chưa có LLM (vẫn chạy SQL)
-          </Badge>
-        )}
-      </div>
-
-      {/* Message list */}
-      <div className="max-h-[420px] min-h-[180px] space-y-2.5 overflow-y-auto pr-0.5 lg:max-h-[500px]">
+    <div className="flex flex-col gap-3">
+      {/* Clean turn list — zero nested boxes */}
+      <div className="max-h-[440px] min-h-[160px] space-y-2 overflow-y-auto pr-0.5 lg:max-h-[540px]">
         {turns.length === 0 ? (
-          <div className="space-y-3 rounded-md border border-dashed border-hairline bg-canvas p-4">
+          <div className="space-y-3 rounded-lg border border-dashed border-hairline bg-surface/70 p-4">
             <p className="text-xs leading-relaxed text-ink-muted">
-              Hỏi trực tiếp bằng tiếng Việt trên dữ liệu{" "}
-              <code className="font-mono font-semibold text-ink">
+              Hỏi trực tiếp bằng tiếng Việt trên{" "}
+              <code className="font-mono font-medium text-ink">
                 {ws.workspace_id}
               </code>
-              . Mọi câu trả lời đều kèm bằng chứng SQL thực thi thật trong
-              sandbox read-only.
+              . Kết quả luôn kèm SQL thực thi thật và bảng kiểm chứng.
             </p>
             {suggestions.length > 0 && (
-              <div className="space-y-1.5">
-                <p className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted">
-                  <Sparkles className="size-3" aria-hidden="true" />
-                  Gợi ý nhanh từ cấu trúc bảng hiện tại:
-                </p>
-                <div className="flex flex-col gap-1.5">
-                  {suggestions.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      disabled={asking}
-                      onClick={() => setQuestion(s)}
-                      className="cursor-pointer rounded-md border border-hairline bg-surface px-2.5 py-2 text-left text-xs text-ink transition-colors hover:border-verified-border hover:bg-verified-bg/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex flex-col gap-1.5">
+                {suggestions.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    disabled={asking}
+                    onClick={() => setQuestion(s)}
+                    className="cursor-pointer rounded-md border border-hairline bg-surface px-3 py-2 text-left text-xs text-ink transition-colors hover:border-verified/60 hover:bg-verified-bg/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {s}
+                  </button>
+                ))}
               </div>
             )}
           </div>
         ) : (
-          turns.map((turn, idx) => {
-            const isSelected = turn.id === selectedTurnId;
-            const resp = turn.response;
-            const totalVotes = resp
-              ? resp.vote_groups.reduce((sum, g) => sum + g.count, 0)
-              : 0;
-            const topVotes =
-              resp && resp.vote_groups.length > 0
-                ? resp.vote_groups[0].count
+          <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
+            {turns.map((turn, idx) => {
+              const isSelected = turn.id === selectedTurnId;
+              const resp = turn.response;
+              const totalVotes = resp
+                ? resp.vote_groups.reduce((sum, g) => sum + g.count, 0)
                 : 0;
+              const topVotes =
+                resp && resp.vote_groups.length > 0
+                  ? resp.vote_groups[0].count
+                  : 0;
 
-            return (
-              <button
-                key={turn.id}
-                type="button"
-                onClick={() => {
-                  setSelectedTurnId(turn.id);
-                  if (resp?.status === "abstain") setInspectorTab("consensus");
-                  else setInspectorTab("proof");
-                  setMobilePane("inspector");
-                }}
-                className={`w-full cursor-pointer rounded-md border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  isSelected
-                    ? "border-verified bg-verified-bg/45"
-                    : "border-hairline bg-canvas hover:bg-recessed/50"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="font-mono text-[11px] text-ink-muted">
-                    Câu #{idx + 1}
-                  </span>
-                  {resp && <ResponseStatusBadge status={resp.status} />}
-                </div>
-
-                <p className="mt-1.5 text-sm font-medium text-ink">
-                  {turn.question}
-                </p>
-
-                <div className="mt-2 border-t border-hairline/70 pt-2">
-                  {!resp && !turn.error && (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
-                      <Loader2
-                        className="size-3.5 animate-spin text-verified"
-                        aria-hidden="true"
-                      />
-                      {turn.mode === "thorough"
-                        ? "Đang chạy kiểm toán sâu (8+4 luồng SQL)…"
-                        : "Đang chạy 2 luồng SQL độc lập…"}
+              return (
+                <button
+                  key={turn.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedTurnId(turn.id);
+                    if (resp?.status === "abstain")
+                      setInspectorTab("consensus");
+                    else setInspectorTab("proof");
+                    setMobilePane("inspector");
+                  }}
+                  className={`block w-full cursor-pointer border-l-2 px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+                    isSelected
+                      ? "border-l-verified bg-verified-bg/30"
+                      : "border-l-transparent hover:bg-recessed/35"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-mono text-ink-muted">
+                      Câu #{idx + 1}
                     </span>
-                  )}
-                  {turn.error && (
-                    <span className="inline-flex items-start gap-1.5 text-xs font-medium text-danger">
-                      <AlertTriangle
-                        className="mt-0.5 size-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{turn.error}</span>
-                    </span>
-                  )}
-                  {resp && (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-sm font-semibold text-ink tabular-nums">
-                        {formatCompactAnswer(resp.answer)}
+                    {resp && <ResponseStatusBadge status={resp.status} />}
+                  </div>
+
+                  <p className="mt-1 text-sm font-medium text-ink">
+                    {turn.question}
+                  </p>
+
+                  <div className="mt-1.5">
+                    {!resp && !turn.error && (
+                      <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+                        <Loader2
+                          className="size-3 animate-spin text-verified"
+                          aria-hidden="true"
+                        />
+                        {turn.mode === "thorough"
+                          ? "Đang chạy kiểm toán sâu (8+4)…"
+                          : "Đang chạy 2 luồng SQL độc lập…"}
                       </span>
-                      <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-muted tabular-nums">
-                        {totalVotes > 0 && (
-                          <span>
-                            {topVotes}/{totalVotes}
-                          </span>
-                        )}
-                        <span>{formatDurationMs(resp.elapsed_ms)}</span>
-                        {resp.winning_proof && (
-                          <span>
-                            SQL{" "}
-                            {formatDurationMs(resp.winning_proof.elapsed_ms)}
-                          </span>
-                        )}
+                    )}
+                    {turn.error && (
+                      <span className="text-xs font-medium text-danger">
+                        {turn.error}
+                      </span>
+                    )}
+                    {resp && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-sm font-semibold text-ink tabular-nums">
+                          {formatCompactAnswer(resp.answer)}
+                        </span>
+                        <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                          {totalVotes > 0 ? `${topVotes}/${totalVotes} · ` : ""}
+                          {formatDurationMs(resp.elapsed_ms)}
+                        </span>
                       </div>
-                    </div>
-                  )}
-                </div>
-              </button>
-            );
-          })
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         )}
       </div>
 
-      {/* Honest progress status when asking */}
-      {asking && (
-        <div className="flex items-center gap-2 rounded-md border border-info-border bg-info-bg/70 px-3 py-2 text-xs text-info">
-          <Loader2
-            className="size-3.5 shrink-0 animate-spin"
-            aria-hidden="true"
-          />
-          <span>
-            {mode === "thorough"
-              ? "Đang chạy kiểm toán sâu (8+4 luồng SQL, không streaming giả)…"
-              : "Đang chạy 2 luồng SQL độc lập và đối chiếu đồng thuận…"}
-          </span>
-        </div>
-      )}
-
-      {/* IME-safe Composer */}
+      {/* Hex-inspired floating composer */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void handleAsk();
         }}
-        className="space-y-3 rounded-md border border-hairline bg-recessed/35 p-3"
+        className="rounded-xl border border-hairline bg-surface shadow-[0_1px_8px_rgba(19,42,46,0.05)] transition-colors focus-within:border-ink/35"
       >
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <div className="space-y-1">
-            <label
-              htmlFor={`${baseId}-mode`}
-              className="block text-[11px] font-medium text-ink-muted"
+        <label htmlFor={`${baseId}-question`} className="sr-only">
+          Câu hỏi tiếng Việt
+        </label>
+        <textarea
+          id={`${baseId}-question`}
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={() => {
+            isComposingRef.current = false;
+          }}
+          onKeyDown={handleComposerKeyDown}
+          rows={3}
+          placeholder="Hỏi bằng tiếng Việt (Enter để gửi, Shift+Enter xuống dòng)…"
+          className="w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none disabled:opacity-60"
+          disabled={asking}
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
+          <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
+            <legend className="sr-only">Chế độ suy luận</legend>
+            <button
+              type="button"
+              aria-pressed={mode === "fast"}
+              onClick={() => setMode("fast")}
+              className={`cursor-pointer rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
+                mode === "fast"
+                  ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                  : "text-ink-muted hover:text-ink"
+              }`}
             >
-              Chế độ suy luận
-            </label>
-            <select
-              id={`${baseId}-mode`}
-              value={mode}
-              onChange={(e) => setMode(e.target.value as InferenceMode)}
-              className="h-8 w-full rounded-md border border-hairline bg-surface px-2 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              Nhanh
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === "thorough"}
+              onClick={() => setMode("thorough")}
+              className={`cursor-pointer rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
+                mode === "thorough"
+                  ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                  : "text-ink-muted hover:text-ink"
+              }`}
             >
-              <option value="fast">Nhanh (2+2, max 90s)</option>
-              <option value="thorough">Kiểm toán sâu (8+4)</option>
-            </select>
-          </div>
-          <div className="space-y-1">
-            <label
-              htmlFor={`${baseId}-date`}
-              className="block text-[11px] font-medium text-ink-muted"
-            >
+              Sâu
+            </button>
+          </fieldset>
+
+          <div className="flex items-center gap-2">
+            <label htmlFor={`${baseId}-date`} className="sr-only">
               Ngày chốt số liệu
             </label>
-            <Input
+            <input
               id={`${baseId}-date`}
               type="date"
               value={asOfDate}
               onChange={(e) => setAsOfDate(e.target.value)}
-              className="h-8 bg-surface font-mono text-xs"
+              title="Ngày chốt số liệu (as_of_date)"
+              className="h-7 rounded-md border border-subtle-border bg-[#fafaf8] px-1.5 font-mono text-[11px] text-ink-muted focus:border-verified focus:outline-none"
             />
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <label
-            htmlFor={`${baseId}-question`}
-            className="block text-xs font-medium text-ink"
-          >
-            Câu hỏi tiếng Việt
-          </label>
-          <Textarea
-            id={`${baseId}-question`}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onCompositionStart={() => {
-              isComposingRef.current = true;
-            }}
-            onCompositionEnd={() => {
-              isComposingRef.current = false;
-            }}
-            onKeyDown={handleComposerKeyDown}
-            rows={3}
-            placeholder="Ví dụ: Có bao nhiêu đơn hàng đã hoàn thành?"
-            className="resize-none bg-surface text-sm"
-            disabled={asking}
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-[11px] text-ink-muted">
-              Enter để gửi (an toàn gõ dấu Telex/VNI) • Shift+Enter xuống dòng
-            </span>
-            <Button
+            <button
               type="submit"
-              size="sm"
+              aria-label="Gửi câu hỏi"
               disabled={asking || !question.trim()}
-              className="cursor-pointer whitespace-nowrap"
+              className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {asking ? (
-                <>
-                  <Loader2
-                    className="size-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                  Đang hỏi…
-                </>
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <>
-                  <Send className="size-3.5" aria-hidden="true" />
-                  Gửi câu hỏi
-                </>
+                <CornerDownLeft
+                  className="size-3.5"
+                  strokeWidth={1.9}
+                  aria-hidden="true"
+                />
               )}
-            </Button>
+            </button>
           </div>
         </div>
       </form>
@@ -621,42 +581,37 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
         {liveStatus}
       </output>
 
-      {/* Sub-header navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-hairline bg-surface px-4 py-3">
+      {/* Quiet flat sub-header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <Link
             href={`/workspaces/${encodeURIComponent(ws.workspace_id)}`}
-            className={buttonVariants({
-              variant: "outline",
-              size: "sm",
-              className: "bg-surface whitespace-nowrap",
-            })}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium text-ink-muted hover:bg-recessed hover:text-ink whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             Kiểm tra dữ liệu
           </Link>
-          <div className="flex min-w-0 items-center gap-2">
+          <span className="text-hairline">/</span>
+          <div className="flex min-w-0 items-center gap-1.5">
             <Database
-              className="size-4 shrink-0 text-verified"
+              className="size-3.5 shrink-0 text-verified"
               strokeWidth={1.75}
               aria-hidden="true"
             />
-            <h1 className="truncate font-mono text-base font-semibold text-ink">
+            <h1 className="truncate font-mono text-sm font-semibold text-ink">
               {ws.workspace_id}
             </h1>
             <span className="hidden text-xs text-ink-muted tabular-nums sm:inline">
-              • {formatNumber(totalRows)} dòng
+              · {formatNumber(totalRows)} dòng
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <SemanticLayerBadge semantic={ws.semantic_layer} />
-        </div>
+        <SemanticLayerBadge semantic={ws.semantic_layer} />
       </div>
 
       {/* Desktop split (~42% / ~58%) */}
-      <div className="hidden lg:grid lg:grid-cols-12 lg:items-start lg:gap-5">
+      <div className="hidden lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
         <div className="min-w-0 lg:col-span-5">{chatPane}</div>
         <div className="min-w-0 lg:col-span-7">{inspectorPane}</div>
       </div>
@@ -668,17 +623,20 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           onValueChange={setMobilePane}
           className="space-y-3"
         >
-          <TabsList className="grid w-full grid-cols-2 border border-hairline bg-recessed/70 p-1">
+          <TabsList
+            variant="line"
+            className="grid w-full grid-cols-2 rounded-none border-b border-hairline bg-transparent p-0"
+          >
             <TabsTrigger
               value="chat"
-              className="cursor-pointer gap-1.5 text-xs data-active:bg-surface data-active:text-ink"
+              className="cursor-pointer gap-1.5 rounded-none pb-2 text-xs font-medium text-ink-muted data-active:text-ink after:bottom-[-1px]"
             >
               <MessageSquareText className="size-3.5" aria-hidden="true" />
               Hỏi đáp
             </TabsTrigger>
             <TabsTrigger
               value="inspector"
-              className="cursor-pointer gap-1.5 text-xs data-active:bg-surface data-active:text-ink"
+              className="cursor-pointer gap-1.5 rounded-none pb-2 text-xs font-medium text-ink-muted data-active:text-ink after:bottom-[-1px]"
             >
               <Scale className="size-3.5" aria-hidden="true" />
               Bằng chứng

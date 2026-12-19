@@ -1,16 +1,12 @@
 import {
   AlertTriangle,
   CheckCircle2,
-  Database,
   HelpCircle,
   Info,
-  Layers,
-  RotateCcw,
   Scale,
   ShieldAlert,
   XCircle,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import type {
   ResponseStatus,
   SemanticLayerStatus,
@@ -21,41 +17,47 @@ const SEVERITY_META: Record<
   TrapSeverity,
   {
     label: string;
-    className: string;
+    dotClass: string;
+    textClass: string;
     Icon: typeof ShieldAlert;
   }
 > = {
   high: {
     label: "Cần xử lý",
-    className: "border-danger-border bg-danger-bg text-danger",
+    dotClass: "bg-danger",
+    textClass: "text-danger",
     Icon: ShieldAlert,
   },
   warning: {
     label: "Cần lưu ý",
-    className: "border-warning-border bg-warning-bg text-warning",
+    dotClass: "bg-warning",
+    textClass: "text-warning",
     Icon: AlertTriangle,
   },
   info: {
     label: "Thông tin",
-    className: "border-info-border bg-info-bg text-info",
+    dotClass: "bg-info",
+    textClass: "text-info",
     Icon: Info,
   },
 };
 
 export function SeverityBadge({ severity }: { severity: TrapSeverity }) {
   const cfg = SEVERITY_META[severity] ?? SEVERITY_META.info;
-  const Icon = cfg.Icon;
   return (
-    <Badge
-      variant="outline"
-      className={`gap-1 whitespace-nowrap font-medium ${cfg.className}`}
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${cfg.textClass}`}
     >
-      <Icon className="size-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      <span
+        className={`size-1.5 shrink-0 rounded-full ${cfg.dotClass}`}
+        aria-hidden="true"
+      />
       {cfg.label}
-    </Badge>
+    </span>
   );
 }
 
+/** Quiet dot + Be Vietnam Pro indicator for STATUS_FINGERPRINTS (no pill soup). */
 export function StatusClassificationBadge({
   classification,
 }: {
@@ -64,71 +66,56 @@ export function StatusClassificationBadge({
   const norm = classification.trim().toLowerCase();
   if (norm === "completed") {
     return (
-      <Badge
-        variant="outline"
-        className="gap-1 whitespace-nowrap border-verified-border bg-verified-bg text-verified"
-      >
-        <CheckCircle2
-          className="size-3 shrink-0"
-          strokeWidth={1.75}
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-ink">
+        <span
+          className="size-1.5 shrink-0 rounded-full bg-verified"
           aria-hidden="true"
         />
         Hoàn thành
-      </Badge>
+      </span>
     );
   }
   if (norm === "ambiguous") {
     return (
-      <Badge
-        variant="outline"
-        className="gap-1 whitespace-nowrap border-warning-border bg-warning-bg text-warning"
-      >
-        <AlertTriangle
-          className="size-3 shrink-0"
-          strokeWidth={1.75}
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-warning">
+        <span
+          className="size-1.5 shrink-0 rounded-full bg-warning"
           aria-hidden="true"
         />
         Mơ hồ — đối chiếu
-      </Badge>
+      </span>
     );
   }
   if (norm === "cancelled" || norm === "canceled") {
     return (
-      <Badge
-        variant="outline"
-        className="gap-1 whitespace-nowrap border-danger-border bg-danger-bg/60 text-danger"
-      >
-        <XCircle
-          className="size-3 shrink-0"
-          strokeWidth={1.75}
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-muted">
+        <span
+          className="size-1.5 shrink-0 rounded-full bg-danger/70"
           aria-hidden="true"
         />
         Hủy
-      </Badge>
+      </span>
     );
   }
   if (norm === "returned") {
     return (
-      <Badge
-        variant="outline"
-        className="gap-1 whitespace-nowrap border-info-border bg-info-bg text-info"
-      >
-        <RotateCcw
-          className="size-3 shrink-0"
-          strokeWidth={1.75}
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-muted">
+        <span
+          className="size-1.5 shrink-0 rounded-full bg-info/70"
           aria-hidden="true"
         />
         Hoàn / trả
-      </Badge>
+      </span>
     );
   }
   return (
-    <Badge
-      variant="outline"
-      className="whitespace-nowrap border-hairline bg-recessed text-ink-muted"
-    >
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-muted">
+      <span
+        className="size-1.5 shrink-0 rounded-full bg-ink-muted/50"
+        aria-hidden="true"
+      />
       {classification || "Không rõ"}
-    </Badge>
+    </span>
   );
 }
 
@@ -141,39 +128,26 @@ export function SemanticLayerBadge({
   const hasDebts = Boolean(semantic?.has_debts);
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <Badge
-        variant="outline"
-        className={
-          hasViews
-            ? "gap-1 whitespace-nowrap border-verified-border bg-verified-bg text-verified"
-            : "gap-1 whitespace-nowrap border-hairline bg-recessed text-ink-muted"
-        }
-      >
-        {hasViews ? (
-          <Layers
-            className="size-3 shrink-0"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        ) : (
-          <Database
-            className="size-3 shrink-0"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        )}
+    <span className="inline-flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span
+          className={`size-1.5 shrink-0 rounded-full ${
+            hasViews ? "bg-verified" : "bg-ink-muted/45"
+          }`}
+          aria-hidden="true"
+        />
         {hasViews ? "Đã dựng view" : "Bảng gốc (0 LLM)"}
-      </Badge>
+      </span>
       {hasDebts && (
-        <Badge
-          variant="outline"
-          className="gap-1 whitespace-nowrap border-info-border bg-info-bg text-info"
-        >
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-info">
+          <span
+            className="size-1.5 shrink-0 rounded-full bg-info"
+            aria-hidden="true"
+          />
           Có công nợ
-        </Badge>
+        </span>
       )}
-    </div>
+    </span>
   );
 }
 
@@ -181,28 +155,33 @@ const RESPONSE_STATUS_META: Record<
   ResponseStatus,
   {
     label: string;
-    className: string;
+    dotClass: string;
+    textClass: string;
     Icon: typeof CheckCircle2;
   }
 > = {
   answered: {
     label: "Đã kiểm chứng",
-    className: "border-verified-border bg-verified-bg text-verified",
+    dotClass: "bg-verified",
+    textClass: "text-verified",
     Icon: CheckCircle2,
   },
   abstain: {
     label: "Chưa đủ đồng thuận",
-    className: "border-warning-border bg-warning-bg text-warning",
+    dotClass: "bg-warning",
+    textClass: "text-warning",
     Icon: Scale,
   },
   unanswerable: {
     label: "Chưa đủ dữ liệu để trả lời",
-    className: "border-info-border bg-info-bg text-info",
+    dotClass: "bg-info",
+    textClass: "text-info",
     Icon: HelpCircle,
   },
   error: {
     label: "Không thể hoàn tất truy vấn",
-    className: "border-danger-border bg-danger-bg text-danger",
+    dotClass: "bg-danger",
+    textClass: "text-danger",
     Icon: XCircle,
   },
 };
@@ -211,12 +190,15 @@ export function ResponseStatusBadge({ status }: { status: ResponseStatus }) {
   const cfg = RESPONSE_STATUS_META[status] ?? RESPONSE_STATUS_META.error;
   const Icon = cfg.Icon;
   return (
-    <Badge
-      variant="outline"
-      className={`gap-1 whitespace-nowrap font-medium ${cfg.className}`}
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${cfg.textClass}`}
     >
-      <Icon className="size-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      <Icon
+        className="size-3.5 shrink-0"
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
       {cfg.label}
-    </Badge>
+    </span>
   );
 }

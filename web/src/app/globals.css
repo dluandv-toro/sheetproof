@@ -10,6 +10,7 @@
   --ink-primary: #132a2e;
   --ink-muted: #525b60;
   --border-hairline: #dddcd6;
+  --border-subtle: #ecebe6;
 
   --status-verified: #0f766e;
   --status-verified-bg: #ecfdf5;
@@ -75,6 +76,7 @@
   --color-ink: var(--ink-primary);
   --color-ink-muted: var(--ink-muted);
   --color-hairline: var(--border-hairline);
+  --color-subtle-border: var(--border-subtle);
 
   --color-verified: var(--status-verified);
   --color-verified-bg: var(--status-verified-bg);
@@ -116,6 +118,14 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.bg-ledger-grid {
+  background-color: var(--bg-canvas);
+  background-image:
+    linear-gradient(to right, rgb(19 42 46 / 0.038) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(19 42 46 / 0.038) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
 .scroll-shadow-y {
