@@ -37,6 +37,9 @@ Write ONE read-only DuckDB SELECT (WITH allowed) returning one row per sold line
   qty           quantity sold on the line in the item's BASE UNIT (đơn vị cơ bản): a column already holding the converted quantity if the line table has one, otherwise the recorded quantity times the factor for the line's unit from the conversion table, catalog or README (matching on BOTH the item and the line's recorded unit, times 1 when already in the base unit); for text conversion strings like '1 thùng = 24 gói' use the 1-line DuckDB expression COALESCE(TRY_CAST(regexp_extract(lower(conv_col), '1\\s+' || lower(trim(CAST(line_unit AS VARCHAR))) || '\\s*=\\s*([0-9.]+)', 1) AS DOUBLE), 1) instead of long CASE chains; when joining a conversion table (danhmuc), ONLY multiply by the factor when the line's sold unit matches the pack/large unit (Loại ĐV) and differs from the base unit (ĐV gốc); an item with one unit keeps the recorded quantity
   unit          base unit of qty (use the catalog/conversion base unit whenever qty is in base units — NEVER copy a large sale unit like 'thùng' alongside an already-converted base qty), NULL if none
   amount        line revenue in VND after line-level discounts, before order-level vouchers, without VAT/shipping
+  cost          (optional) cost of goods of the line in VND: the quantity AS RECORDED on the line times the cost per sale unit written on the sale line (giá vốn, giá vốn lúc bán); NULL if the sale lines carry no cost
+  qty_recorded  (optional) the quantity exactly as written on the line, before any unit conversion
+  unit_recorded (optional) the unit exactly as written on the line, NULL if none
   customer_id   customer code / member card id when the shop records one (mã khách, mã thẻ ...), NULL otherwise and for walk-ins
   customer_name customer name; NULL for walk-in customers (khách lẻ, kl, lẻ, vãng lai, blank) — set BOTH customer_id AND customer_name to NULL for every walk-in spelling, comparing lower(trim(x)) IN ('khách lẻ', 'khach le', 'kl', 'lẻ', ...)
   staff, channel, payment   NULL when the shop does not record them, otherwise ALWAYS map every recorded column (never leave NULL if present); when a staff/mechanic lookup table exists (e.g. DanhSachTho, NhanVien) and the log records short nicknames ('Đạt', 'A.Đạt', 'a Phúc'), LEFT JOIN the lookup table matching lower(regexp_extract(trim(col), '[^.\\s]+$')) = lower(regexp_extract(trim(full_name), '[^.\\s]+$')) and output COALESCE(lookup.full_name, trim(col)) as staff
@@ -68,6 +71,41 @@ def mixed_price_items(db, table):
     return [p for (p,) in db.execute(f"""SELECT product_name FROM (SELECT product_name, TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE) x FROM {table}
         WHERE line_kind = 'item' AND TRY_CAST(qty AS DOUBLE) > 0 AND TRY_CAST(amount AS DOUBLE) > 0 AND product_name IS NOT NULL)
         GROUP BY 1 HAVING COUNT(*) >= 20 AND quantile_cont(x, 0.95) > 3 * quantile_cont(x, 0.05) ORDER BY COUNT(*) DESC""").fetchall()]
+
+
+def has_cost(sql):
+    """True when the mapping SELECT outputs a `cost` column."""
+    return bool(re.search(r'(?i)\bAS\s+"?cost"?\s*(,|\n|$|FROM\b)', sql))
+
+
+def has_qty_recorded(sql):
+    """True when the mapping SELECT outputs a `qty_recorded` column."""
+    return bool(re.search(r'(?i)\bAS\s+"?qty_recorded"?\s*(,|\n|$|FROM\b)', sql))
+
+
+def has_unit_recorded(sql):
+    """True when the mapping SELECT outputs a `unit_recorded` column."""
+    return bool(re.search(r'(?i)\bAS\s+"?unit_recorded"?\s*(,|\n|$|FROM\b)', sql))
+
+
+def cost_test(db, prefix, sql):
+    """Drafting check: cost written on a sale line is per sale unit AS SOLD, not per converted base unit."""
+    if not has_cost(sql):
+        return
+    n, hi = db.execute(
+        f"SELECT count(cost), count(*) FILTER (WHERE cost > 2 * amount AND amount > 0) "
+        f"FROM {prefix}sales WHERE line_kind = 'item'"
+    ).fetchone()
+    if hi >= max(5, 0.005 * (n or 0)):
+        ex = db.execute(
+            f"SELECT product_name, unit, cost, amount FROM {prefix}sales "
+            f"WHERE line_kind = 'item' AND cost > 2 * amount AND amount > 0 LIMIT 1"
+        ).fetchone()
+        raise ValueError(
+            f"cost: {hi} item lines cost more than twice their amount (e.g. '{ex[0]}': cost {ex[2]:.0f}, amount {ex[3]:.0f}). "
+            "The cost on a sale line is per unit AS SOLD: cost = the quantity as recorded on the line "
+            "(not the quantity converted to base units) x that unit cost"
+        )
 
 
 def qty_test(db, prefix):
@@ -136,8 +174,26 @@ def build(db, sql, prefix="v_"):
     """Materialize the four canonical tables from the model's SELECT."""
     walkin_sql = ", ".join(f"'{w}'" for w in _WALKIN_EXACT)
     key_sql = ", ".join(f"'{k}'" for k in _WALKIN_KEYS)
+    opt_cost = has_cost(sql)
+    opt_qrec = has_qty_recorded(sql)
+    opt_urec = has_unit_recorded(sql)
+    select_cols = COLS
+    main_extra = ""
+    top_extra = ""
+    if opt_cost:
+        select_cols += ", CAST(cost AS DOUBLE) AS cost"
+        main_extra += ", r.cost"
+        top_extra += ", NULL::DOUBLE AS cost"
+    if opt_qrec:
+        select_cols += ", CAST(qty_recorded AS DOUBLE) AS qty_recorded"
+        main_extra += ", r.qty_recorded"
+        top_extra += ", t._top_qty AS qty_recorded"
+    if opt_urec:
+        select_cols += ", CAST(unit_recorded AS VARCHAR) AS unit_recorded"
+        main_extra += ", r.unit_recorded"
+        top_extra += ", 'phần'::VARCHAR AS unit_recorded"
     db.execute(f"""CREATE OR REPLACE TABLE {prefix}sales_all AS
-        WITH src AS ({sql}), t0_raw AS (SELECT row_number() OVER () AS _row_id, {COLS} FROM src),
+        WITH src AS ({sql}), t0_raw AS (SELECT row_number() OVER () AS _row_id, {select_cols} FROM src),
         _t0_flagged AS (
             SELECT *,
                 (
@@ -202,7 +258,7 @@ def build(db, sql, prefix="v_"):
                     THEN CASE WHEN coalesce(r.amount, 0) < 0 THEN r.amount + s._top_total ELSE r.amount - s._top_total END
                     ELSE r.amount
                 END AS amount,
-                r.customer_id, r.customer_name, r.staff, r.channel, r.payment, r.line_cancelled, r.line_returned, r.line_kind
+                r.customer_id, r.customer_name, r.staff, r.channel, r.payment, r.line_cancelled, r.line_returned, r.line_kind{main_extra}
             FROM _t0_flagged r
             LEFT JOIN _t0_top_sum s USING (_row_id)
             UNION ALL
@@ -214,7 +270,7 @@ def build(db, sql, prefix="v_"):
                 t._top_qty AS qty,
                 'phần' AS unit,
                 t._top_amt AS amount,
-                t.customer_id, t.customer_name, t.staff, t.channel, t.payment, t.line_cancelled, t.line_returned, 'item' AS line_kind
+                t.customer_id, t.customer_name, t.staff, t.channel, t.payment, t.line_cancelled, t.line_returned, 'item' AS line_kind{top_extra}
             FROM _t0_toppings t
             WHERE t._top_amt IS NOT NULL AND t._top_bare IS NOT NULL AND t._top_bare <> ''
         ),
@@ -344,7 +400,7 @@ _raw: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 def raw_values(db):
     cols = tuple(db.execute("SELECT table_name, column_name FROM information_schema.columns WHERE data_type = 'VARCHAR' AND table_name <> 'calendar' "
-                            "AND NOT starts_with(table_name, 'v_') AND NOT starts_with(table_name, '_cand_') ORDER BY 1, 2").fetchall())
+                            "AND NOT starts_with(table_name, 'v_') AND NOT starts_with(table_name, '_cand_') AND NOT ends_with(table_name, '__excluded') ORDER BY 1, 2").fetchall())
     if db not in _raw or _raw[db][0] != cols:
         _raw[db] = (cols, {str(x[0]).strip().lower() for tab, col in cols
                            for x in db.execute(f'SELECT DISTINCT "{col}" FROM "{tab}" WHERE "{col}" IS NOT NULL LIMIT 50000').fetchall()})
@@ -355,7 +411,7 @@ def missed_names(db, prefix, where, limit=4):
     names = db.execute(f"SELECT product_name, count(*) FROM {prefix}sales_all WHERE line_kind = 'item' AND product_name IS NOT NULL AND {where} "
                        f"GROUP BY 1 ORDER BY 2 DESC LIMIT {limit}").fetchall()
     cols = db.execute("SELECT table_name, column_name FROM information_schema.columns WHERE data_type = 'VARCHAR' AND table_name <> 'calendar' "
-                      "AND NOT starts_with(table_name, 'v_') AND NOT starts_with(table_name, '_cand_') AND NOT starts_with(column_name, '_') ORDER BY 1, 2").fetchall()
+                      "AND NOT starts_with(table_name, 'v_') AND NOT starts_with(table_name, '_cand_') AND NOT ends_with(table_name, '__excluded') AND NOT starts_with(column_name, '_') ORDER BY 1, 2").fetchall()
     said = []
     for name, n in names:
         at = [f'"{tab}"."{col}"' for tab, col in cols if db.execute(f"""SELECT 1 FROM "{tab}" WHERE lower(trim("{col}")) = lower(trim(?)) LIMIT 1""", [name]).fetchone()]
@@ -437,7 +493,7 @@ def catalog_test(db, prefix, sql=""):
 
 def read_tables(db, sql):
     tabs = [t for (t,) in db.execute("SELECT table_name FROM information_schema.tables").fetchall()]
-    return [t for t in tabs if t != "calendar" and not t.startswith(("v_", "_cand_")) and re.search(r'(?i)"' + re.escape(t) + r'"|\b' + re.escape(t) + r'\b', sql)]
+    return [t for t in tabs if t != "calendar" and not t.startswith(("v_", "_cand_")) and not t.endswith("__excluded") and re.search(r'(?i)"' + re.escape(t) + r'"|\b' + re.escape(t) + r'\b', sql)]
 
 
 def time_test(db, prefix, sql):
@@ -500,6 +556,14 @@ def unit_test(db, prefix, sql=""):
                          "qty is already in ONE base unit, so 'unit' must also be the catalog/conversion base unit (never the raw line's large unit)")
 
 
+MISSING = {
+    "staff": r"(?:^|_)(?:tho|nhan_vien|nv|ktv|ky_thuat(?:_vien)?|nguoi_(?:ban|lam|xu_ly|phu_trach)|thu_ngan|phuc_vu|staff|seller|cashier)(?:_|$)",
+    "channel": r"(?:^|_)(?:kenh|kenh_ban|nguon_don|channel)(?:_|$)",
+    "payment": r"(?:^|_)(?:thanh_toan|hinh_thuc_tt|httt|pttt|payment)(?:_|$)",
+    "unit": r"(?:^|_)(?:dvt|don_vi|don_vi_tinh|don_vi_co_ban|unit)(?:_|$)",
+}
+
+
 def meta_col_test(db, prefix, sql):
     n, staff_cnt = db.execute(f"SELECT count(*), count(staff) FROM {prefix}sales_all").fetchone()
     if not n or staff_cnt:
@@ -521,6 +585,7 @@ def tests(db, prefix, sql):
     split_test(db, prefix)
     qty_test(db, prefix)
     unit_test(db, prefix, sql)
+    cost_test(db, prefix, sql)
 
 
 def check(db, texts, timeout=60):
@@ -551,6 +616,27 @@ def check(db, texts, timeout=60):
 
 
 def qty_by_price(sql):
+    if has_qty_recorded(sql) and has_unit_recorded(sql):
+        return f"""WITH _qbp_b AS ({sql}),
+_qbp_m AS (SELECT product_name AS n, lower(trim(unit_recorded)) AS u, date_trunc('month', TRY_CAST(order_date AS DATE)) AS m,
+                  median(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty_recorded AS DOUBLE)) AS pr
+           FROM _qbp_b
+           WHERE TRY_CAST(qty_recorded AS DOUBLE) > 0 AND TRY_CAST(amount AS DOUBLE) > 0 AND product_name IS NOT NULL AND unit_recorded IS NOT NULL
+           GROUP BY 1, 2, 3),
+_qbp_g AS (SELECT n, u, median(pr) AS pr FROM _qbp_m GROUP BY 1, 2),
+_qbp_base AS (SELECT n, arg_min(u, pr) AS bu FROM _qbp_g GROUP BY 1),
+_qbp_r AS (SELECT a.n, a.u, median(a.pr / b.pr) AS r
+           FROM _qbp_m a JOIN _qbp_base x ON x.n = a.n JOIN _qbp_m b ON b.n = a.n AND b.u = x.bu AND b.m = a.m
+           GROUP BY 1, 2),
+_qbp_k AS (SELECT g.n, g.u, greatest(1, round(coalesce(r.r, g.pr / min(g.pr) OVER (PARTITION BY g.n)))) AS k
+           FROM _qbp_g g LEFT JOIN _qbp_r r ON r.n = g.n AND r.u = g.u)
+SELECT _qbp_b.* REPLACE (
+    CASE WHEN _qbp_b.qty_recorded IS NOT NULL THEN TRY_CAST(_qbp_b.qty_recorded AS DOUBLE) * coalesce(_qbp_k.k, 1) ELSE _qbp_b.qty END AS qty,
+    coalesce(_qbp_base.bu, _qbp_b.unit) AS unit
+)
+FROM _qbp_b
+LEFT JOIN _qbp_k ON _qbp_b.product_name = _qbp_k.n AND lower(trim(_qbp_b.unit_recorded)) = _qbp_k.u
+LEFT JOIN _qbp_base ON _qbp_base.n = _qbp_b.product_name"""
     return f"""WITH _qbp_b AS ({sql}),
 _qbp_p AS (SELECT product_name AS n, lower(trim(unit)) AS u, median(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE)) AS pr
            FROM _qbp_b WHERE TRY_CAST(qty AS DOUBLE) > 0 AND TRY_CAST(amount AS DOUBLE) > 0 AND product_name IS NOT NULL GROUP BY 1, 2),
@@ -600,6 +686,7 @@ def _soft_score(db, s, prefix="v_"):
         lambda: split_test(db, prefix),
         lambda: qty_test(db, prefix),
         lambda: unit_test(db, prefix, s),
+        lambda: cost_test(db, prefix, s),
     ):
         try:
             fn()
@@ -675,7 +762,7 @@ def pick(db, checked, timeout=60):
 def hide_raw(db, meta, sql):
     lines = db.execute("SELECT count(*) FROM v_sales_all").fetchone()[0]
     used = {x.lower() for x in re.findall(r'(?i)\b(?:from|join)\s+"?(\w+)"?', sql)}
-    raw = [t for t in meta["tables"] if t["name"].lower() in used and t["name"] != "calendar" and not t["name"].startswith("v_") and t["rows"] >= 0.2 * lines]
+    raw = [t for t in meta["tables"] if t["name"].lower() in used and t["name"] != "calendar" and not t["name"].startswith("v_") and not t["name"].endswith("__excluded") and t["rows"] >= 0.2 * lines]
     if not raw:
         return meta, ""
     names = {t["name"] for t in raw}
@@ -683,17 +770,139 @@ def hide_raw(db, meta, sql):
     return dict(meta, tables=[t for t in meta["tables"] if t["name"] not in names]), ("\n\nRAW SALES TABLES (hidden from SCHEMA to prefer canonical views; their extra columns are NOT in v_sales/v_orders — query the raw table directly when needed, excluding cancelled/returned orders):\n" + cols)
 
 
-def describe(db, sql, n, k):
+def add_order_level(db, sql, prefix="v_"):
+    """Attach order-level numeric columns from a raw line table onto {prefix}orders_all / {prefix}orders once per order."""
+    from .ingest import ORDER_ID, ckey, detect_order_level_columns, quote
+
+    used = {x.lower() for x in re.findall(r'(?i)\b(?:from|join)\s+"?(\w+)"?', sql)}
+    have = {r[0].lower() for r in db.execute(f"DESCRIBE {prefix}orders_all").fetchall()}
+    norders = db.execute(f"SELECT count(*) FROM {prefix}orders_all").fetchone()[0]
+    if not norders:
+        return None
+    for (t,) in db.execute("SELECT table_name FROM information_schema.tables").fetchall():
+        if t.lower() not in used or t.startswith(("v_", "_")) or t.endswith("__excluded") or t == "calendar":
+            continue
+        cols = [c for c in detect_order_level_columns(db, t) if c.lower() not in have]
+        desc = db.execute(f"DESCRIBE {quote(t)}").fetchall()
+        ids = sorted((r[0] for r in desc if re.search(ORDER_ID, ckey(r[0]))), key=lambda c: ckey(c) == "stt")
+        if not cols or not ids:
+            continue
+        typ = {r[0]: r[1] for r in desc}[ids[0]]
+        key = (
+            f"trim(CAST({quote(ids[0])} AS VARCHAR))"
+            if typ == "VARCHAR"
+            else f"CAST(TRY_CAST({quote(ids[0])} AS BIGINT) AS VARCHAR)"
+        )
+        hit = db.execute(f"SELECT count(*) FROM {prefix}orders_all WHERE order_id IN (SELECT {key} FROM {quote(t)})").fetchone()[0]
+        if hit < 0.95 * norders:
+            continue
+        sel = ", ".join(f"any_value({quote(c)}) AS {quote(c)}" for c in cols)
+        db.execute(f"CREATE OR REPLACE TEMP TABLE _ol AS SELECT {key} AS _k, {sel} FROM {quote(t)} GROUP BY 1")
+        try:
+            for v in (f"{prefix}orders_all", f"{prefix}orders"):
+                db.execute(
+                    f"CREATE OR REPLACE TABLE {v} AS SELECT o.*, "
+                    + ", ".join(f"_ol.{quote(c)}" for c in cols)
+                    + f" FROM {v} o LEFT JOIN _ol ON _ol._k = o.order_id"
+                )
+        finally:
+            db.execute("DROP TABLE IF EXISTS _ol")
+        return t, cols
+    return None
+
+
+def add_catalog(db, max_values=60, prefix="v_"):
+    """Enrich {prefix}sales_all / {prefix}sales with non-redundant catalog attributes matched by product_name."""
+    from .ingest import quote
+
+    n_items = db.execute(
+        f"SELECT count(*) FROM {prefix}sales WHERE line_kind = 'item' AND product_name IS NOT NULL"
+    ).fetchone()[0]
+    if not n_items:
+        return None
+    have = {r[0].lower() for r in db.execute(f"DESCRIBE {prefix}sales_all").fetchall()}
+    best = None
+    for (t,) in db.execute("SELECT table_name FROM information_schema.tables").fetchall():
+        if t.startswith(("v_", "_", "cmp_")) or t.endswith("__excluded") or t == "calendar":
+            continue
+        cols = [(r[0], r[1]) for r in db.execute(f"DESCRIBE {quote(t)}").fetchall() if not r[0].startswith("_")]
+        rows = db.execute(f"SELECT count(*) FROM {quote(t)}").fetchone()[0]
+        if not rows or rows > 5000:
+            continue
+        for c, typ in cols:
+            if typ != "VARCHAR":
+                continue
+            d = db.execute(f"SELECT count(DISTINCT {quote(c)}) FROM {quote(t)}").fetchone()[0]
+            if d < 0.9 * rows:
+                continue
+            hit = db.execute(
+                f"SELECT count(*) FROM {prefix}sales WHERE line_kind = 'item' "
+                f"AND product_name IN (SELECT {quote(c)} FROM {quote(t)})"
+            ).fetchone()[0]
+            if hit >= 0.95 * n_items and (not best or hit > best[2]):
+                best = (t, c, hit, cols)
+    if not best:
+        return None
+    t, name, _, cols = best
+    keep = []
+    for c, typ in cols:
+        if c == name or typ != "VARCHAR" or c.lower() in have:
+            continue
+        d, ln, nrow, code = db.execute(
+            f"""SELECT count(DISTINCT {quote(c)}), avg(length({quote(c)})), count(*),
+                avg(CAST(regexp_matches(trim({quote(c)}), '^[0-9#]') AS INT)) FROM {quote(t)}"""
+        ).fetchone()
+        if not (2 <= d <= min(max_values, 0.5 * nrow)) or (ln or 0) > 25 or (code or 0) > 0.5:
+            continue
+        same = db.execute(
+            f"""SELECT avg(CAST(lower(trim(x.{quote(c)})) IN (lower(trim(s.product_group)), lower(trim(s.unit))) AS INT))
+                FROM {prefix}sales s JOIN {quote(t)} x ON x.{quote(name)} = s.product_name WHERE s.line_kind = 'item'"""
+        ).fetchone()[0] or 0
+        if same < 0.95:
+            keep.append(c)
+    if not keep:
+        return None
+    sel = ", ".join(f"any_value({quote(c)}) AS {quote(c)}" for c in keep)
+    db.execute(f"CREATE OR REPLACE TEMP TABLE _cat AS SELECT {quote(name)} AS _n, {sel} FROM {quote(t)} GROUP BY 1")
+    try:
+        for v in (f"{prefix}sales_all", f"{prefix}sales"):
+            db.execute(
+                f"CREATE OR REPLACE TABLE {v} AS SELECT s.*, "
+                + ", ".join(f"_cat.{quote(c)}" for c in keep)
+                + f" FROM {v} s LEFT JOIN _cat ON _cat._n = s.product_name"
+            )
+    finally:
+        db.execute("DROP TABLE IF EXISTS _cat")
+    return t, keep
+
+
+def describe(db, sql, n, k, order_cols=None, catalog_cols=None):
     nv, no = db.execute("SELECT (SELECT count(*) FROM v_sales), (SELECT count(*) FROM v_orders)").fetchone()
-    cols = ("order_ts", "product_code", "product_group", "product_name", "qty", "unit", "customer_key", "customer_name", "staff", "channel", "payment")
+    cols = (
+        "order_ts", "product_code", "product_group", "product_name", "qty", "unit",
+        "customer_key", "customer_name", "staff", "channel", "payment",
+    ) + (("cost",) if has_cost(sql) else ())
     filled = db.execute("SELECT " + ", ".join(f"count({c})" for c in cols) + " FROM v_sales_all").fetchone()
     empty = [c for c, x in zip(cols, filled) if not x]
     return (f'"v_sales" ({nv} rows) = item/service lines of VALID orders only (not cancelled, no returned line): revenue = SUM(amount), no status filter needed.\n'
             f'"v_orders" ({no} rows) = VALID orders only, one row per order: order_id, order_date, order_ts, customer_key, customer_name, staff, channel, payment, revenue, n_lines.\n'
             '"v_sales_all" / "v_orders_all" = every line / order with is_cancelled, is_returned, is_valid, line_kind (item|service|adjust) (when querying v_sales_all for adjust lines like shipping fee, voucher or points of valid orders, ALWAYS filter WHERE is_valid).\n'
-            "v_sales columns (ONLY these — never select raw-only columns like cost, notes, vehicle or payment detail from v_sales; query the raw table for those): order_id, order_date, order_ts, product_code, product_group, product_name, qty, unit, amount, customer_key, customer_name, staff, channel, payment, line_kind. qty is already in base units: for best sellers and quantities sold, use SUM(qty) and do not convert again. "
+            "v_sales columns (ONLY these — never select raw-only columns like cost, notes, vehicle or payment detail from v_sales unless added below; query the raw table for those): order_id, order_date, order_ts, product_code, product_group, product_name, qty, unit, amount, customer_key, customer_name, staff, channel, payment, line_kind. qty is already in base units: for best sellers and quantities sold, use SUM(qty) and do not convert again. "
             "A line_kind 'service' line (a fee such as phí phục vụ) counts in revenue but is no item: rank, count or list items WHERE line_kind = 'item'.\n"
-            "Customers (rulebook): one customer = one customer_key (the customer code, else the name ignoring case/accents/spaces/punctuation); customer_name = its usual spelling; "
+            + ("v_sales.cost = cost of goods of the line (recorded quantity x cost per sale unit on the sale line): gross profit (lãi gộp) = SUM(amount) - SUM(cost) on v_sales.\n" if has_cost(sql) else "")
+            + (
+                f'v_sales also carries the catalog columns of "{catalog_cols[0]}" for the line\'s item (joined by product name): '
+                + ", ".join(f'"{c}"' for c in catalog_cols[1])
+                + ". Filter, group or share by these columns directly; an item with the column empty has no such value.\n"
+                if catalog_cols else ""
+            )
+            + (
+                f'v_orders also carries the ORDER-LEVEL amounts of "{order_cols[0]}", once per order: '
+                + ", ".join(f'"{c}"' for c in order_cols[1])
+                + ": sum or average them over v_orders rows, never over lines.\n"
+                if order_cols else ""
+            )
+            + "Customers (rulebook): one customer = one customer_key (the customer code, else the name ignoring case/accents/spaces/punctuation); customer_name = its usual spelling; "
             "both NULL for walk-ins, who are no customer. Count customers with COUNT(DISTINCT customer_key), rank them GROUP BY customer_key and answer with customer_name."
             + (f" Always NULL here, so this shop does not record them: {', '.join(empty)}; a question that needs one of them is unanswerable (rulebook §7), not 0." if empty else "")
             + f"\nBuilt from the raw tables by this mapping ({n}/{k} independent drafts agree):\n{sql}")
