@@ -1,0 +1,94 @@
+"use client";
+
+import { Database } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { SemanticLayerBadge } from "@/components/sheetproof/status-badge";
+import type { SemanticLayerStatus } from "@/lib/types";
+
+export type WorkspaceViewTab = "ask" | "data" | "sql";
+
+export interface WorkspaceTopbarProps {
+  workspaceId: string;
+  activeView: WorkspaceViewTab;
+  subtitle?: string | null;
+  semantic?: SemanticLayerStatus | null;
+  rightSlot?: ReactNode;
+}
+
+const VIEW_ITEMS: Array<{ key: WorkspaceViewTab; label: string }> = [
+  { key: "ask", label: "Hỏi đáp" },
+  { key: "data", label: "Dữ liệu" },
+  { key: "sql", label: "SQL" },
+];
+
+export function WorkspaceTopbar({
+  workspaceId,
+  activeView,
+  subtitle,
+  semantic,
+  rightSlot,
+}: WorkspaceTopbarProps) {
+  const encodedId = encodeURIComponent(workspaceId);
+
+  const hrefFor = (key: WorkspaceViewTab) => {
+    if (key === "ask") return `/workspaces/${encodedId}/ask`;
+    if (key === "sql") return `/workspaces/${encodedId}/sql`;
+    return `/workspaces/${encodedId}`;
+  };
+
+  return (
+    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface px-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Database
+            className="size-3.5 shrink-0 text-verified"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <span className="max-w-[120px] truncate font-mono text-sm font-semibold text-ink sm:max-w-[200px]">
+            {workspaceId}
+          </span>
+        </div>
+
+        <nav
+          aria-label="Chuyển chế độ sổ dữ liệu"
+          className="inline-flex shrink-0 items-center rounded-lg border border-subtle-border bg-recessed/70 p-0.5 text-xs"
+        >
+          {VIEW_ITEMS.map((item) => {
+            const active = activeView === item.key;
+            return (
+              <Link
+                key={item.key}
+                href={hrefFor(item.key)}
+                aria-current={active ? "page" : undefined}
+                className={`rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  active
+                    ? "bg-surface font-medium text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {subtitle && (
+          <span className="hidden truncate text-xs text-ink-muted tabular-nums xl:inline">
+            · {subtitle}
+          </span>
+        )}
+      </div>
+
+      <div className="flex shrink-0 items-center gap-3">
+        {semantic && (
+          <div className="hidden md:block">
+            <SemanticLayerBadge semantic={semantic} />
+          </div>
+        )}
+        {rightSlot}
+      </div>
+    </header>
+  );
+}

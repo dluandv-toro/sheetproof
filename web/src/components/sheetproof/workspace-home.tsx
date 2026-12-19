@@ -21,8 +21,7 @@ import type { InferenceMode } from "@/lib/types";
 
 export function WorkspaceHome() {
   const router = useRouter();
-  const { workspaces, loadingWorkspaces, modelDisplayName, openUpload } =
-    useWorkspaceShell();
+  const { workspaces, loadingWorkspaces, openUpload } = useWorkspaceShell();
 
   const isComposingRef = useRef(false);
   const [question, setQuestion] = useState("");
@@ -111,7 +110,7 @@ export function WorkspaceHome() {
           Bạn muốn kiểm chứng số liệu gì?
         </h1>
 
-        {/* Claude-clean floating prompt box */}
+        {/* Claude-clean floating prompt box (model name lives only in sidebar Hệ thống popover) */}
         <form
           onSubmit={handleFormSubmit}
           className="rounded-2xl border border-hairline bg-surface shadow-[0_2px_18px_rgba(19,42,46,0.06)] transition-colors focus-within:border-ink/35"
@@ -140,8 +139,8 @@ export function WorkspaceHome() {
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
-            {/* Left: + Upload + Nhanh | Sâu toggle */}
-            <div className="flex items-center gap-1.5">
+            {/* Left: + Upload + workspace selector */}
+            <div className="flex min-w-0 items-center gap-2">
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -149,7 +148,7 @@ export function WorkspaceHome() {
                       type="button"
                       aria-label="Tải sổ mới"
                       onClick={openUpload}
-                      className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                   }
                 >
@@ -162,6 +161,34 @@ export function WorkspaceHome() {
                 <TooltipContent side="bottom">Tải sổ mới</TooltipContent>
               </Tooltip>
 
+              {workspaces.length > 0 && (
+                <div className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+                  <Database
+                    className="size-3.5 shrink-0 text-verified"
+                    strokeWidth={1.6}
+                    aria-hidden="true"
+                  />
+                  <label htmlFor="home-ws-select" className="sr-only">
+                    Chọn sổ dữ liệu
+                  </label>
+                  <select
+                    id="home-ws-select"
+                    value={activeWsId}
+                    onChange={(e) => setSelectedWs(e.target.value)}
+                    className="max-w-[160px] cursor-pointer truncate bg-transparent pr-1 font-mono text-xs font-medium text-ink focus:outline-none"
+                  >
+                    {workspaces.map((ws) => (
+                      <option key={ws.workspace_id} value={ws.workspace_id}>
+                        {ws.workspace_id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* Right: Nhanh | Sâu toggle + send arrow */}
+            <div className="flex shrink-0 items-center gap-2">
               <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
                 <legend className="sr-only">Chế độ suy luận</legend>
                 <button
@@ -189,43 +216,6 @@ export function WorkspaceHome() {
                   Sâu
                 </button>
               </fieldset>
-            </div>
-
-            {/* Right: workspace selector + subtle model name + send arrow */}
-            <div className="flex min-w-0 items-center gap-2.5">
-              {workspaces.length > 0 && (
-                <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-                  <Database
-                    className="size-3.5 shrink-0 text-verified"
-                    strokeWidth={1.6}
-                    aria-hidden="true"
-                  />
-                  <label htmlFor="home-ws-select" className="sr-only">
-                    Chọn sổ dữ liệu
-                  </label>
-                  <select
-                    id="home-ws-select"
-                    value={activeWsId}
-                    onChange={(e) => setSelectedWs(e.target.value)}
-                    className="max-w-[140px] cursor-pointer truncate bg-transparent pr-1 font-mono text-xs font-medium text-ink focus:outline-none"
-                  >
-                    {workspaces.map((ws) => (
-                      <option key={ws.workspace_id} value={ws.workspace_id}>
-                        {ws.workspace_id}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {modelDisplayName && (
-                <span
-                  className="hidden max-w-[155px] truncate font-mono text-[11px] text-ink-muted/70 sm:inline"
-                  title={modelDisplayName}
-                >
-                  {modelDisplayName}
-                </span>
-              )}
 
               <button
                 type="submit"

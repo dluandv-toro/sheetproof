@@ -13,7 +13,7 @@ const SqlEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[200px] items-center justify-center bg-surface text-xs text-ink-muted">
+      <div className="flex h-[220px] items-center justify-center bg-surface text-xs text-ink-muted">
         Đang tải trình soạn SQL…
       </div>
     ),
@@ -25,11 +25,15 @@ export function SqlPlayground({
   sqlValue,
   onSqlChange,
   schema,
+  editorMinHeight = "200px",
+  fullWidthLayout = false,
 }: {
   workspaceId: string;
   sqlValue: string;
   onSqlChange: (sql: string) => void;
   schema?: Record<string, string[]>;
+  editorMinHeight?: string;
+  fullWidthLayout?: boolean;
 }) {
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<SqlPlaygroundResult | null>(null);
@@ -55,21 +59,35 @@ export function SqlPlayground({
     }
   }, [running, sqlValue, workspaceId]);
 
+  const wrapperClass = fullWidthLayout
+    ? "flex h-full min-h-0 flex-col bg-surface"
+    : "overflow-hidden rounded-lg border border-hairline bg-surface";
+
+  const editorWrapClass = fullWidthLayout
+    ? "max-h-[45%] min-h-[160px] shrink-0 overflow-auto bg-surface"
+    : "";
+
+  const resultsWrapClass = fullWidthLayout
+    ? "min-h-0 flex-1 overflow-auto bg-surface"
+    : "";
+
   return (
-    <div className="overflow-hidden rounded-lg border border-hairline bg-surface">
+    <div className={wrapperClass}>
       {/* Borderless CodeMirror 6 editor */}
-      <SqlEditor
-        value={sqlValue}
-        onChange={onSqlChange}
-        onRun={() => void handleRun()}
-        schema={schema}
-        borderless
-        minHeight="200px"
-        ariaLabel="Trình soạn SQL kiểm chứng chỉ đọc"
-      />
+      <div className={editorWrapClass}>
+        <SqlEditor
+          value={sqlValue}
+          onChange={onSqlChange}
+          onRun={() => void handleRun()}
+          schema={schema}
+          borderless
+          minHeight={editorMinHeight}
+          ariaLabel="Trình soạn SQL kiểm chứng chỉ đọc"
+        />
+      </div>
 
       {/* Supabase-style thin single toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-y border-hairline bg-[#fafaf8] px-3.5 h-10">
+      <div className="flex h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-y border-hairline bg-[#fafaf8] px-4">
         <div className="flex h-full items-center gap-4">
           <span className="flex h-full items-center border-b-2 border-ink text-xs font-medium text-ink">
             Kết quả
@@ -126,79 +144,81 @@ export function SqlPlayground({
       </output>
 
       {/* Flush results or error strips inside the exact same single frame */}
-      {!networkError && !result && (
-        <p className="px-4 py-6 text-xs text-ink-muted">
-          Nhấn{" "}
-          <span className="rounded border border-hairline bg-recessed/70 px-1.5 py-0.5 font-mono text-[11px] text-ink">
-            Chạy Ctrl/⌘↵
-          </span>{" "}
-          để thực thi câu lệnh SQL chỉ đọc.
-        </p>
-      )}
+      <div className={resultsWrapClass}>
+        {!networkError && !result && (
+          <p className="px-4 py-8 text-xs text-ink-muted">
+            Nhấn{" "}
+            <span className="rounded border border-hairline bg-recessed/70 px-1.5 py-0.5 font-mono text-[11px] text-ink">
+              Chạy Ctrl/⌘↵
+            </span>{" "}
+            để thực thi câu lệnh SQL chỉ đọc trên DuckDB 2.0.
+          </p>
+        )}
 
-      {networkError && (
-        <div className="flex items-start gap-2.5 bg-danger-bg px-4 py-3 text-xs text-danger">
-          <AlertTriangle
-            className="mt-0.5 size-4 shrink-0"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          <div>
-            <p className="font-semibold">Lỗi kết nối</p>
-            <p className="mt-0.5 text-danger/90">{networkError}</p>
+        {networkError && (
+          <div className="flex items-start gap-2.5 bg-danger-bg px-4 py-3 text-xs text-danger">
+            <AlertTriangle
+              className="mt-0.5 size-4 shrink-0"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <div>
+              <p className="font-semibold">Lỗi kết nối</p>
+              <p className="mt-0.5 text-danger/90">{networkError}</p>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {result?.blocked && (
-        <div className="flex items-start gap-2.5 bg-danger-bg px-4 py-3.5 text-xs text-danger">
-          <ShieldAlert
-            className="mt-0.5 size-4 shrink-0"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          <div className="space-y-1">
-            <p className="font-semibold">
-              Đã chặn theo chế độ chỉ đọc (Guard 2)
-            </p>
-            <p className="font-mono text-[11px] text-danger/95">
-              {result.detail ?? result.proof.error}
-            </p>
-            <p className="text-[11px] text-ink-muted">
-              Sandbox chặn lệnh ghi, ATTACH, COPY, LOAD, PRAGMA, đa câu lệnh và
-              hàm đọc file trực tiếp từ đĩa.
-            </p>
+        {result?.blocked && (
+          <div className="flex items-start gap-2.5 bg-danger-bg px-4 py-3.5 text-xs text-danger">
+            <ShieldAlert
+              className="mt-0.5 size-4 shrink-0"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <div className="space-y-1">
+              <p className="font-semibold">
+                Đã chặn theo chế độ chỉ đọc (Guard 2)
+              </p>
+              <p className="font-mono text-[11px] text-danger/95">
+                {result.detail ?? result.proof.error}
+              </p>
+              <p className="text-[11px] text-ink-muted">
+                Sandbox chặn lệnh ghi, ATTACH, COPY, LOAD, PRAGMA, đa câu lệnh
+                và hàm đọc file trực tiếp từ đĩa.
+              </p>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {result && !result.blocked && result.proof.error && (
-        <div className="flex items-start gap-2.5 bg-warning-bg px-4 py-3 text-xs text-warning">
-          <AlertTriangle
-            className="mt-0.5 size-4 shrink-0"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          <div className="space-y-0.5">
-            <p className="font-semibold">Lỗi cú pháp / thực thi DuckDB</p>
-            <p className="font-mono text-[11px] text-ink">
-              {result.proof.error}
-            </p>
+        {result && !result.blocked && result.proof.error && (
+          <div className="flex items-start gap-2.5 bg-warning-bg px-4 py-3 text-xs text-warning">
+            <AlertTriangle
+              className="mt-0.5 size-4 shrink-0"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <div className="space-y-0.5">
+              <p className="font-semibold">Lỗi cú pháp / thực thi DuckDB</p>
+              <p className="font-mono text-[11px] text-ink">
+                {result.proof.error}
+              </p>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {result && !result.blocked && !result.proof.error && (
-        <EvidenceTable
-          columns={result.proof.columns}
-          rows={result.proof.rows}
-          totalRowsReturned={result.proof.total_rows_returned}
-          elapsedMs={result.proof.elapsed_ms}
-          ariaLabel="Kết quả truy vấn SQL Playground"
-          missingFilterValues={result.proof.missing_filter_values}
-          flush
-        />
-      )}
+        {result && !result.blocked && !result.proof.error && (
+          <EvidenceTable
+            columns={result.proof.columns}
+            rows={result.proof.rows}
+            totalRowsReturned={result.proof.total_rows_returned}
+            elapsedMs={result.proof.elapsed_ms}
+            ariaLabel="Kết quả truy vấn SQL Playground"
+            missingFilterValues={result.proof.missing_filter_values}
+            flush
+          />
+        )}
+      </div>
     </div>
   );
 }

@@ -10,7 +10,7 @@ async function WorkspacePageBody({
   const { id } = await params;
   const workspaceId = decodeURIComponent(id);
   return (
-    <WorkspaceShell activeWorkspaceId={workspaceId}>
+    <WorkspaceShell activeWorkspaceId={workspaceId} fullBleed>
       <WorkspaceAuditView workspaceId={workspaceId} />
     </WorkspaceShell>
   );

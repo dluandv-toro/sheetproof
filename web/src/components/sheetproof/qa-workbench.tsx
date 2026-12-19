@@ -3,7 +3,7 @@
 import {
   AlertTriangle,
   ArrowDown,
-  ArrowLeft,
+  Calendar,
   Check,
   ChevronRight,
   CornerDownLeft,
@@ -11,11 +11,10 @@ import {
   FileCode2,
   Loader2,
   MessageSquareText,
-  PanelRightOpen,
+  PanelRight,
   Plus,
   Scale,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   type KeyboardEvent,
@@ -27,12 +26,15 @@ import {
   useState,
 } from "react";
 import { ProofInspector } from "@/components/sheetproof/proof-inspector";
-import {
-  ResponseStatusBadge,
-  SemanticLayerBadge,
-} from "@/components/sheetproof/status-badge";
+import { ResponseStatusBadge } from "@/components/sheetproof/status-badge";
 import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
+import { WorkspaceTopbar } from "@/components/sheetproof/workspace-topbar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Tooltip,
@@ -40,7 +42,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ApiError, askWorkspace, getWorkspace } from "@/lib/api";
-import { formatDurationMs, formatNumber } from "@/lib/format";
+import { formatCellValue, formatDurationMs, formatNumber } from "@/lib/format";
+import { savePlaygroundSqlHandoff } from "@/lib/sql-handoff";
 import {
   buildSuggestedQuestions,
   detectLatestIsoDate,
@@ -60,31 +63,155 @@ interface ChatTurn {
   error?: string;
 }
 
-function quoteIdent(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
-}
-
-function buildDefaultSql(ws: WorkspaceDetail): string {
-  const firstTable = ws.meta.tables?.[0]?.name;
-  if (!firstTable) return "SELECT 1 AS ok";
-  return `SELECT *\nFROM ${quoteIdent(firstTable)}\nLIMIT 20;`;
-}
-
-function buildSqlSchema(ws: WorkspaceDetail): Record<string, string[]> {
-  const schema: Record<string, string[]> = {};
-  for (const tbl of ws.meta.tables ?? []) {
-    schema[tbl.name] = (tbl.columns ?? []).map(([colName]) => colName);
+function classifyAnswer(resp: ProofResponse): {
+  kind: "scalar" | "list" | "table" | "empty";
+  items?: string[];
+  totalItems?: number;
+  rowCount?: number;
+  colCount?: number;
+} {
+  const ans = resp.answer;
+  if (ans === null || ans === undefined) {
+    return { kind: "empty" };
   }
-  return schema;
+  if (!Array.isArray(ans)) {
+    return { kind: "scalar" };
+  }
+  if (ans.length === 0) {
+    return { kind: "empty" };
+  }
+
+  const first = ans[0];
+  const isRowArray = Array.isArray(first);
+  const isRowObject =
+    first !== null && typeof first === "object" && !isRowArray;
+
+  if (isRowArray) {
+    const colCount = first.length;
+    if (colCount <= 3) {
+      const items = ans.map((row) =>
+        Array.isArray(row)
+          ? row.map((v) => formatCellValue(v)).join(" — ")
+          : formatCellValue(row),
+      );
+      return { kind: "list", items, totalItems: ans.length };
+    }
+    return {
+      kind: "table",
+      rowCount: resp.winning_proof?.total_rows_returned ?? ans.length,
+      colCount,
+    };
+  }
+
+  if (isRowObject) {
+    const keys = Object.keys(first as Record<string, unknown>);
+    if (keys.length <= 3) {
+      const items = ans.map((row) =>
+        keys
+          .map((k) => formatCellValue((row as Record<string, unknown>)[k]))
+          .join(" — "),
+      );
+      return { kind: "list", items, totalItems: ans.length };
+    }
+    return {
+      kind: "table",
+      rowCount: resp.winning_proof?.total_rows_returned ?? ans.length,
+      colCount: keys.length,
+    };
+  }
+
+  return {
+    kind: "list",
+    items: ans.map((item) => formatCellValue(item)),
+    totalItems: ans.length,
+  };
 }
 
-function formatCompactAnswer(answer: unknown): string {
-  if (answer === null || answer === undefined) return "—";
-  if (typeof answer === "number") return formatNumber(answer);
-  if (typeof answer === "boolean") return answer ? "Có" : "Không";
-  if (Array.isArray(answer)) return `${formatNumber(answer.length)} mục`;
-  const text = String(answer);
-  return text.length > 60 ? `${text.slice(0, 60)}…` : text;
+function ChatAnswerPreview({ response }: { response: ProofResponse }) {
+  const info = classifyAnswer(response);
+  if (info.kind === "empty") return null;
+
+  if (info.kind === "list" && info.items) {
+    const visible = info.items.slice(0, 8);
+    const remaining = info.items.length - visible.length;
+    return (
+      <div className="space-y-1.5 text-sm text-ink">
+        <ol className="space-y-1">
+          {visible.map((item, idx) => (
+            <li
+              key={`${idx + 1}-${item.slice(0, 24)}`}
+              className="flex items-baseline gap-2 leading-snug"
+            >
+              <span className="w-4 shrink-0 text-right font-mono text-xs text-ink-muted tabular-nums">
+                {idx + 1}.
+              </span>
+              <span className="min-w-0 break-words">{item}</span>
+            </li>
+          ))}
+        </ol>
+        {remaining > 0 && (
+          <p className="pl-6 text-xs text-ink-muted">
+            … và {formatNumber(remaining)} mục khác (xem đầy đủ trong bảng bằng
+            chứng).
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  if (info.kind === "table") {
+    return (
+      <p className="text-sm leading-relaxed text-ink">
+        Bảng kết quả gồm{" "}
+        <span className="font-mono font-semibold tabular-nums">
+          {formatNumber(info.rowCount ?? 0)}
+        </span>{" "}
+        dòng ×{" "}
+        <span className="font-mono font-semibold tabular-nums">
+          {formatNumber(info.colCount ?? 0)}
+        </span>{" "}
+        cột — bấm thẻ bằng chứng bên dưới để xem chi tiết.
+      </p>
+    );
+  }
+
+  const ans = response.answer;
+  if (typeof ans === "number") {
+    return (
+      <p className="text-sm text-ink">
+        Kết quả:{" "}
+        <span className="font-mono text-base font-semibold tabular-nums">
+          {formatNumber(ans)}
+        </span>
+      </p>
+    );
+  }
+  if (typeof ans === "boolean") {
+    return (
+      <p className="text-sm font-medium text-ink">{ans ? "Có" : "Không"}</p>
+    );
+  }
+  return <p className="text-sm leading-relaxed text-ink">{String(ans)}</p>;
+}
+
+function artifactLabel(response: ProofResponse): string {
+  const info = classifyAnswer(response);
+  if (info.kind === "scalar") {
+    if (typeof response.answer === "number") {
+      return `Bằng chứng SQL: ${formatNumber(response.answer)}`;
+    }
+    const text = String(response.answer ?? "");
+    if (text.length <= 28) {
+      return `Bằng chứng SQL: ${text}`;
+    }
+  }
+  const rows =
+    response.winning_proof?.total_rows_returned ??
+    (Array.isArray(response.answer) ? response.answer.length : 0);
+  if (rows > 0) {
+    return `Bằng chứng SQL · ${formatNumber(rows)} dòng kết quả`;
+  }
+  return "Bằng chứng SQL";
 }
 
 function AssistantTimeline({ turn }: { turn: ChatTurn }) {
@@ -155,7 +282,7 @@ function AssistantTimeline({ turn }: { turn: ChatTurn }) {
 export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { modelDisplayName, openUpload } = useWorkspaceShell();
+  const { workspaces, openUpload } = useWorkspaceShell();
   const baseId = useId();
   const isComposingRef = useRef(false);
   const didAutoAskRef = useRef(false);
@@ -171,6 +298,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   const [question, setQuestion] = useState("");
   const [mode, setMode] = useState<InferenceMode>("fast");
   const [asOfDate, setAsOfDate] = useState("");
+  const [latestDate, setLatestDate] = useState("");
   const [asking, setAsking] = useState(false);
 
   const [proofPaneOpen, setProofPaneOpen] = useState(false);
@@ -178,7 +306,6 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [inspectorTab, setInspectorTab] = useState("proof");
   const [mobilePane, setMobilePane] = useState("chat");
-  const [playgroundSql, setPlaygroundSql] = useState("");
   const [liveStatus, setLiveStatus] = useState("");
 
   const loadWorkspace = useCallback(async () => {
@@ -187,8 +314,9 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     try {
       const data = await getWorkspace(workspaceId);
       setWs(data);
-      setPlaygroundSql((prev) => (prev.trim() ? prev : buildDefaultSql(data)));
-      setAsOfDate((prev) => (prev ? prev : detectLatestIsoDate(data)));
+      const detected = detectLatestIsoDate(data);
+      setLatestDate(detected);
+      setAsOfDate((prev) => (prev ? prev : detected));
     } catch (err) {
       setWs(null);
       setWsError(
@@ -209,7 +337,6 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     () => (ws ? buildSuggestedQuestions(ws, 4) : []),
     [ws],
   );
-  const sqlSchema = useMemo(() => (ws ? buildSqlSchema(ws) : {}), [ws]);
   const totalRows = useMemo(
     () => (ws?.meta.tables ?? []).reduce((sum, t) => sum + (t.rows ?? 0), 0),
     [ws],
@@ -235,12 +362,13 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     setShowScrollToBottom(dist > 80);
   }, []);
 
-  const handleOpenInPlayground = useCallback((sql: string) => {
-    setPlaygroundSql(sql);
-    setInspectorTab("playground");
-    setProofPaneOpen(true);
-    setMobilePane("inspector");
-  }, []);
+  const handleOpenInPlayground = useCallback(
+    (sql: string) => {
+      savePlaygroundSqlHandoff(workspaceId, sql);
+      router.push(`/workspaces/${encodeURIComponent(workspaceId)}/sql`);
+    },
+    [router, workspaceId],
+  );
 
   const handleAsk = useCallback(
     async (
@@ -342,36 +470,78 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     }
   }
 
+  // Single fixed PanelRight toggle button for Proof Pane (matches Claude Split View).
+  const panelToggleButton = (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-pressed={proofPaneOpen}
+            aria-label={
+              proofPaneOpen ? "Đóng bảng bằng chứng" : "Mở bảng bằng chứng"
+            }
+            onClick={() => setProofPaneOpen((prev) => !prev)}
+            className={`hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              proofPaneOpen
+                ? "bg-recessed text-ink"
+                : "text-ink-muted hover:bg-recessed/70 hover:text-ink"
+            }`}
+          />
+        }
+      >
+        <PanelRight className="size-4" strokeWidth={1.7} aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        {proofPaneOpen ? "Đóng bảng bằng chứng" : "Mở bảng bằng chứng"}
+      </TooltipContent>
+    </Tooltip>
+  );
+
   if (loadingWs && !ws) {
     return (
-      <div className="flex h-full items-center justify-center gap-2 p-8 text-sm text-ink-muted">
-        <Loader2
-          className="size-4 animate-spin"
-          strokeWidth={1.75}
-          aria-hidden="true"
+      <div className="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden bg-canvas lg:h-dvh">
+        <WorkspaceTopbar
+          workspaceId={workspaceId}
+          activeView="ask"
+          rightSlot={panelToggleButton}
         />
-        Đang mở bàn hỏi đáp &amp; bằng chứng ({workspaceId})…
+        <div className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-ink-muted">
+          <Loader2
+            className="size-4 animate-spin"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          Đang mở bàn hỏi đáp &amp; bằng chứng ({workspaceId})…
+        </div>
       </div>
     );
   }
 
   if (wsError || !ws) {
     return (
-      <div className="p-6">
-        <Alert className="mx-auto max-w-2xl border-danger-border bg-danger-bg text-danger">
-          <AlertTriangle
-            className="size-4 shrink-0"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          <AlertTitle>
-            Không mở được sổ{" "}
-            <code className="font-mono text-sm">{workspaceId}</code>
-          </AlertTitle>
-          <AlertDescription className="text-danger/90">
-            {wsError ?? "Không có dữ liệu trả về."}
-          </AlertDescription>
-        </Alert>
+      <div className="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden bg-canvas lg:h-dvh">
+        <WorkspaceTopbar
+          workspaceId={workspaceId}
+          activeView="ask"
+          rightSlot={panelToggleButton}
+        />
+        <div className="p-6">
+          <Alert className="mx-auto max-w-2xl border-danger-border bg-danger-bg text-danger">
+            <AlertTriangle
+              className="size-4 shrink-0"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <AlertTitle>
+              Không mở được sổ{" "}
+              <code className="font-mono text-sm">{workspaceId}</code>
+            </AlertTitle>
+            <AlertDescription className="text-danger/90">
+              {wsError ?? "Không có dữ liệu trả về."}
+            </AlertDescription>
+          </Alert>
+        </div>
       </div>
     );
   }
@@ -427,7 +597,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                 </div>
               </div>
 
-              {/* SheetProof response: honest timeline + compact Artifact card */}
+              {/* SheetProof response: honest timeline + direct readable answer + compact Artifact card */}
               <div className="space-y-2.5">
                 <AssistantTimeline turn={turn} />
 
@@ -436,6 +606,8 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                     {turn.error}
                   </p>
                 )}
+
+                {resp && <ChatAnswerPreview response={resp} />}
 
                 {resp && (
                   <button
@@ -448,7 +620,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                       else setInspectorTab("proof");
                       setMobilePane("inspector");
                     }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border bg-surface px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border bg-surface px-3.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       isSelected && proofPaneOpen
                         ? "border-verified/65 bg-verified-bg/20"
                         : "border-hairline hover:border-ink/30"
@@ -460,11 +632,8 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                         strokeWidth={1.7}
                         aria-hidden="true"
                       />
-                      <span className="text-xs text-ink-muted">
-                        Bằng chứng SQL:
-                      </span>
-                      <span className="font-mono text-sm font-semibold text-ink tabular-nums">
-                        {formatCompactAnswer(resp.answer)}
+                      <span className="truncate text-xs font-medium text-ink">
+                        {artifactLabel(resp)}
                       </span>
                       <ResponseStatusBadge status={resp.status} />
                     </div>
@@ -540,7 +709,8 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 pt-1 pb-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+          {/* Left: + Upload + workspace selector + compact calendar popover */}
+          <div className="flex min-w-0 items-center gap-1.5">
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -548,7 +718,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                     type="button"
                     aria-label="Tải sổ mới"
                     onClick={openUpload}
-                    className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 }
               >
@@ -561,6 +731,121 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
               <TooltipContent side="top">Tải sổ mới</TooltipContent>
             </Tooltip>
 
+            <div className="flex min-w-0 items-center gap-1 text-xs text-ink-muted">
+              <Database
+                className="size-3.5 shrink-0 text-verified"
+                strokeWidth={1.6}
+                aria-hidden="true"
+              />
+              <label htmlFor={`${baseId}-${idSuffix}-ws`} className="sr-only">
+                Chọn sổ dữ liệu
+              </label>
+              <select
+                id={`${baseId}-${idSuffix}-ws`}
+                value={ws.workspace_id}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  if (nextId && nextId !== ws.workspace_id) {
+                    router.push(
+                      `/workspaces/${encodeURIComponent(nextId)}/ask`,
+                    );
+                  }
+                }}
+                className="max-w-[130px] cursor-pointer truncate bg-transparent pr-0.5 font-mono text-xs font-medium text-ink focus:outline-none"
+              >
+                {(workspaces.length > 0
+                  ? workspaces
+                  : [{ workspace_id: ws.workspace_id }]
+                ).map((item) => (
+                  <option key={item.workspace_id} value={item.workspace_id}>
+                    {item.workspace_id}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <Popover>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <PopoverTrigger
+                      render={
+                        <button
+                          type="button"
+                          aria-label={
+                            asOfDate
+                              ? `Ngày chốt số liệu: ${asOfDate}`
+                              : "Chọn ngày chốt số liệu"
+                          }
+                          className={`relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            asOfDate ? "text-ink" : "text-ink-muted"
+                          }`}
+                        />
+                      }
+                    />
+                  }
+                >
+                  <Calendar
+                    className="size-3.5"
+                    strokeWidth={1.7}
+                    aria-hidden="true"
+                  />
+                  {asOfDate && (
+                    <span
+                      className="absolute top-1 right-1 size-1.5 rounded-full bg-verified"
+                      aria-hidden="true"
+                    />
+                  )}
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  {asOfDate ? `Chốt ${asOfDate}` : "Ngày chốt số liệu"}
+                </TooltipContent>
+              </Tooltip>
+
+              <PopoverContent side="top" align="start" sideOffset={8}>
+                <div className="space-y-2.5">
+                  <label
+                    htmlFor={`${baseId}-${idSuffix}-date`}
+                    className="block text-xs font-medium text-ink"
+                  >
+                    Ngày chốt số liệu (<code>as_of_date</code>)
+                  </label>
+                  <input
+                    id={`${baseId}-${idSuffix}-date`}
+                    type="date"
+                    value={asOfDate}
+                    onChange={(e) => setAsOfDate(e.target.value)}
+                    className="h-8 w-full rounded-md border border-hairline bg-[#fafaf8] px-2 font-mono text-xs text-ink focus:border-verified focus:outline-none"
+                  />
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    {latestDate ? (
+                      <button
+                        type="button"
+                        onClick={() => setAsOfDate(latestDate)}
+                        className="cursor-pointer font-medium text-verified hover:underline"
+                      >
+                        Mới nhất ({latestDate})
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    {asOfDate && (
+                      <button
+                        type="button"
+                        onClick={() => setAsOfDate("")}
+                        className="cursor-pointer text-ink-muted hover:text-ink"
+                      >
+                        Xóa lọc ngày
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+
+          {/* Right: Nhanh | Sâu toggle + send arrow */}
+          <div className="flex shrink-0 items-center gap-2">
             <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
               <legend className="sr-only">Chế độ suy luận</legend>
               <button
@@ -589,28 +874,6 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
               </button>
             </fieldset>
 
-            <label htmlFor={`${baseId}-${idSuffix}-date`} className="sr-only">
-              Ngày chốt số liệu
-            </label>
-            <input
-              id={`${baseId}-${idSuffix}-date`}
-              type="date"
-              value={asOfDate}
-              onChange={(e) => setAsOfDate(e.target.value)}
-              title="Ngày chốt số liệu (as_of_date)"
-              className="h-7 rounded-md border border-subtle-border bg-[#fafaf8] px-1.5 font-mono text-[11px] text-ink-muted focus:border-verified focus:outline-none"
-            />
-          </div>
-
-          <div className="flex min-w-0 items-center gap-2">
-            {modelDisplayName && (
-              <span
-                className="hidden max-w-[140px] truncate font-mono text-[11px] text-ink-muted/70 sm:inline"
-                title={modelDisplayName}
-              >
-                {modelDisplayName}
-              </span>
-            )}
             <button
               type="submit"
               aria-label="Gửi câu hỏi"
@@ -644,11 +907,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
       turnNumber={selectedTurnIndex >= 0 ? selectedTurnIndex + 1 : null}
       activeTab={inspectorTab}
       onTabChange={setInspectorTab}
-      playgroundSql={playgroundSql}
-      onPlaygroundSqlChange={setPlaygroundSql}
       onOpenInPlayground={handleOpenInPlayground}
-      sqlSchema={sqlSchema}
-      onClose={() => setProofPaneOpen(false)}
     />
   );
 
@@ -658,48 +917,13 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
         {liveStatus}
       </output>
 
-      {/* Slim top context bar */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <Link
-            href={`/workspaces/${encodeURIComponent(ws.workspace_id)}`}
-            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-xs font-medium text-ink-muted hover:bg-recessed hover:text-ink whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Kiểm tra dữ liệu</span>
-          </Link>
-          <span className="text-hairline">/</span>
-          <div className="flex min-w-0 items-center gap-1.5">
-            <Database
-              className="size-3.5 shrink-0 text-verified"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <h1 className="truncate font-mono text-sm font-semibold text-ink">
-              {ws.workspace_id}
-            </h1>
-            <span className="hidden text-xs text-ink-muted tabular-nums md:inline">
-              · {formatNumber(totalRows)} dòng
-            </span>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-3">
-          <div className="hidden sm:block">
-            <SemanticLayerBadge semantic={ws.semantic_layer} />
-          </div>
-          {!proofPaneOpen && (
-            <button
-              type="button"
-              onClick={() => setProofPaneOpen(true)}
-              className="hidden cursor-pointer items-center gap-1.5 rounded-md border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-recessed/70 lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <PanelRightOpen className="size-3.5" aria-hidden="true" />
-              Mở bằng chứng
-            </button>
-          )}
-        </div>
-      </div>
+      <WorkspaceTopbar
+        workspaceId={ws.workspace_id}
+        activeView="ask"
+        subtitle={`${formatNumber(totalRows)} dòng`}
+        semantic={ws.semantic_layer}
+        rightSlot={panelToggleButton}
+      />
 
       {/* Desktop Claude Split View */}
       <div className="hidden min-h-0 flex-1 overflow-hidden lg:flex">

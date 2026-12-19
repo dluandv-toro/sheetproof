@@ -10,12 +10,10 @@ import {
   FileText,
   Scale,
   Terminal,
-  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { EvidenceTable } from "@/components/sheetproof/evidence-table";
-import { SqlPlayground } from "@/components/sheetproof/sql-playground";
 import {
   ResponseStatusBadge,
   SeverityBadge,
@@ -38,7 +36,7 @@ import type {
   WorkspaceDetail,
 } from "@/lib/types";
 
-function formatHeroAnswer(answer: unknown): string {
+function formatCompactVoteAnswer(answer: unknown): string {
   if (answer === null || answer === undefined) return "—";
   if (typeof answer === "number") return formatNumber(answer);
   if (typeof answer === "boolean") return answer ? "Có" : "Không";
@@ -48,26 +46,161 @@ function formatHeroAnswer(answer: unknown): string {
       Array.isArray(answer[0]) ||
       (answer[0] && typeof answer[0] === "object")
     ) {
-      return `Bảng kết quả (${formatNumber(answer.length)} dòng)`;
+      return `Bảng (${formatNumber(answer.length)} dòng)`;
     }
     return answer.map((item) => formatCellValue(item)).join(", ");
   }
   return String(answer);
 }
 
-/** Inline line-numbered SQL rendered directly on the white single-frame surface. */
+/** Adaptive hero display: never blows up long strings or Top-N arrays into giant text-3xl. */
+function AnswerHero({ response }: { response: ProofResponse }) {
+  const answer = response.answer;
+  if (answer === null || answer === undefined) {
+    return <p className="font-mono text-2xl font-semibold text-ink-muted">—</p>;
+  }
+
+  if (Array.isArray(answer)) {
+    if (answer.length === 0) {
+      return (
+        <p className="font-mono text-2xl font-semibold text-ink-muted">—</p>
+      );
+    }
+
+    const first = answer[0];
+    const isRowArray = Array.isArray(first);
+    const isRowObject =
+      first !== null && typeof first === "object" && !isRowArray;
+
+    if (isRowArray && first.length > 3) {
+      const total =
+        response.winning_proof?.total_rows_returned ?? answer.length;
+      return (
+        <p className="text-base font-semibold text-ink tabular-nums">
+          Bảng kết quả ({formatNumber(total)} dòng ×{" "}
+          {formatNumber(first.length)} cột)
+        </p>
+      );
+    }
+
+    if (isRowObject) {
+      const keys = Object.keys(first as Record<string, unknown>);
+      if (keys.length > 3) {
+        const total =
+          response.winning_proof?.total_rows_returned ?? answer.length;
+        return (
+          <p className="text-base font-semibold text-ink tabular-nums">
+            Bảng kết quả ({formatNumber(total)} dòng ×{" "}
+            {formatNumber(keys.length)} cột)
+          </p>
+        );
+      }
+      const items = answer.map((row) =>
+        keys
+          .map((k) => formatCellValue((row as Record<string, unknown>)[k]))
+          .join(" — "),
+      );
+      const visible = items.slice(0, 10);
+      return (
+        <div className="space-y-1">
+          <ol className="space-y-1 text-sm leading-snug text-ink">
+            {visible.map((item, idx) => (
+              <li
+                key={`${idx + 1}-${item.slice(0, 24)}`}
+                className="flex items-baseline gap-2"
+              >
+                <span className="w-5 shrink-0 text-right font-mono text-xs text-ink-muted tabular-nums">
+                  {idx + 1}.
+                </span>
+                <span className="min-w-0 break-words font-medium">{item}</span>
+              </li>
+            ))}
+          </ol>
+          {items.length > visible.length && (
+            <p className="pl-7 text-xs text-ink-muted">
+              … và {formatNumber(items.length - visible.length)} mục khác trong
+              bảng bằng chứng bên dưới.
+            </p>
+          )}
+        </div>
+      );
+    }
+
+    const items = answer.map((row) =>
+      Array.isArray(row)
+        ? row.map((v) => formatCellValue(v)).join(" — ")
+        : formatCellValue(row),
+    );
+    const visible = items.slice(0, 10);
+    return (
+      <div className="space-y-1">
+        <ol className="space-y-1 text-sm leading-snug text-ink">
+          {visible.map((item, idx) => (
+            <li
+              key={`${idx + 1}-${item.slice(0, 24)}`}
+              className="flex items-baseline gap-2"
+            >
+              <span className="w-5 shrink-0 text-right font-mono text-xs text-ink-muted tabular-nums">
+                {idx + 1}.
+              </span>
+              <span className="min-w-0 break-words font-medium">{item}</span>
+            </li>
+          ))}
+        </ol>
+        {items.length > visible.length && (
+          <p className="pl-7 text-xs text-ink-muted">
+            … và {formatNumber(items.length - visible.length)} mục khác trong
+            bảng bằng chứng bên dưới.
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  if (typeof answer === "number") {
+    return (
+      <p className="font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums break-words">
+        {formatNumber(answer)}
+      </p>
+    );
+  }
+
+  if (typeof answer === "boolean") {
+    return (
+      <p className="text-2xl font-semibold text-ink">
+        {answer ? "Có" : "Không"}
+      </p>
+    );
+  }
+
+  const text = String(answer);
+  if (text.length <= 32) {
+    return (
+      <p className="font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums break-words">
+        {text}
+      </p>
+    );
+  }
+  return (
+    <p className="text-base font-medium leading-relaxed text-ink break-words">
+      {text}
+    </p>
+  );
+}
+
+/** Inline line-numbered SQL with clean wrapping (avoids thick horizontal scrollbars). */
 function InlineSqlLines({ sql }: { sql: string }) {
   const lines = sql.split("\n");
   return (
-    <div className="overflow-x-auto bg-surface py-3 font-mono text-[12.5px] leading-[1.65] text-ink">
-      <table className="w-full border-collapse">
+    <div className="bg-surface py-3 font-mono text-[12.5px] leading-[1.65] text-ink">
+      <table className="w-full table-fixed border-collapse">
         <tbody>
           {lines.map((line, i) => (
             <tr key={`${i + 1}-${line.slice(0, 16)}`}>
               <td className="w-10 select-none pr-3 pl-3 text-right align-top font-mono text-[11px] text-ink-muted/55 tabular-nums">
                 {i + 1}
               </td>
-              <td className="pr-4 whitespace-pre font-mono text-ink">
+              <td className="pr-4 whitespace-pre-wrap break-words font-mono text-ink">
                 {line || " "}
               </td>
             </tr>
@@ -148,7 +281,7 @@ function UnifiedProofCell({
         </div>
       </div>
 
-      {/* SQL directly on white surface — zero inner border box */}
+      {/* SQL directly on white surface — wrapped cleanly */}
       {proof.sql && <InlineSqlLines sql={proof.sql} />}
 
       {/* Divider + flush Hex-style EvidenceTable inside the exact same frame */}
@@ -204,7 +337,7 @@ function AlternativeProofCard({
       </div>
 
       {proof.sql && (
-        <pre className="max-h-32 overflow-auto whitespace-pre-wrap px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-ink">
+        <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-ink">
           {proof.sql}
         </pre>
       )}
@@ -237,22 +370,14 @@ export function ProofInspector({
   turnNumber,
   activeTab,
   onTabChange,
-  playgroundSql,
-  onPlaygroundSqlChange,
   onOpenInPlayground,
-  sqlSchema,
-  onClose,
 }: {
   workspace: WorkspaceDetail;
   selectedResponse: ProofResponse | null;
   turnNumber: number | null;
   activeTab: string;
   onTabChange: (tab: string) => void;
-  playgroundSql: string;
-  onPlaygroundSqlChange: (sql: string) => void;
   onOpenInPlayground: (sql: string) => void;
-  sqlSchema: Record<string, string[]>;
-  onClose?: () => void;
 }) {
   const hasStatusFpTrap = workspace.traps.some(
     (t) => t.code === "STATUS_FINGERPRINTS",
@@ -283,29 +408,16 @@ export function ProofInspector({
       onValueChange={onTabChange}
       className="flex h-full min-h-0 flex-col gap-0"
     >
-      {/* Fixed clean pane header + underline tabs (zero vertical scrollbar) */}
+      {/* Fixed clean pane header + 2 underline tabs (close/open lives on topbar PanelRight) */}
       <div className="shrink-0 border-b border-hairline bg-surface px-5 pt-2.5">
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-xs font-semibold text-ink">
-              Bằng chứng kiểm toán
+        <div className="mb-1.5 flex min-w-0 items-center gap-2">
+          <span className="truncate text-xs font-semibold text-ink">
+            Bằng chứng kiểm toán
+          </span>
+          {turnNumber !== null && (
+            <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+              Câu #{turnNumber}
             </span>
-            {turnNumber !== null && (
-              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-                Câu #{turnNumber}
-              </span>
-            )}
-          </div>
-
-          {onClose && (
-            <button
-              type="button"
-              aria-label="Đóng bảng bằng chứng"
-              onClick={onClose}
-              className="hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <X className="size-4" strokeWidth={1.75} aria-hidden="true" />
-            </button>
           )}
         </div>
 
@@ -325,12 +437,6 @@ export function ProofInspector({
           >
             Đồng thuận &amp; Quy tắc
           </TabsTrigger>
-          <TabsTrigger
-            value="playground"
-            className="flex-none cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
-          >
-            SQL Playground
-          </TabsTrigger>
         </TabsList>
       </div>
 
@@ -345,21 +451,21 @@ export function ProofInspector({
               </p>
               <p className="mx-auto max-w-md text-xs leading-relaxed text-ink-muted">
                 Đặt câu hỏi tiếng Việt ở khung bên trái để xem kết quả kèm câu
-                SQL và bảng bằng chứng trong một khung thống nhất. Hoặc mở{" "}
-                <button
-                  type="button"
-                  onClick={() => onTabChange("playground")}
-                  className="cursor-pointer font-medium text-verified underline underline-offset-2"
+                SQL và bảng bằng chứng trong một khung thống nhất. Hoặc chuyển
+                sang mục{" "}
+                <Link
+                  href={`/workspaces/${encodeURIComponent(workspace.workspace_id)}/sql`}
+                  className="font-medium text-verified underline underline-offset-2"
                 >
-                  SQL Playground
-                </button>{" "}
-                để tự kiểm chứng ngay.
+                  SQL
+                </Link>{" "}
+                trên thanh trên cùng để tự truy vấn ngay.
               </p>
             </div>
           ) : (
             <>
-              {/* Quiet flat answer strip */}
-              <div className="space-y-1.5 px-0.5">
+              {/* Adaptive answer hero */}
+              <div className="space-y-2 px-0.5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                   <ResponseStatusBadge status={selectedResponse.status} />
                   {totalVotes > 0 && (
@@ -384,12 +490,10 @@ export function ProofInspector({
                   )}
                 </div>
 
-                <p className="font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums break-words">
-                  {formatHeroAnswer(selectedResponse.answer)}
-                </p>
+                <AnswerHero response={selectedResponse} />
 
                 {selectedResponse.applied_rules.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-info">
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-info">
                     {selectedResponse.applied_rules.map((rule) => (
                       <span
                         key={rule}
@@ -515,16 +619,16 @@ export function ProofInspector({
                         key={grp.key}
                         className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
                       >
-                        <div className="flex items-center gap-3">
-                          <span className="font-mono text-sm font-semibold text-ink tabular-nums">
-                            {formatHeroAnswer(grp.answer)}
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+                          <span className="truncate font-mono text-xs font-semibold text-ink tabular-nums">
+                            {formatCompactVoteAnswer(grp.answer)}
                           </span>
                           <span className="text-ink-muted">
                             {grp.type} · mẫu{" "}
                             {grp.sample_indices.map((i) => `#${i}`).join(", ")}
                           </span>
                         </div>
-                        <span className="font-mono font-medium text-ink tabular-nums">
+                        <span className="shrink-0 font-mono font-medium text-ink tabular-nums">
                           {formatNumber(grp.count)} phiếu
                         </span>
                       </div>
@@ -658,7 +762,7 @@ export function ProofInspector({
                     />
                   </CollapsibleTrigger>
                   <CollapsibleContent className="pt-2">
-                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface p-3.5 font-mono text-xs leading-relaxed text-ink">
+                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-hairline bg-surface p-3.5 font-mono text-xs leading-relaxed text-ink">
                       {selectedResponse.thinking}
                     </pre>
                   </CollapsibleContent>
@@ -666,16 +770,6 @@ export function ProofInspector({
               )}
             </>
           )}
-        </TabsContent>
-
-        {/* Tab 3: Supabase-style SQL Playground */}
-        <TabsContent value="playground" className="mt-0">
-          <SqlPlayground
-            workspaceId={workspace.workspace_id}
-            sqlValue={playgroundSql}
-            onSqlChange={onPlaygroundSqlChange}
-            schema={sqlSchema}
-          />
         </TabsContent>
       </div>
     </Tabs>

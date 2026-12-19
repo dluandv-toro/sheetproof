@@ -189,27 +189,29 @@ function SidebarList({
                   type="button"
                   aria-label="Tải sổ mới"
                   onClick={onOpenUpload}
-                  className="flex size-9 w-full cursor-pointer items-center justify-center rounded-md border border-hairline bg-surface text-ink transition-colors hover:bg-recessed/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex size-9 w-full cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               }
             >
-              <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+              <Plus className="size-4" strokeWidth={1.65} aria-hidden="true" />
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={10}>
               Tải sổ mới
             </TooltipContent>
           </Tooltip>
         ) : (
-          <Button
+          <button
             type="button"
-            variant="outline"
-            size="sm"
             onClick={onOpenUpload}
-            className="h-8 w-full cursor-pointer justify-center gap-1.5 rounded-md border-hairline bg-surface font-medium text-ink shadow-none hover:bg-recessed/60"
+            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+            <Plus
+              className="size-4 shrink-0"
+              strokeWidth={1.65}
+              aria-hidden="true"
+            />
             Tải sổ mới
-          </Button>
+          </button>
         )}
 
         {collapsed ? (
