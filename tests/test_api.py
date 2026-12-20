@@ -427,3 +427,106 @@ def test_openapi_303_and_llm_error_handlers(tmp_path):
     )
     assert r_504_ask.status_code == 504
     assert "upstream timed out" in r_504_ask.json()["detail"]
+
+
+def test_history_jsonl_append_read_clear_and_validation(tmp_path):
+    mock_eng = _MockConsensusEngine("```sql\nSELECT 125000 AS total\n```")
+    app = api.create_app(
+        settings=_make_settings(
+            tmp_path,
+            openai_base_url="http://mock.local/v1",
+            model_name="mock-model",
+        ),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_hist"),
+        engine=mock_eng,
+    )
+    client = TestClient(app)
+    assert _upload_sample(client, workspace_id="hist_ws").status_code == 201
+
+    # Initially empty
+    r0 = client.get("/api/workspaces/hist_ws/history")
+    assert r0.status_code == 200
+    assert r0.json()["turns"] == []
+
+    # Ask appends turn to history.jsonl
+    r_ask = client.post(
+        "/api/workspaces/hist_ws/ask",
+        json={"question": "Doanh thu?", "mode": "fast"},
+    )
+    assert r_ask.status_code == 200
+    ask_payload = r_ask.json()
+
+    r1 = client.get("/api/workspaces/hist_ws/history")
+    assert r1.status_code == 200
+    turns = r1.json()["turns"]
+    assert len(turns) == 1
+    assert turns[0]["question"] == "Doanh thu?"
+    assert turns[0]["mode"] == "fast"
+    assert turns[0]["response"]["question_id"] == ask_payload["question_id"]
+    assert (tmp_path / "ws_hist" / "hist_ws" / "history.jsonl").is_file()
+
+    # Clear removes history cleanly
+    r_del = client.delete("/api/workspaces/hist_ws/history")
+    assert r_del.status_code == 200
+    assert r_del.json()["deleted"] is True
+    assert client.get("/api/workspaces/hist_ws/history").json()["turns"] == []
+
+    # 404 for unknown workspace, 400 for path traversal
+    assert client.get("/api/workspaces/missing_ws/history").status_code == 404
+    assert client.delete("/api/workspaces/missing_ws/history").status_code == 404
+    assert client.get("/api/workspaces/..%2Fetc/history").status_code in (400, 404)
+
+
+def test_build_semantic_endpoint_validation_and_mock_build(tmp_path):
+    # 1) Unconfigured LLM -> 503
+    app_no_llm = api.create_app(
+        settings=_make_settings(tmp_path),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_sem_nollm"),
+    )
+    c_no_llm = TestClient(app_no_llm)
+    assert _upload_sample(c_no_llm, workspace_id="sem_ws").status_code == 201
+    assert (
+        c_no_llm.post(
+            "/api/workspaces/sem_ws/build-semantic",
+            json={"build_views": False, "build_debts": False},
+        ).status_code
+        == 400
+    )
+    assert (
+        c_no_llm.post(
+            "/api/workspaces/sem_ws/build-semantic",
+            json={"build_views": True, "build_debts": False},
+        ).status_code
+        == 503
+    )
+
+    # 2) Configured mock LLM -> builds semantic layer & updates workspace
+    view_sql = (
+        "```sql\n"
+        'SELECT "Mã đơn" AS order_id, "Ngày" AS order_date, "Tên hàng" AS product, '
+        '"Số lượng" AS qty, "Thành tiền" AS amount, "Trạng thái" AS status, '
+        "false AS is_cancelled, false AS is_returned "
+        'FROM "orders"\n'
+        "```"
+    )
+    mock_eng = _MockConsensusEngine(view_sql)
+    app_ok = api.create_app(
+        settings=_make_settings(
+            tmp_path,
+            openai_base_url="http://mock.local/v1",
+            model_name="mock-model",
+        ),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_sem_ok"),
+        engine=mock_eng,
+    )
+    c_ok = TestClient(app_ok)
+    assert _upload_sample(c_ok, workspace_id="sem_ok").status_code == 201
+    r_build = c_ok.post(
+        "/api/workspaces/sem_ok/build-semantic",
+        json={"build_views": True, "build_debts": False},
+    )
+    assert r_build.status_code == 200
+    payload = r_build.json()
+    assert payload["workspace_id"] == "sem_ok"
+    assert "semantic_layer" in payload
+    assert c_ok.post("/api/workspaces/missing/build-semantic", json={"build_views": True}).status_code == 404

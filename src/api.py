@@ -5,7 +5,7 @@ import json
 import tempfile
 import threading
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -80,6 +80,14 @@ class SqlRequest(BaseModel):
     sql: str = Field(..., min_length=1, max_length=20000)
     timeout_s: float = Field(default=20.0, gt=0.0, le=30.0)
     max_rows: int = Field(default=2000, ge=1, le=2000)
+
+
+class BuildSemanticRequest(BaseModel):
+    """Request body for on-demand semantic layer build on an existing workspace."""
+
+    build_views: bool = True
+    build_debts: bool = False
+    as_of_date: str | None = None
 
 
 def _validate_ws_id_or_400(workspace_id: str) -> str:
@@ -434,6 +442,49 @@ def create_app(
         _invalidate_workspace_cache(ws_id)
         return {"workspace_id": ws_id, "deleted": True}
 
+    @app.post("/api/workspaces/{workspace_id}/build-semantic")
+    def build_workspace_semantic(workspace_id: str, body: BuildSemanticRequest) -> dict[str, Any]:
+        ws_id = _validate_ws_id_or_400(workspace_id)
+        if not body.build_views and not body.build_debts:
+            raise HTTPException(
+                status_code=400,
+                detail="Select at least one of build_views or build_debts",
+            )
+        resolved_date = _validate_iso_date_or_400(body.as_of_date)
+        if not mgr.exists(ws_id):
+            raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found")
+        llm_engine = _get_llm_engine()
+        try:
+            with mgr.build_semantic(
+                ws_id,
+                engine=llm_engine,
+                build_views=body.build_views,
+                build_debts=body.build_debts,
+                as_of_date=resolved_date,
+            ) as ws:
+                _invalidate_workspace_cache(ws_id)
+                return _serialize_workspace(ws)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found") from exc
+
+    @app.get("/api/workspaces/{workspace_id}/history")
+    def get_workspace_history(workspace_id: str) -> dict[str, Any]:
+        ws_id = _validate_ws_id_or_400(workspace_id)
+        try:
+            turns = mgr.read_history(ws_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found") from exc
+        return {"workspace_id": ws_id, "turns": turns}
+
+    @app.delete("/api/workspaces/{workspace_id}/history")
+    def clear_workspace_history(workspace_id: str) -> dict[str, Any]:
+        ws_id = _validate_ws_id_or_400(workspace_id)
+        try:
+            mgr.clear_history(ws_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found") from exc
+        return {"workspace_id": ws_id, "deleted": True}
+
     @app.post("/api/workspaces/{workspace_id}/ask")
     def ask_workspace(workspace_id: str, body: AskRequest) -> dict[str, Any]:
         ws_id = _validate_ws_id_or_400(workspace_id)
@@ -455,7 +506,19 @@ def create_app(
                 )
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found") from exc
-        return resp.to_dict()
+        payload = resp.to_dict()
+        mgr.append_history(
+            ws_id,
+            {
+                "id": resp.question_id,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "question": question,
+                "mode": body.mode,
+                "as_of_date": resp.as_of_date,
+                "response": payload,
+            },
+        )
+        return payload
 
     @app.post("/api/workspaces/{workspace_id}/sql")
     def run_sql_playground(workspace_id: str, body: SqlRequest) -> Any:

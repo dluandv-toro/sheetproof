@@ -25,6 +25,7 @@ export function SqlPlayground({
   sqlValue,
   onSqlChange,
   schema,
+  insertRequest,
   editorMinHeight = "200px",
   fullWidthLayout = false,
 }: {
@@ -32,6 +33,7 @@ export function SqlPlayground({
   sqlValue: string;
   onSqlChange: (sql: string) => void;
   schema?: Record<string, string[]>;
+  insertRequest?: { id: number; text: string } | null;
   editorMinHeight?: string;
   fullWidthLayout?: boolean;
 }) {
@@ -80,6 +82,7 @@ export function SqlPlayground({
           onChange={onSqlChange}
           onRun={() => void handleRun()}
           schema={schema}
+          insertRequest={insertRequest}
           borderless
           minHeight={editorMinHeight}
           ariaLabel="Trình soạn SQL kiểm chứng chỉ đọc"

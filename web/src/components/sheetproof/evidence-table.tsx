@@ -20,10 +20,12 @@ import {
   Calendar,
   Check,
   Copy,
+  Download,
   Hash,
   Type,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { downloadCsv } from "@/lib/csv";
 import { formatCellValue, formatDurationMs, formatNumber } from "@/lib/format";
 import type { MissingFilterValue } from "@/lib/types";
 
@@ -363,26 +365,38 @@ export function EvidenceTable({
                 {totalRowsReturned === 1 ? "row" : "rows"}
               </span>
               {rows.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => void handleCopyTsv()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {copiedTsv ? (
-                    <>
-                      <Check
-                        className="size-3 text-verified"
-                        aria-hidden="true"
-                      />
-                      Đã chép TSV
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="size-3" aria-hidden="true" />
-                      Copy TSV
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyTsv()}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {copiedTsv ? (
+                      <>
+                        <Check
+                          className="size-3 text-verified"
+                          aria-hidden="true"
+                        />
+                        Đã chép TSV
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="size-3" aria-hidden="true" />
+                        Copy TSV
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadCsv("sheetproof-ket-qua.csv", columns, rows)
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Download className="size-3" aria-hidden="true" />
+                    Xuất CSV
+                  </button>
+                </div>
               )}
             </div>
           </div>

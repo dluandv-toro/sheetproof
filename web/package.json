@@ -9,7 +9,7 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/answer.test.ts"
+    "test": "node --test src/lib/answer.test.ts src/lib/csv.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -2,12 +2,14 @@
 
 import type {
   AskRequest,
+  BuildSemanticRequest,
   HealthResponse,
   ProofResponse,
   SqlExecutionProof,
   SqlPlaygroundResult,
   SqlRequest,
   WorkspaceDetail,
+  WorkspaceHistoryResponse,
   WorkspaceSummary,
 } from "./types";
 
@@ -111,6 +113,37 @@ export function deleteWorkspace(
 ): Promise<{ workspace_id: string; deleted: boolean }> {
   return requestJson<{ workspace_id: string; deleted: boolean }>(
     `/api/workspaces/${encodeURIComponent(workspaceId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function buildWorkspaceSemantic(
+  workspaceId: string,
+  body: BuildSemanticRequest,
+): Promise<WorkspaceDetail> {
+  return requestJson<WorkspaceDetail>(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/build-semantic`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export function getWorkspaceHistory(
+  workspaceId: string,
+): Promise<WorkspaceHistoryResponse> {
+  return requestJson<WorkspaceHistoryResponse>(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/history`,
+  );
+}
+
+export function clearWorkspaceHistory(
+  workspaceId: string,
+): Promise<{ workspace_id: string; deleted: boolean }> {
+  return requestJson<{ workspace_id: string; deleted: boolean }>(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/history`,
     { method: "DELETE" },
   );
 }

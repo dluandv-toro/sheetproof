@@ -13,6 +13,7 @@ import {
   MessageSquareText,
   PanelRight,
   Plus,
+  RotateCcw,
   Scale,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -49,7 +50,13 @@ import {
   inferAnswerTypeHint,
   parseAnswer,
 } from "@/lib/answer";
-import { ApiError, askWorkspace, getWorkspace } from "@/lib/api";
+import {
+  ApiError,
+  askWorkspace,
+  clearWorkspaceHistory,
+  getWorkspace,
+  getWorkspaceHistory,
+} from "@/lib/api";
 import { formatDurationMs, formatNumber } from "@/lib/format";
 import { savePlaygroundSqlHandoff } from "@/lib/sql-handoff";
 import {
@@ -210,7 +217,11 @@ function AssistantTimeline({ turn }: { turn: ChatTurn }) {
       `Chạy ${formatNumber(resp.llm_calls_used)} lượt LLM${consensusText} · ${formatDurationMs(resp.elapsed_ms)}`,
     );
   }
-  if (resp.winning_proof) {
+  if (
+    resp.winning_proof &&
+    (resp.winning_proof.sql.trim().length > 0 ||
+      resp.winning_proof.columns.length > 0)
+  ) {
     steps.push(
       `DuckDB thực thi SQL trong ${formatDurationMs(resp.winning_proof.elapsed_ms)} · ${formatNumber(resp.winning_proof.total_rows_returned)} dòng kết quả`,
     );
@@ -393,15 +404,44 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     [chatWidthPct, persistSplitPct, resetSplitPct],
   );
 
+  const scrollChatToBottom = useCallback((smooth = true) => {
+    const behavior: ScrollBehavior = smooth ? "smooth" : "auto";
+    for (const el of [chatScrollRef.current, mobileChatScrollRef.current]) {
+      if (el) {
+        el.scrollTo({ top: el.scrollHeight, behavior });
+      }
+    }
+  }, []);
+
   const loadWorkspace = useCallback(async () => {
     setLoadingWs(true);
     setWsError(null);
     try {
-      const data = await getWorkspace(workspaceId);
+      const [data, histRes] = await Promise.all([
+        getWorkspace(workspaceId),
+        getWorkspaceHistory(workspaceId).catch(() => ({
+          workspace_id: workspaceId,
+          turns: [],
+        })),
+      ]);
       setWs(data);
       const detected = detectLatestIsoDate(data);
       setLatestDate(detected);
       setAsOfDate((prev) => (prev ? prev : detected));
+      if (histRes.turns.length > 0) {
+        const restored: ChatTurn[] = histRes.turns.map((h) => ({
+          id: h.id,
+          question: h.question,
+          mode: h.mode,
+          asOfDate: h.as_of_date ?? null,
+          response: h.response,
+        }));
+        setTurns((prev) => (prev.length === 0 ? restored : prev));
+        setSelectedTurnId(
+          (prev) => prev ?? restored[restored.length - 1]?.id ?? null,
+        );
+        requestAnimationFrame(() => scrollChatToBottom(false));
+      }
     } catch (err) {
       setWs(null);
       setWsError(
@@ -412,7 +452,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     } finally {
       setLoadingWs(false);
     }
-  }, [workspaceId]);
+  }, [scrollChatToBottom, workspaceId]);
 
   useEffect(() => {
     void loadWorkspace();
@@ -432,15 +472,6 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     [selectedTurnId, turns],
   );
   const selectedTurn = selectedTurnIndex >= 0 ? turns[selectedTurnIndex] : null;
-
-  const scrollChatToBottom = useCallback((smooth = true) => {
-    const behavior: ScrollBehavior = smooth ? "smooth" : "auto";
-    for (const el of [chatScrollRef.current, mobileChatScrollRef.current]) {
-      if (el) {
-        el.scrollTo({ top: el.scrollHeight, behavior });
-      }
-    }
-  }, []);
 
   const handleChatScroll = useCallback((el: HTMLDivElement) => {
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -555,32 +586,68 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     }
   }
 
-  // Single fixed PanelRight toggle button for Proof Pane (matches Claude Split View).
+  const [clearingHistory, setClearingHistory] = useState(false);
+
+  const handleClearHistory = useCallback(async () => {
+    if (clearingHistory || asking) return;
+    setClearingHistory(true);
+    try {
+      await clearWorkspaceHistory(workspaceId);
+      setTurns([]);
+      setSelectedTurnId(null);
+      setProofPaneOpen(false);
+      setMobilePane("chat");
+      setLiveStatus("Đã bắt đầu cuộc chat mới.");
+    } catch {
+      setLiveStatus("Không thể xóa lịch sử hội thoại.");
+    } finally {
+      setClearingHistory(false);
+    }
+  }, [asking, clearingHistory, workspaceId]);
+
+  // Single fixed PanelRight toggle button + Cuộc chat mới action.
   const panelToggleButton = (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            type="button"
-            aria-pressed={proofPaneOpen}
-            aria-label={
-              proofPaneOpen ? "Đóng bảng bằng chứng" : "Mở bảng bằng chứng"
-            }
-            onClick={() => setProofPaneOpen((prev) => !prev)}
-            className={`hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              proofPaneOpen
-                ? "bg-recessed text-ink"
-                : "text-ink-muted hover:bg-recessed/70 hover:text-ink"
-            }`}
+    <div className="flex items-center gap-1.5">
+      {turns.length > 0 && (
+        <button
+          type="button"
+          disabled={asking || clearingHistory}
+          onClick={() => void handleClearHistory()}
+          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-ink-muted whitespace-nowrap transition-colors hover:bg-recessed/70 hover:text-ink disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <RotateCcw
+            className="size-3.5"
+            strokeWidth={1.7}
+            aria-hidden="true"
           />
-        }
-      >
-        <PanelRight className="size-4" strokeWidth={1.7} aria-hidden="true" />
-      </TooltipTrigger>
-      <TooltipContent side="bottom">
-        {proofPaneOpen ? "Đóng bảng bằng chứng" : "Mở bảng bằng chứng"}
-      </TooltipContent>
-    </Tooltip>
+          <span className="hidden sm:inline">Cuộc chat mới</span>
+        </button>
+      )}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              type="button"
+              aria-pressed={proofPaneOpen}
+              aria-label={
+                proofPaneOpen ? "Đóng bảng bằng chứng" : "Mở bảng bằng chứng"
+              }
+              onClick={() => setProofPaneOpen((prev) => !prev)}
+              className={`hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                proofPaneOpen
+                  ? "bg-recessed text-ink"
+                  : "text-ink-muted hover:bg-recessed/70 hover:text-ink"
+              }`}
+            />
+          }
+        >
+          <PanelRight className="size-4" strokeWidth={1.7} aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          {proofPaneOpen ? "Đóng bảng bằng chứng" : "Mở bảng bằng chứng"}
+        </TooltipContent>
+      </Tooltip>
+    </div>
   );
 
   if (loadingWs && !ws) {

@@ -134,8 +134,8 @@ export function RulebookViewer({
       </div>
 
       {viewMode === "formatted" ? (
-        <div className="w-full rounded-lg border border-hairline bg-surface px-6 py-6 sm:px-8">
-          <div className="w-full text-sm leading-relaxed text-ink">
+        <div className="w-full rounded-lg border border-hairline bg-surface px-6 py-7 sm:px-10">
+          <div className="mx-auto w-full max-w-4xl text-sm leading-relaxed text-ink">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
@@ -155,22 +155,22 @@ export function RulebookViewer({
                   </h3>
                 ),
                 p: ({ children }) => (
-                  <p className="mb-3 max-w-[78ch] text-sm leading-relaxed text-ink">
+                  <p className="mb-3 text-sm leading-relaxed text-ink">
                     {children}
                   </p>
                 ),
                 ul: ({ children }) => (
-                  <ul className="mb-3 max-w-[78ch] list-disc space-y-1.5 pl-5 text-sm text-ink">
+                  <ul className="mb-3 list-disc space-y-1.5 pl-5 text-sm text-ink">
                     {children}
                   </ul>
                 ),
                 ol: ({ children }) => (
-                  <ol className="mb-3 max-w-[78ch] list-decimal space-y-1.5 pl-5 text-sm text-ink">
+                  <ol className="mb-3 list-decimal space-y-1.5 pl-5 text-sm text-ink">
                     {children}
                   </ol>
                 ),
                 blockquote: ({ children }) => (
-                  <blockquote className="my-3.5 max-w-[78ch] border-l-2 border-info bg-info-bg/45 px-3.5 py-2 text-sm text-ink">
+                  <blockquote className="my-3.5 border-l-2 border-info bg-info-bg/45 px-3.5 py-2 text-sm text-ink">
                     {children}
                   </blockquote>
                 ),

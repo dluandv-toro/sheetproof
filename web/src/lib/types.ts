@@ -163,3 +163,23 @@ export interface SqlPlaygroundResult {
   detail?: string;
   proof: SqlExecutionProof;
 }
+
+export interface HistoryTurn {
+  id: string;
+  created_at?: string;
+  question: string;
+  mode: InferenceMode;
+  as_of_date?: string | null;
+  response: ProofResponse;
+}
+
+export interface WorkspaceHistoryResponse {
+  workspace_id: string;
+  turns: HistoryTurn[];
+}
+
+export interface BuildSemanticRequest {
+  build_views?: boolean;
+  build_debts?: boolean;
+  as_of_date?: string | null;
+}

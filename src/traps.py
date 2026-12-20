@@ -9,7 +9,33 @@ from . import ingest, views
 from .contracts import TrapWarning
 from .utils import ckey, norm, quote
 
-_PROD_COL = re.compile(r"(?:^|_)(?:ten_)?(?:sp|san_pham|hang|hang_hoa|mat_hang|mon|product(?:_name)?|item)(?:_|$)")
+_PROD_COL = re.compile(
+    r"(?:^|_)(?:ten_)?(?:sp|san_pham|hang|hang_hoa|hang_ban|mat_hang|mon|thuoc|product(?:_name)?|item)(?:_|$)"
+)
+_PROD_COL_EXACT = re.compile(
+    r"(?:^|_)(?:san_pham|mat_hang|ten_sp|ten_hang|hang_ban|hang_hoa|ten_mon|ten_thuoc|product(?:_name)?|item)(?:_|$)"
+)
+_NON_PROD_COL = re.compile(
+    r"(?:^|_)(?:khach|khach_hang|customer|nguoi_mua|cua_hang|chi_nhanh|"
+    r"nha_cung_cap|ncc|nha_sx|hang_sx|nha_van_chuyen|dvvc|kenh|channel|"
+    r"dia_chi|address|nhan_vien|staff|cashier|ghi_chu|note|trang_thai|"
+    r"status|thanh_toan|payment|phuong_thuc|ngan_hang|bank|hinh_thuc)(?:_|$)"
+)
+
+
+def _select_prod_cols(data_cols: list[tuple[str, str]]) -> list[str]:
+    """Select likely product-name VARCHAR columns, excluding customer/store/channel false-positives."""
+    candidates: list[str] = []
+    for col, ty in data_cols:
+        if ty != "VARCHAR":
+            continue
+        k = ckey(col)
+        if _NON_PROD_COL.search(k):
+            continue
+        if _PROD_COL.search(k):
+            candidates.append(col)
+    candidates.sort(key=lambda c: 0 if _PROD_COL_EXACT.search(ckey(c)) else 1)
+    return candidates
 _QTY_COL = re.compile(r"(?:^|_)(?:so_luong|sl|sluong|slg|qty|quantity)(?:_|$)")
 _AMT_COL = re.compile(r"(?:^|_)(?:thanh_tien|tien|doanh_thu|amount|tong_tien|revenue)(?:_|$)")
 _UNIT_COL = re.compile(r"(?:^|_)(?:dvt|don_vi|don_vi_tinh|unit|dv)(?:_|$)")
@@ -362,7 +388,7 @@ def scan_raw_traps(db, meta: dict[str, Any] | None = None) -> list[TrapWarning]:
             )
 
         # 5. Mixed unit price spread (3x P95/P05 gap)
-        prod_cols = [c for c, ty in data_cols if ty == "VARCHAR" and _PROD_COL.search(ckey(c))]
+        prod_cols = _select_prod_cols(data_cols)
         qty_cols = [c for c, ty in data_cols if ty.startswith(_NUMERIC_TYPES) and _QTY_COL.search(ckey(c))]
         amt_cols = [
             c for c, ty in data_cols

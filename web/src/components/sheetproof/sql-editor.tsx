@@ -47,6 +47,7 @@ export interface SqlEditorProps {
   readOnly?: boolean;
   borderless?: boolean;
   schema?: Record<string, string[]>;
+  insertRequest?: { id: number; text: string } | null;
   minHeight?: string;
   ariaLabel?: string;
 }
@@ -58,6 +59,7 @@ export function SqlEditor({
   readOnly = false,
   borderless = false,
   schema,
+  insertRequest = null,
   minHeight = "200px",
   ariaLabel = "Trình soạn thảo SQL chỉ đọc",
 }: SqlEditorProps) {
@@ -67,6 +69,7 @@ export function SqlEditor({
   const onRunRef = useRef(onRun);
   const initialValueRef = useRef(value);
   const schemaRef = useRef(schema);
+  const lastInsertIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -192,6 +195,20 @@ export function SqlEditor({
       });
     }
   }, [value]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !insertRequest) return;
+    if (lastInsertIdRef.current === insertRequest.id) return;
+    lastInsertIdRef.current = insertRequest.id;
+    const { from, to } = view.state.selection.main;
+    view.dispatch({
+      changes: { from, to, insert: insertRequest.text },
+      selection: { anchor: from + insertRequest.text.length },
+      userEvent: "input.paste",
+    });
+    view.focus();
+  }, [insertRequest]);
 
   return <div ref={containerRef} className="w-full" />;
 }

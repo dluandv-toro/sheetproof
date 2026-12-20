@@ -207,6 +207,7 @@ class WorkspaceManager:
 
     def __init__(self, base_dir: str | Path = "workspaces") -> None:
         self.base_dir = Path(base_dir)
+        self._history_lock = threading.Lock()
 
     def workspace_dir(self, workspace_id: str) -> Path:
         return self.base_dir / _validate_workspace_id(workspace_id)
@@ -260,14 +261,16 @@ class WorkspaceManager:
         *,
         rulebook_text: str | None,
         engine: Any,
+        build_views: bool = True,
         build_debts: bool,
+        existing_semantic: dict[str, Any] | None = None,
         as_of_date: str | None,
         k: int,
         view_think: int,
         seed: int,
         timeout_s: float,
     ) -> tuple[dict[str, Any], list[TrapWarning]]:
-        semantic: dict[str, Any] = {
+        semantic: dict[str, Any] = dict(existing_semantic) if existing_semantic else {
             "has_views": False,
             "has_debts": False,
         }
@@ -275,63 +278,82 @@ class WorkspaceManager:
         rb = rulebook_text or ""
 
         # --- Canonical sales/orders views ---
-        vchat = [
-            {"role": "system", "content": views.VIEW_SYSTEM + (f"\n\nRULEBOOK:\n{rb}" if rb else "")},
-            {
-                "role": "user",
-                "content": "README:\n" + meta.get("readme", "") + "\n\nSCHEMA:\n" + ingest.schema_text(meta),
-            },
-        ]
-        vsp = engine.params(
-            n=k,
-            temperature=0.6 if view_think else 0.0,
-            top_p=0.95,
-            max_tokens=(view_think + 2048) if view_think else 2048,
-            seed=seed,
-        )
-        vouts = engine.chat([vchat], vsp, thinking=bool(view_think))
-        draft_texts = [x.text for x in vouts[0].outputs] if vouts else []
-        checked = views.check(db, draft_texts, timeout=timeout_s)
-        view_sql, n_agree = views.pick(db, checked, timeout=timeout_s)
-        if not view_sql:
-            view_sql, n_agree = views.pick_soft(db, draft_texts, timeout=timeout_s)
-
-        if view_sql:
-            try:
-                sp = views.unit_spread(db, view_sql)
-                need_qbp = (sp[0] is not None and sp[0] > 1.5) or len(views.mixed_price_items(db, "v_sales")) >= 2
-            except Exception:
-                need_qbp = False
-            if need_qbp:
+        if build_views:
+            for stale_name in ("v_sales", "v_orders"):
                 try:
-                    fixed_sql = views.qty_by_price(view_sql)
-                    views.build(db, fixed_sql, prefix="v_")
-                    view_sql = fixed_sql
-                except Exception:
-                    views.build(db, view_sql, prefix="v_")
+                    db.execute(f"DROP TABLE IF EXISTS {quote(stale_name)}")
+                except duckdb.Error:
+                    pass
+                try:
+                    db.execute(f"DROP VIEW IF EXISTS {quote(stale_name)}")
+                except duckdb.Error:
+                    pass
 
-            order_cols = views.add_order_level(db, view_sql, prefix="v_")
-            catalog_cols = views.add_catalog(db, prefix="v_")
-            semantic.update(
+            vchat = [
+                {"role": "system", "content": views.VIEW_SYSTEM + (f"\n\nRULEBOOK:\n{rb}" if rb else "")},
                 {
-                    "has_views": True,
-                    "view_sql": view_sql,
-                    "view_agree": int(n_agree),
-                    "view_k": int(k),
-                    "order_cols": [order_cols[0], list(order_cols[1])] if order_cols else None,
-                    "catalog_cols": [catalog_cols[0], list(catalog_cols[1])] if catalog_cols else None,
-                    "view_description": views.describe(
-                        db,
-                        view_sql,
-                        n_agree,
-                        k,
-                        order_cols=order_cols,
-                        catalog_cols=catalog_cols,
-                    ),
-                    "view_tables": [ingest.profile(db, v, "canonical view") for v in ("v_sales", "v_orders")],
-                }
+                    "role": "user",
+                    "content": "README:\n" + meta.get("readme", "") + "\n\nSCHEMA:\n" + ingest.schema_text(meta),
+                },
+            ]
+            vsp = engine.params(
+                n=k,
+                temperature=0.6 if view_think else 0.0,
+                top_p=0.95,
+                max_tokens=(view_think + 2048) if view_think else 2048,
+                seed=seed,
             )
-            view_traps = traps.scan_view_traps(db, meta, view_sql=view_sql, as_of_date=as_of_date, prefix="v_")
+            vouts = engine.chat([vchat], vsp, thinking=bool(view_think))
+            draft_texts = [x.text for x in vouts[0].outputs] if vouts else []
+            checked = views.check(db, draft_texts, timeout=timeout_s)
+            view_sql, n_agree = views.pick(db, checked, timeout=timeout_s)
+            if not view_sql:
+                view_sql, n_agree = views.pick_soft(db, draft_texts, timeout=timeout_s)
+
+            if view_sql:
+                try:
+                    sp = views.unit_spread(db, view_sql)
+                    need_qbp = (sp[0] is not None and sp[0] > 1.5) or len(views.mixed_price_items(db, "v_sales")) >= 2
+                except Exception:
+                    need_qbp = False
+                if need_qbp:
+                    try:
+                        fixed_sql = views.qty_by_price(view_sql)
+                        views.build(db, fixed_sql, prefix="v_")
+                        view_sql = fixed_sql
+                    except Exception:
+                        views.build(db, view_sql, prefix="v_")
+
+                order_cols = views.add_order_level(db, view_sql, prefix="v_")
+                catalog_cols = views.add_catalog(db, prefix="v_")
+                semantic.update(
+                    {
+                        "has_views": True,
+                        "view_sql": view_sql,
+                        "view_agree": int(n_agree),
+                        "view_k": int(k),
+                        "order_cols": [order_cols[0], list(order_cols[1])] if order_cols else None,
+                        "catalog_cols": [catalog_cols[0], list(catalog_cols[1])] if catalog_cols else None,
+                        "view_description": views.describe(
+                            db,
+                            view_sql,
+                            n_agree,
+                            k,
+                            order_cols=order_cols,
+                            catalog_cols=catalog_cols,
+                        ),
+                        "view_tables": [ingest.profile(db, v, "canonical view") for v in ("v_sales", "v_orders")],
+                    }
+                )
+                view_traps = traps.scan_view_traps(db, meta, view_sql=view_sql, as_of_date=as_of_date, prefix="v_")
+        elif semantic.get("has_views") and semantic.get("view_sql"):
+            view_traps = traps.scan_view_traps(
+                db,
+                meta,
+                view_sql=str(semantic["view_sql"]),
+                as_of_date=as_of_date,
+                prefix="v_",
+            )
 
         # --- Optional debt macros ---
         if build_debts:
@@ -578,6 +600,130 @@ class WorkspaceManager:
             raise
 
         return self.open(ws_id)
+
+    def build_semantic(
+        self,
+        workspace_id: str,
+        *,
+        engine: Any,
+        build_views: bool = True,
+        build_debts: bool = False,
+        as_of_date: str | None = None,
+        k: int = 2,
+        view_think: int = 0,
+        seed: int = 0,
+        timeout_s: float = 60.0,
+    ) -> Workspace:
+        """Build or refresh canonical views and/or debt macros on an existing workspace.
+
+        Never modifies `rulebook.md` or raw ingested tables.
+        """
+        ws_id = _validate_workspace_id(workspace_id)
+        ws_dir = self.base_dir / ws_id
+        db_path = ws_dir / "shop.duckdb"
+        meta_path = ws_dir / "meta.json"
+        if not db_path.is_file() or not meta_path.is_file():
+            raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
+
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        rulebook_path = ws_dir / "rulebook.md"
+        rulebook_text = rulebook_path.read_text(encoding="utf-8") if rulebook_path.is_file() else ""
+        existing_semantic = meta.get("semantic_layer") or {"has_views": False, "has_debts": False}
+
+        db = duckdb.connect(str(db_path))
+        try:
+            semantic, view_traps = self._build_semantic_layer(
+                db,
+                meta,
+                ws_id,
+                rulebook_text=rulebook_text or None,
+                engine=engine,
+                build_views=build_views,
+                build_debts=build_debts,
+                existing_semantic=existing_semantic,
+                as_of_date=as_of_date,
+                k=k,
+                view_think=view_think,
+                seed=seed,
+                timeout_s=timeout_s,
+            )
+            meta["semantic_layer"] = semantic
+            all_traps = traps.scan_raw_traps(db, meta)
+            all_traps.extend(view_traps)
+        finally:
+            db.close()
+
+        meta_path.write_text(
+            json.dumps(_json_safe(meta), ensure_ascii=False, allow_nan=False, indent=2),
+            encoding="utf-8",
+        )
+        (ws_dir / "traps.json").write_text(
+            json.dumps([w.to_dict() for w in all_traps], ensure_ascii=False, allow_nan=False, indent=2),
+            encoding="utf-8",
+        )
+        return self.open(ws_id)
+
+    def read_history(self, workspace_id: str) -> list[dict[str, Any]]:
+        ws_dir = self.workspace_dir(workspace_id)
+        if not (ws_dir / "meta.json").is_file():
+            raise FileNotFoundError(f"Workspace {workspace_id!r} not found in {self.base_dir}")
+        history_path = ws_dir / "history.jsonl"
+        if not history_path.is_file():
+            return []
+        turns: list[dict[str, Any]] = []
+        with self._history_lock:
+            for line in history_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    item = json.loads(line)
+                    if isinstance(item, dict):
+                        turns.append(item)
+                except json.JSONDecodeError:
+                    continue
+        return turns
+
+    def append_history(
+        self,
+        workspace_id: str,
+        entry: dict[str, Any],
+        *,
+        max_entries: int = 100,
+    ) -> dict[str, Any]:
+        ws_dir = self.workspace_dir(workspace_id)
+        if not (ws_dir / "meta.json").is_file():
+            raise FileNotFoundError(f"Workspace {workspace_id!r} not found in {self.base_dir}")
+        history_path = ws_dir / "history.jsonl"
+        safe_entry = _json_safe(entry)
+        with self._history_lock:
+            items: list[dict[str, Any]] = []
+            if history_path.is_file():
+                for line in history_path.read_text(encoding="utf-8").splitlines():
+                    if not line.strip():
+                        continue
+                    try:
+                        parsed = json.loads(line)
+                        if isinstance(parsed, dict):
+                            items.append(parsed)
+                    except json.JSONDecodeError:
+                        continue
+            items.append(safe_entry)
+            if len(items) > max_entries:
+                items = items[-max_entries:]
+            history_path.write_text(
+                "\n".join(json.dumps(x, ensure_ascii=False, allow_nan=False) for x in items) + "\n",
+                encoding="utf-8",
+            )
+        return safe_entry
+
+    def clear_history(self, workspace_id: str) -> None:
+        ws_dir = self.workspace_dir(workspace_id)
+        if not (ws_dir / "meta.json").is_file():
+            raise FileNotFoundError(f"Workspace {workspace_id!r} not found in {self.base_dir}")
+        history_path = ws_dir / "history.jsonl"
+        with self._history_lock:
+            if history_path.is_file():
+                history_path.unlink()
 
     def open(
         self,

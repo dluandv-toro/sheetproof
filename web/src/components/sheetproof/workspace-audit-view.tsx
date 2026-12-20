@@ -5,6 +5,7 @@ import {
   Loader2,
   MoreHorizontal,
   RefreshCw,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -16,22 +17,36 @@ import { WorkspaceTopbar } from "@/components/sheetproof/workspace-topbar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ApiError, getWorkspace } from "@/lib/api";
+import { ApiError, buildWorkspaceSemantic, getWorkspace } from "@/lib/api";
 import { formatDurationMs, formatNumber } from "@/lib/format";
 import type { WorkspaceDetail } from "@/lib/types";
 
 export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
-  const { requestDelete } = useWorkspaceShell();
+  const { requestDelete, health, refreshAll } = useWorkspaceShell();
   const [ws, setWs] = useState<WorkspaceDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [semanticOpen, setSemanticOpen] = useState(false);
+  const [optViews, setOptViews] = useState(true);
+  const [optDebts, setOptDebts] = useState(false);
+  const [buildingSemantic, setBuildingSemantic] = useState(false);
+  const [semanticError, setSemanticError] = useState<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
@@ -78,6 +93,32 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
     };
   }, [ws]);
 
+  async function handleBuildSemantic() {
+    if (!optViews && !optDebts) {
+      setSemanticError("Chọn ít nhất một mục (Views hoặc Công nợ).");
+      return;
+    }
+    setBuildingSemantic(true);
+    setSemanticError(null);
+    try {
+      const updated = await buildWorkspaceSemantic(workspaceId, {
+        build_views: optViews,
+        build_debts: optDebts,
+      });
+      setWs(updated);
+      setSemanticOpen(false);
+      await refreshAll();
+    } catch (err) {
+      setSemanticError(
+        err instanceof ApiError
+          ? err.detail
+          : "Không thể tối ưu tầng ngữ nghĩa cho sổ dữ liệu.",
+      );
+    } finally {
+      setBuildingSemantic(false);
+    }
+  }
+
   const overflowMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -98,6 +139,15 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          onClick={() => {
+            setSemanticError(null);
+            setSemanticOpen(true);
+          }}
+        >
+          <Sparkles aria-hidden="true" />
+          Tối ưu truy vấn
+        </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => void loadWorkspace()}
           disabled={loading}
@@ -249,6 +299,115 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
           </>
         )}
       </div>
+
+      <Dialog
+        open={semanticOpen}
+        onOpenChange={(next) => {
+          if (!buildingSemantic) setSemanticOpen(next);
+        }}
+      >
+        <DialogContent className="gap-0 overflow-hidden border-hairline bg-surface p-0 sm:max-w-md">
+          <DialogHeader className="border-b border-subtle-border px-5 py-4">
+            <DialogTitle className="text-base font-semibold text-ink">
+              Tối ưu truy vấn (Views / Công nợ)
+            </DialogTitle>
+            <DialogDescription className="text-xs text-ink-muted">
+              Dùng LLM để phân tích schema và dựng view chuẩn hóa hoặc macro
+              công nợ (~15–60 giây). Không sửa dữ liệu gốc hay rulebook.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 px-5 py-4 text-xs">
+            {!health?.llm_configured && (
+              <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-warning">
+                Chưa cấu hình LLM trong <code>.env</code> — cần cấu hình trước
+                khi chạy tối ưu hóa.
+              </p>
+            )}
+
+            {semanticError && (
+              <p className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-danger">
+                {semanticError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-between gap-4">
+              <label
+                htmlFor="opt-views"
+                className="cursor-pointer space-y-0.5 text-ink"
+              >
+                <span className="block font-medium">
+                  Dựng bảng chuẩn hóa (v_sales / v_orders)
+                </span>
+                <span className="block text-[11px] text-ink-muted">
+                  Tăng độ chính xác cho câu doanh thu, đơn huỷ/trả và đơn vị.
+                </span>
+              </label>
+              <Switch
+                id="opt-views"
+                checked={optViews}
+                onCheckedChange={setOptViews}
+                disabled={buildingSemantic}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-4">
+              <label
+                htmlFor="opt-debts"
+                className="cursor-pointer space-y-0.5 text-ink"
+              >
+                <span className="block font-medium">
+                  Dựng macro công nợ (debt_at / debt_new)
+                </span>
+                <span className="block text-[11px] text-ink-muted">
+                  Hỗ trợ các câu hỏi số khách nợ, nợ thêm và trả nợ theo kỳ.
+                </span>
+              </label>
+              <Switch
+                id="opt-debts"
+                checked={optDebts}
+                onCheckedChange={setOptDebts}
+                disabled={buildingSemantic}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-subtle-border bg-surface-subtle px-5 py-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={buildingSemantic}
+              onClick={() => setSemanticOpen(false)}
+              className="h-8 cursor-pointer text-xs text-ink-muted hover:bg-recessed hover:text-ink"
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={buildingSemantic || (!optViews && !optDebts)}
+              onClick={() => void handleBuildSemantic()}
+              className="h-8 cursor-pointer gap-1.5 bg-verified px-3.5 text-xs text-verified-fg hover:bg-verified/90"
+            >
+              {buildingSemantic ? (
+                <>
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                  Đang dựng…
+                </>
+              ) : (
+                <>
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  Chạy tối ưu
+                </>
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

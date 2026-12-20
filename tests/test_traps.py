@@ -422,3 +422,65 @@ def test_excluded_summary_sample_rows_prioritize_non_empty_columns(tmp_path):
         assert "Ngày" not in sample
     finally:
         ingest.cleanup_db(db, meta)
+
+
+def test_select_prod_cols_excludes_customer_and_keeps_real_product_cols():
+    cols = [
+        ("Khách hàng (tên)", "VARCHAR"),
+        ("Tên cửa hàng", "VARCHAR"),
+        ("Ngân hàng", "VARCHAR"),
+        ("Kênh bán", "VARCHAR"),
+        ("Địa chỉ", "VARCHAR"),
+        ("Hãng SX", "VARCHAR"),
+        ("hang_hoa", "VARCHAR"),
+        ("mat_hang", "VARCHAR"),
+        ("ten_hang", "VARCHAR"),
+        ("hang_ban", "VARCHAR"),
+        ("ten_mon", "VARCHAR"),
+        ("ten_thuoc", "VARCHAR"),
+    ]
+    selected = traps._select_prod_cols(cols)
+    assert selected == ["hang_hoa", "mat_hang", "ten_hang", "hang_ban", "ten_mon", "ten_thuoc"]
+
+
+def test_mixed_unit_price_spread_ignores_customer_column(tmp_path):
+    """Reproduces banggia: 'Khách hàng (tên)' before 'Hàng bán' must never flag 'khách lẻ'."""
+    shop_dir = tmp_path / "data" / "banggia_like"
+    rows = ["Khách hàng (tên),Mã đơn,Ngày,Hàng bán,SL bán,Amount"]
+    # Customer 'khách lẻ' buys cheap and expensive distinct items -> wide spread ONLY on customer col
+    for i in range(15):
+        rows.append(f"khách lẻ,DH{i:03d},05/01/2026,Bút bi,1,5000")
+        rows.append(f"khách lẻ,DH{i+100:03d},06/01/2026,Tivi,1,5000000")
+    # Real mixed-unit items on 'Hàng bán' (20x spread: bao vs kg)
+    for i in range(8):
+        rows.append(f"Anh A,DM{i:03d},07/01/2026,Xi măng Hà Tiên,1,90000")
+        rows.append(f"Anh B,DM{i+100:03d},08/01/2026,Xi măng Hà Tiên,1,4500")
+        rows.append(f"Anh C,DN{i:03d},07/01/2026,Cát xây tô,1,200000")
+        rows.append(f"Anh D,DN{i+100:03d},08/01/2026,Cát xây tô,1,45000")
+    _write_csv(shop_dir / "sales.csv", "\n".join(rows) + "\n")
+
+    db, meta = ingest.load_business(tmp_path, "banggia_like", canon=False)
+    try:
+        found = traps.scan_raw_traps(db, meta)
+        spread = [w for w in found if w.code == "MIXED_UNIT_PRICE_SPREAD"]
+        assert len(spread) == 1
+        flagged = {r["product"] for r in spread[0].sample_rows}
+        assert "khách lẻ" not in flagged
+        assert "Xi măng Hà Tiên" in flagged
+    finally:
+        ingest.cleanup_db(db, meta)
+
+    # Table with ONLY customer column and no product column -> 0 false-positives
+    only_cust_dir = tmp_path / "data" / "cust_only"
+    cust_rows = ["Khách hàng (tên),Mã đơn,Ngày,SL bán,Amount"]
+    for i in range(15):
+        cust_rows.append(f"khách lẻ,DH{i:03d},05/01/2026,1,5000")
+        cust_rows.append(f"khách lẻ,DH{i+100:03d},06/01/2026,1,5000000")
+    _write_csv(only_cust_dir / "sales.csv", "\n".join(cust_rows) + "\n")
+
+    db2, meta2 = ingest.load_business(tmp_path, "cust_only", canon=False)
+    try:
+        found2 = traps.scan_raw_traps(db2, meta2)
+        assert not [w for w in found2 if w.code == "MIXED_UNIT_PRICE_SPREAD"]
+    finally:
+        ingest.cleanup_db(db2, meta2)
