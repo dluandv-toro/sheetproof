@@ -41,8 +41,14 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  formatArtifactLabel,
+  formatChatTableSummary,
+  inferAnswerTypeHint,
+  parseAnswer,
+} from "@/lib/answer";
 import { ApiError, askWorkspace, getWorkspace } from "@/lib/api";
-import { formatCellValue, formatDurationMs, formatNumber } from "@/lib/format";
+import { formatDurationMs, formatNumber } from "@/lib/format";
 import { savePlaygroundSqlHandoff } from "@/lib/sql-handoff";
 import {
   buildSuggestedQuestions,
@@ -63,77 +69,45 @@ interface ChatTurn {
   error?: string;
 }
 
-function classifyAnswer(resp: ProofResponse): {
-  kind: "scalar" | "list" | "table" | "empty";
-  items?: string[];
-  totalItems?: number;
-  rowCount?: number;
-  colCount?: number;
-} {
-  const ans = resp.answer;
-  if (ans === null || ans === undefined) {
-    return { kind: "empty" };
-  }
-  if (!Array.isArray(ans)) {
-    return { kind: "scalar" };
-  }
-  if (ans.length === 0) {
-    return { kind: "empty" };
-  }
-
-  const first = ans[0];
-  const isRowArray = Array.isArray(first);
-  const isRowObject =
-    first !== null && typeof first === "object" && !isRowArray;
-
-  if (isRowArray) {
-    const colCount = first.length;
-    if (colCount <= 3) {
-      const items = ans.map((row) =>
-        Array.isArray(row)
-          ? row.map((v) => formatCellValue(v)).join(" — ")
-          : formatCellValue(row),
-      );
-      return { kind: "list", items, totalItems: ans.length };
-    }
-    return {
-      kind: "table",
-      rowCount: resp.winning_proof?.total_rows_returned ?? ans.length,
-      colCount,
-    };
-  }
-
-  if (isRowObject) {
-    const keys = Object.keys(first as Record<string, unknown>);
-    if (keys.length <= 3) {
-      const items = ans.map((row) =>
-        keys
-          .map((k) => formatCellValue((row as Record<string, unknown>)[k]))
-          .join(" — "),
-      );
-      return { kind: "list", items, totalItems: ans.length };
-    }
-    return {
-      kind: "table",
-      rowCount: resp.winning_proof?.total_rows_returned ?? ans.length,
-      colCount: keys.length,
-    };
-  }
-
-  return {
-    kind: "list",
-    items: ans.map((item) => formatCellValue(item)),
-    totalItems: ans.length,
-  };
-}
-
 function ChatAnswerPreview({ response }: { response: ProofResponse }) {
-  const info = classifyAnswer(response);
-  if (info.kind === "empty") return null;
+  const parsed = parseAnswer(
+    response.answer,
+    inferAnswerTypeHint(response),
+    response.winning_proof,
+  );
 
-  if (info.kind === "list" && info.items) {
-    const visible = info.items.slice(0, 8);
-    const remaining = info.items.length - visible.length;
+  if (parsed.kind === "null") {
+    if (response.status === "unanswerable") {
+      return (
+        <p className="text-sm text-ink-muted">
+          Không đủ dữ liệu trong sổ để trả lời câu hỏi này.
+        </p>
+      );
+    }
+    return null;
+  }
+
+  if (parsed.kind === "table") {
+    const { rowCountText, colCountText, colPreview } =
+      formatChatTableSummary(parsed);
+    return (
+      <p className="text-sm leading-relaxed text-ink">
+        Bảng kết quả gồm{" "}
+        <strong className="font-semibold text-ink tabular-nums">
+          {rowCountText}
+        </strong>{" "}
+        ({colCountText}
+        {colPreview ? `: ${colPreview}` : ""}) — xem bên phải.
+      </p>
+    );
+  }
+
+  if (parsed.kind === "list") {
+    if (parsed.totalItems === 0) {
+      return <p className="text-sm text-ink-muted">Danh sách trống (0 mục).</p>;
+    }
+    const visible = parsed.items.slice(0, 8);
+    const remaining = parsed.items.length - visible.length;
     return (
       <div className="space-y-1.5 text-sm text-ink">
         <ol className="space-y-1">
@@ -159,59 +133,29 @@ function ChatAnswerPreview({ response }: { response: ProofResponse }) {
     );
   }
 
-  if (info.kind === "table") {
-    return (
-      <p className="text-sm leading-relaxed text-ink">
-        Bảng kết quả gồm{" "}
-        <span className="font-mono font-semibold tabular-nums">
-          {formatNumber(info.rowCount ?? 0)}
-        </span>{" "}
-        dòng ×{" "}
-        <span className="font-mono font-semibold tabular-nums">
-          {formatNumber(info.colCount ?? 0)}
-        </span>{" "}
-        cột — bấm thẻ bằng chứng bên dưới để xem chi tiết.
-      </p>
-    );
-  }
-
-  const ans = response.answer;
-  if (typeof ans === "number") {
+  if (parsed.kind === "number" || parsed.kind === "percent") {
     return (
       <p className="text-sm text-ink">
         Kết quả:{" "}
         <span className="font-mono text-base font-semibold tabular-nums">
-          {formatNumber(ans)}
+          {parsed.formatted}
         </span>
       </p>
     );
   }
-  if (typeof ans === "boolean") {
+
+  if (parsed.kind === "date") {
     return (
-      <p className="text-sm font-medium text-ink">{ans ? "Có" : "Không"}</p>
+      <p className="text-sm text-ink">
+        Kết quả:{" "}
+        <span className="font-mono text-sm font-semibold tabular-nums">
+          {parsed.formatted}
+        </span>
+      </p>
     );
   }
-  return <p className="text-sm leading-relaxed text-ink">{String(ans)}</p>;
-}
 
-function artifactLabel(response: ProofResponse): string {
-  const info = classifyAnswer(response);
-  if (info.kind === "scalar") {
-    if (typeof response.answer === "number") {
-      return `Bằng chứng SQL: ${formatNumber(response.answer)}`;
-    }
-    const text = String(response.answer ?? "");
-    if (text.length <= 28) {
-      return `Bằng chứng SQL: ${text}`;
-    }
-  }
-  const rows =
-    response.winning_proof?.total_rows_returned ??
-    (Array.isArray(response.answer) ? response.answer.length : 0);
-  if (rows > 0) {
-    return `Bằng chứng SQL · ${formatNumber(rows)} dòng kết quả`;
-  }
-  return "Bằng chứng SQL";
+  return <p className="text-sm leading-relaxed text-ink">{parsed.formatted}</p>;
 }
 
 function AssistantTimeline({ turn }: { turn: ChatTurn }) {
@@ -633,7 +577,13 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                         aria-hidden="true"
                       />
                       <span className="truncate text-xs font-medium text-ink">
-                        {artifactLabel(resp)}
+                        {formatArtifactLabel(
+                          parseAnswer(
+                            resp.answer,
+                            inferAnswerTypeHint(resp),
+                            resp.winning_proof,
+                          ),
+                        )}
                       </span>
                       <ResponseStatusBadge status={resp.status} />
                     </div>

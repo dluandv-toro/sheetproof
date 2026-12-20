@@ -1,6 +1,15 @@
 "use client";
 
-import { CornerDownLeft, Database, Plus } from "lucide-react";
+import {
+  BarChart3,
+  CornerDownLeft,
+  Database,
+  Layers,
+  Plus,
+  ShoppingBag,
+  TrendingUp,
+} from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   type FormEvent,
@@ -16,8 +25,49 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { getWorkspace } from "@/lib/api";
-import { buildSuggestedQuestions } from "@/lib/suggestions";
+import {
+  buildHomeSuggestionCards,
+  type HomeSuggestionCard,
+  type HomeSuggestionIcon,
+} from "@/lib/suggestions";
 import type { InferenceMode } from "@/lib/types";
+
+function SuggestionIcon({ icon }: { icon: HomeSuggestionIcon }) {
+  if (icon === "orders") {
+    return (
+      <ShoppingBag
+        className="size-4 text-verified"
+        strokeWidth={1.7}
+        aria-hidden="true"
+      />
+    );
+  }
+  if (icon === "trend") {
+    return (
+      <TrendingUp
+        className="size-4 text-info"
+        strokeWidth={1.7}
+        aria-hidden="true"
+      />
+    );
+  }
+  if (icon === "ranking") {
+    return (
+      <BarChart3
+        className="size-4 text-warning"
+        strokeWidth={1.7}
+        aria-hidden="true"
+      />
+    );
+  }
+  return (
+    <Layers
+      className="size-4 text-ink-muted"
+      strokeWidth={1.7}
+      aria-hidden="true"
+    />
+  );
+}
 
 export function WorkspaceHome() {
   const router = useRouter();
@@ -27,8 +77,8 @@ export function WorkspaceHome() {
   const [question, setQuestion] = useState("");
   const [mode, setMode] = useState<InferenceMode>("fast");
   const [selectedWs, setSelectedWs] = useState("");
-  const [chips, setChips] = useState<string[]>([]);
-  const [loadingChips, setLoadingChips] = useState(false);
+  const [cards, setCards] = useState<HomeSuggestionCard[]>([]);
+  const [loadingCards, setLoadingCards] = useState(false);
 
   useEffect(() => {
     if (workspaces.length === 0) {
@@ -43,27 +93,27 @@ export function WorkspaceHome() {
 
   const activeWsId = selectedWs || workspaces[0]?.workspace_id || "";
 
-  // Load schema-grounded suggestion chips for the selected workspace (zero hardcoded dev_001).
+  // Load schema-grounded suggestion cards for the selected workspace (zero hardcoded dev_001).
   useEffect(() => {
     if (!activeWsId) {
-      setChips([]);
-      setLoadingChips(false);
+      setCards([]);
+      setLoadingCards(false);
       return;
     }
 
     let cancelled = false;
-    setLoadingChips(true);
+    setLoadingCards(true);
     getWorkspace(activeWsId)
       .then((detail) => {
         if (!cancelled) {
-          setChips(buildSuggestedQuestions(detail, 4));
+          setCards(buildHomeSuggestionCards(detail, 4));
         }
       })
       .catch(() => {
-        if (!cancelled) setChips([]);
+        if (!cancelled) setCards([]);
       })
       .finally(() => {
-        if (!cancelled) setLoadingChips(false);
+        if (!cancelled) setLoadingCards(false);
       });
 
     return () => {
@@ -110,7 +160,7 @@ export function WorkspaceHome() {
           Bạn muốn kiểm chứng số liệu gì?
         </h1>
 
-        {/* Claude-clean floating prompt box (model name lives only in sidebar Hệ thống popover) */}
+        {/* Claude-clean floating prompt box */}
         <form
           onSubmit={handleFormSubmit}
           className="rounded-2xl border border-hairline bg-surface shadow-[0_2px_18px_rgba(19,42,46,0.06)] transition-colors focus-within:border-ink/35"
@@ -233,35 +283,58 @@ export function WorkspaceHome() {
           </div>
         </form>
 
-        {/* Reserved min-h slot so prompt card never jumps when getWorkspace() resolves */}
-        <div className="flex min-h-[68px] flex-wrap items-start justify-center gap-2 pt-0.5">
+        {/* Stripe Sigma–inspired 4 compact suggestion cards (reserved min-h prevents layout shift) */}
+        <div className="min-h-[112px] space-y-3">
           {!loadingWorkspaces && workspaces.length === 0 ? (
-            <button
-              type="button"
-              onClick={openUpload}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-1.5 text-xs font-medium text-verified shadow-xs transition-colors hover:border-verified/60 hover:bg-verified-bg/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-              Tải sổ Excel/CSV đầu tiên
-            </button>
-          ) : loadingChips && chips.length === 0 ? (
-            <>
-              <span className="h-7 w-48 animate-pulse rounded-full border border-subtle-border bg-surface/65" />
-              <span className="h-7 w-44 animate-pulse rounded-full border border-subtle-border bg-surface/65" />
-              <span className="h-7 w-40 animate-pulse rounded-full border border-subtle-border bg-surface/65" />
-            </>
-          ) : (
-            chips.map((chip) => (
+            <div className="flex justify-center pt-2">
               <button
-                key={chip}
                 type="button"
-                onClick={() => navigateToAsk(chip)}
-                className="max-w-full cursor-pointer rounded-full border border-hairline bg-surface/85 px-3 py-1 text-left text-xs text-ink-muted transition-colors hover:border-ink/30 hover:bg-surface hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={openUpload}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-1.5 text-xs font-medium text-verified shadow-xs transition-colors hover:border-verified/60 hover:bg-verified-bg/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="line-clamp-1">{chip}</span>
+                <Plus className="size-3.5" aria-hidden="true" />
+                Tải sổ Excel/CSV đầu tiên
               </button>
-            ))
-          )}
+            </div>
+          ) : loadingCards && cards.length === 0 ? (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {["s1", "s2", "s3", "s4"].map((id) => (
+                <span
+                  key={id}
+                  className="h-[88px] animate-pulse rounded-xl border border-subtle-border bg-surface/65"
+                />
+              ))}
+            </div>
+          ) : cards.length > 0 ? (
+            <>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {cards.map((card) => (
+                  <button
+                    key={card.question}
+                    type="button"
+                    onClick={() => navigateToAsk(card.question)}
+                    className="flex min-h-[88px] cursor-pointer flex-col justify-between gap-2 rounded-xl border border-hairline bg-surface/90 p-3 text-left transition-colors hover:border-ink/30 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <SuggestionIcon icon={card.icon} />
+                    <span className="line-clamp-2 text-xs leading-snug text-ink">
+                      {card.question}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {activeWsId && (
+                <p className="text-center text-xs text-ink-muted">
+                  Hoặc{" "}
+                  <Link
+                    href={`/workspaces/${encodeURIComponent(activeWsId)}/sql`}
+                    className="font-medium text-verified hover:underline"
+                  >
+                    tự viết SQL
+                  </Link>
+                </p>
+              )}
+            </>
+          ) : null}
         </div>
 
         {/* Ultra-thin single footnote */}

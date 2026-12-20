@@ -241,7 +241,7 @@ export function EvidenceTable({
                   <tr key={hg.id}>
                     <th
                       aria-label="Chỉ số dòng"
-                      className="w-10 border-r border-b border-subtle-border bg-[#fafaf8] px-2 py-2 text-center font-mono text-[11px] font-normal text-ink-muted/60"
+                      className="w-10 border-b border-subtle-border bg-[#fafaf8] px-2 py-2.5 text-center font-mono text-[11px] font-normal text-ink-muted/60"
                     />
                     {hg.headers.map((header) => {
                       const colIdx = Number(header.column.id.replace("c_", ""));
@@ -258,7 +258,7 @@ export function EvidenceTable({
                         <th
                           key={header.id}
                           aria-sort={ariaSort}
-                          className={`border-r border-b border-subtle-border px-3 py-2 text-[11px] font-medium tracking-wide text-ink-muted whitespace-nowrap last:border-r-0 ${
+                          className={`border-b border-subtle-border px-3.5 py-2.5 text-[11px] font-medium tracking-wide text-ink-muted whitespace-nowrap ${
                             isNum ? "text-right" : "text-left"
                           }`}
                         >
@@ -314,7 +314,7 @@ export function EvidenceTable({
                       key={row.original.__rowKey}
                       className="hover:bg-recessed/35"
                     >
-                      <td className="border-r border-b border-subtle-border bg-[#fafaf8] px-2 py-1.5 text-center font-mono text-[11px] text-ink-muted/70 tabular-nums">
+                      <td className="border-b border-subtle-border bg-[#fafaf8]/60 px-2 py-2 text-center font-mono text-[11px] text-ink-muted/65 tabular-nums">
                         {row.original.__idx}
                       </td>
                       {row.getAllCells().map((cell) => {
@@ -325,7 +325,7 @@ export function EvidenceTable({
                         return (
                           <td
                             key={cell.id}
-                            className={`border-r border-b border-subtle-border px-3 py-1.5 text-xs whitespace-nowrap last:border-r-0 ${
+                            className={`border-b border-subtle-border px-3.5 py-2 text-xs whitespace-nowrap ${
                               isNum
                                 ? "text-right font-mono text-ink tabular-nums"
                                 : isDate

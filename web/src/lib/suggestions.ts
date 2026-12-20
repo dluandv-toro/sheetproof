@@ -1,5 +1,12 @@
 import type { WorkspaceDetail } from "@/lib/types";
 
+export type HomeSuggestionIcon = "orders" | "trend" | "ranking" | "compare";
+
+export interface HomeSuggestionCard {
+  question: string;
+  icon: HomeSuggestionIcon;
+}
+
 export function detectLatestIsoDate(ws: WorkspaceDetail): string {
   let latest = "";
   for (const tbl of ws.meta.tables ?? []) {
@@ -21,11 +28,18 @@ export function detectLatestIsoDate(ws: WorkspaceDetail): string {
   return latest;
 }
 
-export function buildSuggestedQuestions(
+export function buildHomeSuggestionCards(
   ws: WorkspaceDetail,
   limit = 4,
-): string[] {
-  const suggestions: string[] = [];
+): HomeSuggestionCard[] {
+  const cards: HomeSuggestionCard[] = [];
+  const seen = new Set<string>();
+  const push = (question: string, icon: HomeSuggestionIcon) => {
+    if (seen.has(question) || cards.length >= limit) return;
+    seen.add(question);
+    cards.push({ question, icon });
+  };
+
   const firstTable = ws.meta.tables?.[0];
   const cols = firstTable?.columns ?? [];
   const statusTrap = ws.traps.find((t) => t.code === "STATUS_FINGERPRINTS");
@@ -38,13 +52,12 @@ export function buildSuggestedQuestions(
       ? String(firstCompleted.label)
       : null;
     if (completedLabel) {
-      suggestions.push(
-        `Có bao nhiêu đơn hàng có ${statusTrap.column} = "${completedLabel}"?`,
+      push(
+        `Có bao nhiêu đơn hàng ${statusTrap.column} = "${completedLabel}"?`,
+        "orders",
       );
     } else {
-      suggestions.push(
-        `Thống kê số dòng theo từng nhãn của cột "${statusTrap.column}".`,
-      );
+      push(`Thống kê số dòng theo "${statusTrap.column}"?`, "orders");
     }
   }
 
@@ -71,11 +84,9 @@ export function buildSuggestedQuestions(
   });
 
   if (amtCol && dateCol) {
-    suggestions.push(
-      `Tổng "${amtCol[0]}" theo từng tháng dựa trên "${dateCol[0]}"?`,
-    );
+    push(`Tổng "${amtCol[0]}" theo từng tháng?`, "trend");
   } else if (amtCol) {
-    suggestions.push(`Tổng "${amtCol[0]}" trong toàn bộ dữ liệu?`);
+    push(`Tổng "${amtCol[0]}" toàn bộ dữ liệu?`, "trend");
   }
 
   const catCol = cols.find(([name, dtype, distinct]) => {
@@ -86,29 +97,32 @@ export function buildSuggestedQuestions(
       distinct !== null &&
       distinct >= 2 &&
       distinct <= 200 &&
-      !n.startsWith("__") &&
+      !n.startsWith("_") &&
       n !== statusTrap?.column?.toLowerCase()
     );
   });
   if (catCol) {
-    suggestions.push(`Top 5 giá trị "${catCol[0]}" xuất hiện nhiều nhất?`);
+    push(`Top 5 "${catCol[0]}" xuất hiện nhiều nhất?`, "ranking");
   }
 
-  if (statusTrap?.column && suggestions.length < limit) {
-    suggestions.push(
-      `So sánh số dòng theo từng nhãn của "${statusTrap.column}".`,
-    );
+  if (statusTrap?.column) {
+    push(`So sánh số dòng theo từng "${statusTrap.column}"?`, "compare");
   }
 
-  if (dateCol && suggestions.length < limit) {
-    suggestions.push(
-      `Khoảng ngày từ sớm nhất đến muộn nhất theo "${dateCol[0]}"?`,
-    );
+  if (dateCol) {
+    push(`Khoảng ngày dữ liệu theo "${dateCol[0]}"?`, "trend");
   }
 
-  if (firstTable && suggestions.length < limit) {
-    suggestions.push(`Bảng ${firstTable.name} có tổng cộng bao nhiêu dòng?`);
+  if (firstTable) {
+    push(`Bảng ${firstTable.name} có bao nhiêu dòng?`, "orders");
   }
 
-  return Array.from(new Set(suggestions)).slice(0, limit);
+  return cards.slice(0, limit);
+}
+
+export function buildSuggestedQuestions(
+  ws: WorkspaceDetail,
+  limit = 4,
+): string[] {
+  return buildHomeSuggestionCards(ws, limit).map((c) => c.question);
 }

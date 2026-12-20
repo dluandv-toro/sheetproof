@@ -127,17 +127,20 @@ export function SemanticLayerBadge({
   const hasViews = Boolean(semantic?.has_views);
   const hasDebts = Boolean(semantic?.has_debts);
 
+  // Hide technical "Bảng gốc (0 LLM)" badge when no semantic layer has been built.
+  if (!hasViews && !hasDebts) return null;
+
   return (
     <span className="inline-flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-        <span
-          className={`size-1.5 shrink-0 rounded-full ${
-            hasViews ? "bg-verified" : "bg-ink-muted/45"
-          }`}
-          aria-hidden="true"
-        />
-        {hasViews ? "Đã dựng view" : "Bảng gốc (0 LLM)"}
-      </span>
+      {hasViews && (
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span
+            className="size-1.5 shrink-0 rounded-full bg-verified"
+            aria-hidden="true"
+          />
+          Đã tối ưu truy vấn
+        </span>
+      )}
       {hasDebts && (
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-info">
           <span

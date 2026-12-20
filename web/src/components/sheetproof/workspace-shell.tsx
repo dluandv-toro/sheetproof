@@ -175,45 +175,12 @@ function SidebarList({
         )}
       </div>
 
-      {/* Primary sidebar actions */}
+      {/* Primary sidebar actions: Trang chủ above + Tải sổ mới */}
       <div
         className={`space-y-1.5 pb-3 pt-3 lg:pt-1 ${
           collapsed ? "px-2" : "px-3"
         }`}
       >
-        {collapsed ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label="Tải sổ mới"
-                  onClick={onOpenUpload}
-                  className="flex size-9 w-full cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-              }
-            >
-              <Plus className="size-4" strokeWidth={1.65} aria-hidden="true" />
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={10}>
-              Tải sổ mới
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenUpload}
-            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Plus
-              className="size-4 shrink-0"
-              strokeWidth={1.65}
-              aria-hidden="true"
-            />
-            Tải sổ mới
-          </button>
-        )}
-
         {collapsed ? (
           <Tooltip>
             <TooltipTrigger
@@ -253,6 +220,39 @@ function SidebarList({
             />
             Trang chủ
           </Link>
+        )}
+
+        {collapsed ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Tải sổ mới"
+                  onClick={onOpenUpload}
+                  className="flex size-9 w-full cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              }
+            >
+              <Plus className="size-4" strokeWidth={1.65} aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              Tải sổ mới
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenUpload}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Plus
+              className="size-4 shrink-0"
+              strokeWidth={1.65}
+              aria-hidden="true"
+            />
+            Tải sổ mới
+          </button>
         )}
       </div>
 

@@ -53,6 +53,31 @@ function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function friendlyTrapTitle(trap: TrapWarning): string {
+  if (trap.code === "STATUS_FINGERPRINTS") {
+    const ambiguousCount = (trap.sample_rows ?? []).filter(
+      (r) => String(r.classification ?? "").toLowerCase() === "ambiguous",
+    ).length;
+    return ambiguousCount > 0
+      ? `Trạng thái không đồng nhất (${formatNumber(ambiguousCount)} nhãn cần đối chiếu)`
+      : "Trạng thái không đồng nhất";
+  }
+  if (trap.code === "EXCLUDED_SUMMARY_ROWS") {
+    return trap.affected_rows > 0
+      ? `${formatNumber(trap.affected_rows)} dòng ghi chú đã loại bỏ`
+      : "Các dòng ghi chú đã loại bỏ";
+  }
+  if (trap.code === "DUPLICATE_EXPORT_ROWS") {
+    return trap.affected_rows > 0
+      ? `${formatNumber(trap.affected_rows)} dòng trùng lặp đã loại bỏ`
+      : "Các dòng trùng lặp đã loại bỏ";
+  }
+  if (trap.code === "ORDER_LEVEL_REPEAT") {
+    return "Cột cấp đơn lặp lại trên từng dòng hàng";
+  }
+  return trap.title;
+}
+
 function StatusFingerprintsTable({
   rows,
   label,
@@ -327,10 +352,12 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
               className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
               aria-hidden="true"
             />
-            <code className="font-mono text-[11px] text-ink-muted">
+            <h3 className="text-sm font-medium text-ink">
+              {friendlyTrapTitle(trap)}
+            </h3>
+            <code className="font-mono text-[10px] text-ink-muted/55">
               {trap.code}
             </code>
-            <h3 className="text-sm font-medium text-ink">{trap.title}</h3>
             {trap.table && (
               <span className="truncate font-mono text-[11px] text-ink-muted">
                 · {trap.table}
@@ -439,11 +466,11 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
         />
         <div className="space-y-0.5">
           <h2 className="text-sm font-medium text-verified">
-            Không phát hiện bẫy dữ liệu tự động
+            Không phát hiện bẫy dữ liệu
           </h2>
           <p className="text-xs text-ink-muted">
-            Bộ quét 0-LLM không thấy dòng tổng cộng lẫn dữ liệu, dòng xuất trùng
-            hay nhãn trạng thái mơ hồ nào trong sổ này.
+            Không thấy dòng tổng cộng lẫn dữ liệu, dòng trùng lặp hay nhãn trạng
+            thái bất thường nào trong sổ này.
           </p>
         </div>
       </div>
@@ -487,10 +514,6 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
             );
           })}
         </div>
-
-        <span className="text-[11px] text-ink-muted">
-          Quét tự động 0-LLM · ưu tiên nhãn mơ hồ
-        </span>
       </div>
 
       {grouped.length === 0 ? (

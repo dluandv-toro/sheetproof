@@ -25,6 +25,12 @@ import {
 } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  formatProofTableHero,
+  formatVoteAnswerSummary,
+  inferAnswerTypeHint,
+  parseAnswer,
+} from "@/lib/answer";
+import {
   formatCellValue,
   formatConfidence,
   formatDurationMs,
@@ -36,102 +42,42 @@ import type {
   WorkspaceDetail,
 } from "@/lib/types";
 
-function formatCompactVoteAnswer(answer: unknown): string {
-  if (answer === null || answer === undefined) return "—";
-  if (typeof answer === "number") return formatNumber(answer);
-  if (typeof answer === "boolean") return answer ? "Có" : "Không";
-  if (Array.isArray(answer)) {
-    if (answer.length === 0) return "—";
-    if (
-      Array.isArray(answer[0]) ||
-      (answer[0] && typeof answer[0] === "object")
-    ) {
-      return `Bảng (${formatNumber(answer.length)} dòng)`;
-    }
-    return answer.map((item) => formatCellValue(item)).join(", ");
-  }
-  return String(answer);
-}
-
-/** Adaptive hero display: never blows up long strings or Top-N arrays into giant text-3xl. */
+/** Adaptive hero display backed by `web/src/lib/answer.ts` (zero [object Object]). */
 function AnswerHero({ response }: { response: ProofResponse }) {
-  const answer = response.answer;
-  if (answer === null || answer === undefined) {
+  const parsed = parseAnswer(
+    response.answer,
+    inferAnswerTypeHint(response),
+    response.winning_proof,
+  );
+
+  if (parsed.kind === "null") {
     return <p className="font-mono text-2xl font-semibold text-ink-muted">—</p>;
   }
 
-  if (Array.isArray(answer)) {
-    if (answer.length === 0) {
-      return (
-        <p className="font-mono text-2xl font-semibold text-ink-muted">—</p>
-      );
-    }
+  if (parsed.kind === "table") {
+    return (
+      <div className="space-y-0.5">
+        <p className="font-mono text-xl font-semibold tracking-tight text-ink tabular-nums">
+          {formatProofTableHero(parsed)}
+        </p>
+        {parsed.columns.length > 0 && (
+          <p className="truncate text-xs text-ink-muted">
+            {parsed.columns.join(" · ")}
+          </p>
+        )}
+      </div>
+    );
+  }
 
-    const first = answer[0];
-    const isRowArray = Array.isArray(first);
-    const isRowObject =
-      first !== null && typeof first === "object" && !isRowArray;
-
-    if (isRowArray && first.length > 3) {
-      const total =
-        response.winning_proof?.total_rows_returned ?? answer.length;
+  if (parsed.kind === "list") {
+    if (parsed.totalItems === 0) {
       return (
-        <p className="text-base font-semibold text-ink tabular-nums">
-          Bảng kết quả ({formatNumber(total)} dòng ×{" "}
-          {formatNumber(first.length)} cột)
+        <p className="text-sm font-medium text-ink-muted">
+          Danh sách trống (0 mục)
         </p>
       );
     }
-
-    if (isRowObject) {
-      const keys = Object.keys(first as Record<string, unknown>);
-      if (keys.length > 3) {
-        const total =
-          response.winning_proof?.total_rows_returned ?? answer.length;
-        return (
-          <p className="text-base font-semibold text-ink tabular-nums">
-            Bảng kết quả ({formatNumber(total)} dòng ×{" "}
-            {formatNumber(keys.length)} cột)
-          </p>
-        );
-      }
-      const items = answer.map((row) =>
-        keys
-          .map((k) => formatCellValue((row as Record<string, unknown>)[k]))
-          .join(" — "),
-      );
-      const visible = items.slice(0, 10);
-      return (
-        <div className="space-y-1">
-          <ol className="space-y-1 text-sm leading-snug text-ink">
-            {visible.map((item, idx) => (
-              <li
-                key={`${idx + 1}-${item.slice(0, 24)}`}
-                className="flex items-baseline gap-2"
-              >
-                <span className="w-5 shrink-0 text-right font-mono text-xs text-ink-muted tabular-nums">
-                  {idx + 1}.
-                </span>
-                <span className="min-w-0 break-words font-medium">{item}</span>
-              </li>
-            ))}
-          </ol>
-          {items.length > visible.length && (
-            <p className="pl-7 text-xs text-ink-muted">
-              … và {formatNumber(items.length - visible.length)} mục khác trong
-              bảng bằng chứng bên dưới.
-            </p>
-          )}
-        </div>
-      );
-    }
-
-    const items = answer.map((row) =>
-      Array.isArray(row)
-        ? row.map((v) => formatCellValue(v)).join(" — ")
-        : formatCellValue(row),
-    );
-    const visible = items.slice(0, 10);
+    const visible = parsed.items.slice(0, 10);
     return (
       <div className="space-y-1">
         <ol className="space-y-1 text-sm leading-snug text-ink">
@@ -147,43 +93,48 @@ function AnswerHero({ response }: { response: ProofResponse }) {
             </li>
           ))}
         </ol>
-        {items.length > visible.length && (
+        {parsed.items.length > visible.length && (
           <p className="pl-7 text-xs text-ink-muted">
-            … và {formatNumber(items.length - visible.length)} mục khác trong
-            bảng bằng chứng bên dưới.
+            … và {formatNumber(parsed.items.length - visible.length)} mục khác
+            trong bảng bằng chứng bên dưới.
           </p>
         )}
       </div>
     );
   }
 
-  if (typeof answer === "number") {
+  if (parsed.kind === "number" || parsed.kind === "percent") {
     return (
       <p className="font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums break-words">
-        {formatNumber(answer)}
+        {parsed.formatted}
       </p>
     );
   }
 
-  if (typeof answer === "boolean") {
+  if (parsed.kind === "date") {
     return (
-      <p className="text-2xl font-semibold text-ink">
-        {answer ? "Có" : "Không"}
+      <p className="font-mono text-2xl font-semibold tracking-tight text-ink tabular-nums">
+        {parsed.formatted}
       </p>
     );
   }
 
-  const text = String(answer);
-  if (text.length <= 32) {
+  if (parsed.kind === "boolean") {
     return (
-      <p className="font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums break-words">
-        {text}
+      <p className="text-2xl font-semibold text-ink">{parsed.formatted}</p>
+    );
+  }
+
+  if (parsed.formatted.length <= 32) {
+    return (
+      <p className="text-2xl font-semibold tracking-tight text-ink break-words">
+        {parsed.formatted}
       </p>
     );
   }
   return (
     <p className="text-base font-medium leading-relaxed text-ink break-words">
-      {text}
+      {parsed.formatted}
     </p>
   );
 }
@@ -614,25 +565,34 @@ export function ProofInspector({
                   </p>
                 ) : (
                   <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
-                    {selectedResponse.vote_groups.map((grp) => (
-                      <div
-                        key={grp.key}
-                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
-                      >
-                        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
-                          <span className="truncate font-mono text-xs font-semibold text-ink tabular-nums">
-                            {formatCompactVoteAnswer(grp.answer)}
-                          </span>
-                          <span className="text-ink-muted">
-                            {grp.type} · mẫu{" "}
-                            {grp.sample_indices.map((i) => `#${i}`).join(", ")}
+                    {selectedResponse.vote_groups.map((grp, idx) => {
+                      const isPrimary =
+                        selectedResponse.status === "answered" && idx === 0;
+                      return (
+                        <div
+                          key={grp.key}
+                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                        >
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                            <span className="truncate font-mono text-xs font-semibold text-ink tabular-nums">
+                              {formatVoteAnswerSummary(grp.answer, grp.type)}
+                            </span>
+                            <span
+                              className={
+                                isPrimary
+                                  ? "font-medium text-verified"
+                                  : "text-ink-muted"
+                              }
+                            >
+                              {isPrimary ? "Kết quả chính" : "Phương án khác"}
+                            </span>
+                          </div>
+                          <span className="shrink-0 font-mono font-medium text-ink tabular-nums">
+                            {formatNumber(grp.count)} phiếu
                           </span>
                         </div>
-                        <span className="shrink-0 font-mono font-medium text-ink tabular-nums">
-                          {formatNumber(grp.count)} phiếu
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>
