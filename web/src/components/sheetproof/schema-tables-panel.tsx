@@ -18,17 +18,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { formatNumber } from "@/lib/format";
+import { EXCLUDED_REASON_EN } from "@/lib/traps";
 import type { ColumnProfileTuple, WorkspaceMeta } from "@/lib/types";
 
 const UNION_SOURCE_RE = /^UNION of \d+ tables?:\s*(.+)$/i;
-
-const EXCLUDED_REASON_VI: Record<string, string> = {
-  total_row: "Dòng tổng cộng",
-  footer_note: "Ghi chú cuối trang",
-  repeated_header: "Tiêu đề lặp lại",
-  shape_outlier: "Lệch cấu trúc cột",
-  duplicate_export_row: "Trùng lặp",
-};
 
 function parseUnionSources(source: string): string[] | null {
   const match = UNION_SOURCE_RE.exec(source.trim());
@@ -60,16 +53,16 @@ function ColumnRowsTable({
         <thead className="bg-surface-subtle">
           <tr>
             <th className="border-b border-subtle-border px-4 py-2.5 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
-              Tên cột
+              Column
             </th>
             <th className="border-b border-subtle-border px-4 py-2.5 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
-              Kiểu dữ liệu
+              Type
             </th>
             <th className="border-b border-subtle-border px-4 py-2.5 text-right text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
-              Phân biệt
+              Distinct
             </th>
             <th className="border-b border-subtle-border px-4 py-2.5 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
-              Mẫu giá trị
+              Sample values
             </th>
           </tr>
         </thead>
@@ -112,10 +105,10 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
 
   return (
     <div className="space-y-7">
-      {/* Main tables — Metabase + dbt Docs clean style, no nested vertical scroll */}
+      {/* Main tables — clean dbt Docs style, zero cell animation */}
       <section className="space-y-3">
         <h2 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-          Bảng dữ liệu chính ({formatNumber(tables.length)})
+          Main tables ({formatNumber(tables.length)})
         </h2>
 
         {tables.map((tbl) => {
@@ -165,7 +158,8 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                         }
                       >
                         <span>
-                          Tổng hợp từ {formatNumber(unionSources.length)} nguồn
+                          Combined from {formatNumber(unionSources.length)}{" "}
+                          sources
                         </span>
                         <ChevronDown className="size-3" aria-hidden="true" />
                       </PopoverTrigger>
@@ -175,7 +169,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                         className="w-72 p-0"
                       >
                         <div className="border-b border-subtle-border px-3 py-2 text-[11px] font-medium text-ink">
-                          {formatNumber(unionSources.length)} nguồn hợp nhất
+                          {formatNumber(unionSources.length)} combined sources
                         </div>
                         <ul className="max-h-60 divide-y divide-subtle-border overflow-y-auto px-3 py-1 font-mono text-[11px] text-ink-muted">
                           {unionSources.map((src) => (
@@ -188,16 +182,17 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                     </Popover>
                   ) : (
                     <p className="truncate font-mono text-[11px] text-ink-muted">
-                      Nguồn: {tbl.source}
+                      Source: {tbl.source}
                     </p>
                   )}
                 </div>
 
                 <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">
-                  {formatNumber(tbl.rows)} dòng ·{" "}
-                  {formatNumber(userCols.length)} cột
+                  {formatNumber(tbl.rows)} {tbl.rows === 1 ? "row" : "rows"} ·{" "}
+                  {formatNumber(userCols.length)}{" "}
+                  {userCols.length === 1 ? "col" : "cols"}
                   {systemCols.length > 0
-                    ? ` (+${formatNumber(systemCols.length)} hệ thống)`
+                    ? ` (+${formatNumber(systemCols.length)} system)`
                     : ""}
                 </span>
               </div>
@@ -210,7 +205,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                     aria-hidden="true"
                   />
                   <span className="font-medium">
-                    Cột cấp đơn lặp lại trên từng dòng hàng:
+                    Order-level columns repeating on line items:
                   </span>
                   <span className="font-mono text-[11px] text-ink">
                     {tbl.order_level.join(", ")}
@@ -220,14 +215,15 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
 
               <ColumnRowsTable
                 columns={userCols}
-                ariaLabel={`Cấu trúc cột của bảng ${tbl.name}`}
+                ariaLabel={`Columns of table ${tbl.name}`}
               />
 
               {systemCols.length > 0 && (
                 <Collapsible defaultOpen={false}>
                   <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between bg-surface-subtle px-4 py-2.5 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
                     <span>
-                      Xem {formatNumber(systemCols.length)} cột hệ thống
+                      Show {formatNumber(systemCols.length)} system{" "}
+                      {systemCols.length === 1 ? "column" : "columns"}
                     </span>
                     <ChevronDown
                       className="size-3.5 shrink-0 transition-transform group-data-[panel-open]:rotate-180"
@@ -237,7 +233,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                   <CollapsibleContent className="border-t border-subtle-border">
                     <ColumnRowsTable
                       columns={systemCols}
-                      ariaLabel={`Các cột hệ thống của bảng ${tbl.name}`}
+                      ariaLabel={`System columns of table ${tbl.name}`}
                       muted
                     />
                   </CollapsibleContent>
@@ -248,7 +244,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
         })}
       </section>
 
-      {/* Excluded rows — single collapsed summary table with explicit Vietnamese reason labels */}
+      {/* Excluded rows — single collapsed summary table */}
       {excludedEntries.length > 0 && (
         <section className="space-y-3">
           <Collapsible
@@ -263,11 +259,13 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                   aria-hidden="true"
                 />
                 <span className="text-sm font-medium text-ink">
-                  Dòng đã loại bỏ
+                  Excluded rows
                 </span>
                 <span className="font-mono text-xs text-ink-muted tabular-nums">
-                  · {formatNumber(excludedEntries.length)} bảng ·{" "}
-                  {formatNumber(totalExcludedRows)} dòng
+                  · {formatNumber(excludedEntries.length)}{" "}
+                  {excludedEntries.length === 1 ? "table" : "tables"} ·{" "}
+                  {formatNumber(totalExcludedRows)}{" "}
+                  {totalExcludedRows === 1 ? "row" : "rows"}
                 </span>
               </div>
               <ChevronDown
@@ -280,23 +278,23 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
               <section
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide summary table
                 tabIndex={0}
-                aria-label="Bảng tổng hợp các dòng đã loại bỏ"
+                aria-label="Excluded rows summary table"
                 className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
                 <table className="w-full border-separate border-spacing-0 text-xs">
                   <thead className="bg-surface-subtle">
                     <tr>
                       <th className="border-b border-subtle-border px-4 py-2.5 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
-                        Bảng
+                        Table
                       </th>
                       <th className="border-b border-subtle-border px-3 py-2.5 text-right text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
-                        Trùng lặp
+                        Duplicates
                       </th>
                       <th className="border-b border-subtle-border px-3 py-2.5 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
-                        Lý do khác
+                        Other reasons
                       </th>
                       <th className="border-b border-subtle-border px-4 py-2.5 text-right text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
-                        Tổng
+                        Total
                       </th>
                     </tr>
                   </thead>
@@ -326,7 +324,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                                     key={reason}
                                     className="whitespace-nowrap"
                                   >
-                                    {EXCLUDED_REASON_VI[reason] ?? reason}:{" "}
+                                    {EXCLUDED_REASON_EN[reason] ?? reason}:{" "}
                                     <span className="font-mono text-ink tabular-nums">
                                       {formatNumber(cnt)}
                                     </span>

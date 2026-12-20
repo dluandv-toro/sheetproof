@@ -40,7 +40,7 @@ export function DeleteWorkspaceDialog({
       setError(
         err instanceof ApiError
           ? err.detail
-          : "Không thể xóa sổ dữ liệu. Vui lòng thử lại.",
+          : "Failed to delete workspace. Please try again.",
       );
     } finally {
       setDeleting(false);
@@ -59,25 +59,25 @@ export function DeleteWorkspaceDialog({
     >
       <DialogContent className="border-hairline bg-surface p-5 sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold text-ink">
+          <DialogTitle className="flex items-center gap-2 font-serif text-lg font-medium text-ink">
             <AlertTriangle
               className="size-4 shrink-0 text-danger"
               strokeWidth={1.75}
               aria-hidden="true"
             />
-            Xác nhận xóa sổ dữ liệu
+            Delete workspace
           </DialogTitle>
           <DialogDescription className="text-ink-muted">
-            Bạn sắp xóa vĩnh viễn sổ{" "}
+            You are about to permanently delete{" "}
             <span className="rounded bg-recessed px-1.5 py-0.5 font-mono text-xs font-semibold text-ink">
               {workspaceId ?? ""}
             </span>{" "}
-            cùng toàn bộ{" "}
+            along with its{" "}
             <code className="font-mono text-xs text-ink">shop.duckdb</code>,{" "}
             <code className="font-mono text-xs text-ink">meta.json</code>,{" "}
-            <code className="font-mono text-xs text-ink">traps.json</code> và{" "}
+            <code className="font-mono text-xs text-ink">traps.json</code>, and{" "}
             <code className="font-mono text-xs text-ink">rulebook.md</code>.
-            Thao tác này không thể hoàn tác.
+            This action cannot be undone.
           </DialogDescription>
         </DialogHeader>
 
@@ -93,16 +93,16 @@ export function DeleteWorkspaceDialog({
             variant="outline"
             disabled={deleting}
             onClick={() => onOpenChange(false)}
-            className="cursor-pointer bg-surface"
+            className="cursor-pointer rounded-full bg-surface"
           >
-            Hủy
+            Cancel
           </Button>
           <Button
             type="button"
             variant="destructive"
             disabled={deleting}
             onClick={() => void handleConfirm()}
-            className="cursor-pointer bg-danger text-danger-fg hover:bg-danger/90"
+            className="cursor-pointer rounded-full bg-danger text-danger-fg hover:bg-danger/90"
           >
             {deleting ? (
               <>
@@ -111,7 +111,7 @@ export function DeleteWorkspaceDialog({
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                Đang xóa…
+                Deleting…
               </>
             ) : (
               <>
@@ -120,7 +120,7 @@ export function DeleteWorkspaceDialog({
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                Xóa sổ này
+                Delete workspace
               </>
             )}
           </Button>

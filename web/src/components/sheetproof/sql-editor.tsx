@@ -23,7 +23,7 @@ import {
 import { tags } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
 
-const paperLedgerHighlight = HighlightStyle.define([
+const editorialHighlight = HighlightStyle.define([
   { tag: tags.keyword, color: "var(--cm-keyword)", fontWeight: "600" },
   {
     tag: [tags.string, tags.special(tags.string)],
@@ -61,7 +61,7 @@ export function SqlEditor({
   schema,
   insertRequest = null,
   minHeight = "200px",
-  ariaLabel = "Trình soạn thảo SQL chỉ đọc",
+  ariaLabel = "Read-only SQL editor",
 }: SqlEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -94,7 +94,7 @@ export function SqlEditor({
         minHeight,
       },
       "&.cm-focused": {
-        outline: borderless ? "none" : "2px solid var(--status-verified)",
+        outline: borderless ? "none" : "2px solid var(--brand-accent)",
         outlineOffset: "0px",
       },
       ".cm-scroller": {
@@ -144,7 +144,7 @@ export function SqlEditor({
         schema: schemaRef.current,
         upperCaseKeywords: true,
       }),
-      syntaxHighlighting(paperLedgerHighlight),
+      syntaxHighlighting(editorialHighlight),
       theme,
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": ariaLabel }),

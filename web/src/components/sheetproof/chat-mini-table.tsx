@@ -38,7 +38,7 @@ function inferColumnTypes(
   });
 }
 
-/** Metabase-inspired borderless mini-table rendered inline inside chat responses. */
+/** Borderless inline mini-table rendered inside chat responses (static cells, zero cell animation). */
 export function ChatMiniTable({
   columns,
   rows,
@@ -76,7 +76,7 @@ export function ChatMiniTable({
       <section
         // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide tables
         tabIndex={0}
-        aria-label="Bảng kết quả thu gọn"
+        aria-label="Compact result table"
         className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <table className="w-full border-separate border-spacing-0 text-xs">
@@ -104,7 +104,7 @@ export function ChatMiniTable({
                   colSpan={columns.length}
                   className="px-3 py-4 text-center text-xs text-ink-muted"
                 >
-                  0 dòng kết quả.
+                  0 rows returned.
                 </td>
               </tr>
             ) : (
@@ -147,13 +147,13 @@ export function ChatMiniTable({
               onClick={onOpenProof}
               className="cursor-pointer text-left text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Hiển thị {formatNumber(visibleRows.length)} /{" "}
-              {formatNumber(rowCount)} dòng — mở bảng bằng chứng để xem đầy đủ
+              Showing {formatNumber(visibleRows.length)} of{" "}
+              {formatNumber(rowCount)} rows — open SQL Proof for the full table
             </button>
           ) : (
             <span>
-              Hiển thị {formatNumber(visibleRows.length)} /{" "}
-              {formatNumber(rowCount)} dòng — mở bảng bằng chứng để xem đầy đủ
+              Showing {formatNumber(visibleRows.length)} of{" "}
+              {formatNumber(rowCount)} rows — open SQL Proof for the full table
             </span>
           )}
         </div>

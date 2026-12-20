@@ -25,7 +25,7 @@ export default function WorkspaceSqlPage({
     <Suspense
       fallback={
         <div className="min-h-screen bg-canvas p-8 text-sm text-ink-muted">
-          Đang tải SQL Playground…
+          Loading SQL Playground…
         </div>
       }
     >

@@ -102,7 +102,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
       setWsError(
         err instanceof ApiError
           ? err.detail
-          : `Không thể mở sổ dữ liệu ${workspaceId}.`,
+          : `Unable to open workspace ${workspaceId}.`,
       );
     } finally {
       setLoadingWs(false);
@@ -186,26 +186,24 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
       <button
         type="button"
         aria-pressed={mobileSchemaOpen}
-        aria-label="Mở cấu trúc bảng"
+        aria-label="Open schema sidebar"
         onClick={() => setMobileSchemaOpen((prev) => !prev)}
         className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-ink-muted transition-colors hover:bg-recessed/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <PanelLeft className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-        <span className="hidden sm:inline">Cấu trúc bảng</span>
+        <span className="hidden sm:inline">Schema</span>
       </button>
     </div>
   );
 
   const renderSchemaSidebar = (showClose = false) => (
     <div className="flex h-full min-h-0 flex-col bg-surface-subtle">
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-subtle-border px-3">
-        <span className="truncate text-xs font-semibold text-ink">
-          Cấu trúc bảng
-        </span>
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-subtle-border px-3">
+        <span className="truncate text-xs font-semibold text-ink">Schema</span>
         {showClose ? (
           <button
             type="button"
-            aria-label="Đóng cấu trúc bảng"
+            aria-label="Close schema sidebar"
             onClick={() => setMobileSchemaOpen(false)}
             className="cursor-pointer rounded p-0.5 text-ink-muted hover:bg-recessed hover:text-ink"
           >
@@ -217,7 +215,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
               render={
                 <button
                   type="button"
-                  aria-label="Thu gọn cấu trúc bảng"
+                  aria-label="Collapse schema sidebar"
                   aria-pressed={schemaOpen}
                   onClick={() => setSchemaOpen(false)}
                   className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -231,7 +229,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
               />
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={8}>
-              Thu gọn cấu trúc bảng
+              Collapse schema
             </TooltipContent>
           </Tooltip>
         )}
@@ -248,19 +246,18 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
             type="search"
             value={schemaFilter}
             onChange={(e) => setSchemaFilter(e.target.value)}
-            placeholder="Tìm bảng, cột…"
-            aria-label="Tìm bảng hoặc cột"
-            className="h-7 w-full rounded-md border border-hairline bg-surface pr-2 pl-7 text-xs text-ink placeholder:text-ink-muted/70 focus:border-verified focus:outline-none"
+            placeholder="Filter tables, columns…"
+            aria-label="Filter tables or columns"
+            className="h-7 w-full rounded-md border border-hairline bg-surface pr-2 pl-7 text-xs text-ink placeholder:text-ink-muted/70 focus:border-brand-accent focus:outline-none"
           />
         </div>
       </div>
 
       {/* Scrollable schema tree */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-2 text-xs">
-        {/* Main tables group */}
+      <div className="chat-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto p-2 text-xs">
         <div className="space-y-0.5">
           <div className="flex items-center justify-between px-1.5 py-1 text-[11px] font-medium text-ink-muted">
-            <span>Bảng chính</span>
+            <span>Main tables</span>
             <span className="font-mono tabular-nums">
               {formatNumber(filteredMain.length)}
             </span>
@@ -268,7 +265,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
 
           {filteredMain.length === 0 ? (
             <p className="px-2 py-2 text-[11px] text-ink-muted">
-              Không khớp bảng nào.
+              No matching tables.
             </p>
           ) : (
             filteredMain.map((tbl) => {
@@ -292,7 +289,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                     <button
                       type="button"
                       aria-expanded={isExpanded}
-                      aria-label={`Mở cột của bảng ${tbl.name}`}
+                      aria-label={`Toggle columns for ${tbl.name}`}
                       onClick={() => toggleTableExpand(tbl.name)}
                       className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-muted hover:text-ink"
                     >
@@ -306,7 +303,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                     <button
                       type="button"
                       onClick={() => handleSelectTable(tbl.name)}
-                      title={`Nạp SELECT * FROM ${quoteIdent(tbl.name)} LIMIT 20;`}
+                      title={`Load SELECT * FROM ${quoteIdent(tbl.name)} LIMIT 20;`}
                       className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 py-1 pr-1.5 text-left"
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
@@ -338,7 +335,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                           <button
                             type="button"
                             onClick={() => handleInsertColumn(col.name)}
-                            title={`Chèn ${quoteIdent(col.name)} vào editor`}
+                            title={`Insert ${quoteIdent(col.name)} into editor`}
                             className="flex w-full cursor-pointer items-center justify-between gap-1.5 rounded px-1.5 py-0.5 text-left font-mono text-[11px] text-ink-muted transition-colors hover:bg-recessed hover:text-ink"
                           >
                             <span className="truncate">{col.name}</span>
@@ -373,7 +370,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                   aria-hidden="true"
                 />
                 <ArchiveX className="size-3 text-warning" aria-hidden="true" />
-                <span>Dòng đã loại bỏ</span>
+                <span>Excluded rows</span>
               </span>
               <span className="font-mono tabular-nums">
                 {formatNumber(filteredExcluded.length)}
@@ -387,7 +384,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                     <button
                       type="button"
                       onClick={() => handleSelectTable(tbl.name)}
-                      title={`Nạp SELECT * FROM ${quoteIdent(tbl.name)} LIMIT 20;`}
+                      title={`Load SELECT * FROM ${quoteIdent(tbl.name)} LIMIT 20;`}
                       className="flex w-full cursor-pointer items-center justify-between gap-1.5 rounded px-1.5 py-1 text-left transition-colors hover:bg-recessed/70"
                     >
                       <span className="truncate font-mono text-[11px] text-warning">
@@ -412,7 +409,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
       <WorkspaceTopbar
         workspaceId={workspaceId}
         activeView="sql"
-        subtitle={ws ? `${formatNumber(totalRows)} dòng` : null}
+        subtitle={ws ? `${formatNumber(totalRows)} rows` : null}
         semantic={ws?.semantic_layer}
         rightSlot={mobileSchemaToggleBtn}
       />
@@ -424,7 +421,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          Đang mở SQL Playground ({workspaceId})…
+          Opening SQL Playground ({workspaceId})…
         </div>
       ) : wsError || !ws ? (
         <div className="p-6">
@@ -435,11 +432,11 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
               aria-hidden="true"
             />
             <AlertTitle>
-              Không mở được sổ{" "}
+              Unable to open{" "}
               <code className="font-mono text-sm">{workspaceId}</code>
             </AlertTitle>
             <AlertDescription className="text-danger/90">
-              {wsError ?? "Không có dữ liệu trả về."}
+              {wsError ?? "No workspace metadata returned."}
             </AlertDescription>
           </Alert>
         </div>
@@ -448,7 +445,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
           {/* Desktop collapsible Schema Sidebar aligned with its own left toggle */}
           {schemaOpen ? (
             <aside
-              aria-label="Cấu trúc bảng dữ liệu"
+              aria-label="Database schema"
               className="hidden w-56 shrink-0 border-r border-hairline lg:block"
             >
               {renderSchemaSidebar(false)}
@@ -460,7 +457,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                   render={
                     <button
                       type="button"
-                      aria-label="Hiện cấu trúc bảng"
+                      aria-label="Show schema sidebar"
                       aria-pressed={schemaOpen}
                       onClick={() => setSchemaOpen(true)}
                       className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -474,7 +471,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                   />
                 </TooltipTrigger>
                 <TooltipContent side="right" sideOffset={8}>
-                  Hiện cấu trúc bảng
+                  Show schema
                 </TooltipContent>
               </Tooltip>
             </div>
@@ -488,14 +485,14 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
               </div>
               <button
                 type="button"
-                aria-label="Đóng nền Schema"
+                aria-label="Close schema backdrop"
                 onClick={() => setMobileSchemaOpen(false)}
                 className="flex-1 bg-ink/25"
               />
             </div>
           )}
 
-          {/* Full-width Supabase-style SQL Playground */}
+          {/* Full-width SQL Playground */}
           <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
             <SqlPlayground
               workspaceId={workspaceId}

@@ -1,12 +1,12 @@
 /** Single source of truth for parsing and formatting all 8 `src/sqlexec.py:to_answer()` types. */
 
-import type { AbstainReason, ProofResponse } from "./types";
+import type { AbstainReason, ProofResponse } from "./types.ts";
 
-const viNumberFmt = new Intl.NumberFormat("vi-VN", {
+const enNumberFmt = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
 
-const viIntFmt = new Intl.NumberFormat("vi-VN", {
+const enIntFmt = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
 });
 
@@ -44,7 +44,7 @@ export type ParsedAnswer =
   | {
       kind: "boolean";
       value: boolean;
-      formatted: "Có" | "Không";
+      formatted: "Yes" | "No";
     }
   | {
       kind: "date";
@@ -64,8 +64,8 @@ export type ParsedAnswer =
 function fmtNum(value: number): string {
   if (!Number.isFinite(value)) return "—";
   return Number.isInteger(value)
-    ? viIntFmt.format(value)
-    : viNumberFmt.format(value);
+    ? enIntFmt.format(value)
+    : enNumberFmt.format(value);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -83,7 +83,7 @@ function safeJson(value: unknown): string {
 function formatPrimitiveSafe(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "number") return fmtNum(value);
-  if (typeof value === "boolean") return value ? "Có" : "Không";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "string") return value;
   if (Array.isArray(value)) {
     return value.map((item) => formatPrimitiveSafe(item)).join(", ");
@@ -237,7 +237,7 @@ export function parseAnswer(
     return {
       kind: "boolean",
       value: raw,
-      formatted: raw ? "Có" : "Không",
+      formatted: raw ? "Yes" : "No",
     };
   }
 
@@ -296,8 +296,8 @@ export function inferAnswerTypeHint(response: {
 export function formatChatTableSummary(
   parsed: Extract<ParsedAnswer, { kind: "table" }>,
 ): { rowCountText: string; colCountText: string; colPreview: string } {
-  const rowCountText = `${fmtNum(parsed.rowCount)} dòng`;
-  const colCountText = `${fmtNum(parsed.colCount)} cột`;
+  const rowCountText = `${fmtNum(parsed.rowCount)} ${parsed.rowCount === 1 ? "row" : "rows"}`;
+  const colCountText = `${fmtNum(parsed.colCount)} ${parsed.colCount === 1 ? "column" : "columns"}`;
   const colPreview =
     parsed.columns.length === 0
       ? ""
@@ -310,17 +310,21 @@ export function formatChatTableSummary(
 export function formatProofTableHero(
   parsed: Extract<ParsedAnswer, { kind: "table" }>,
 ): string {
-  return `${fmtNum(parsed.rowCount)} dòng · ${fmtNum(parsed.colCount)} cột`;
+  const rLabel = parsed.rowCount === 1 ? "row" : "rows";
+  const cLabel = parsed.colCount === 1 ? "col" : "cols";
+  return `${fmtNum(parsed.rowCount)} ${rLabel} · ${fmtNum(parsed.colCount)} ${cLabel}`;
 }
 
 export function formatArtifactLabel(parsed: ParsedAnswer): string {
   if (parsed.kind === "table") {
-    return `Bảng kết quả · ${fmtNum(parsed.rowCount)} dòng × ${fmtNum(parsed.colCount)} cột`;
+    const rLabel = parsed.rowCount === 1 ? "row" : "rows";
+    const cLabel = parsed.colCount === 1 ? "col" : "cols";
+    return `Result table · ${fmtNum(parsed.rowCount)} ${rLabel} × ${fmtNum(parsed.colCount)} ${cLabel}`;
   }
   if (parsed.kind === "list") {
-    return parsed.totalItems > 0
-      ? `Danh sách · ${fmtNum(parsed.totalItems)} mục`
-      : "Danh sách trống";
+    if (parsed.totalItems === 0) return "Empty list";
+    const itemLabel = parsed.totalItems === 1 ? "item" : "items";
+    return `List · ${fmtNum(parsed.totalItems)} ${itemLabel}`;
   }
   if (
     parsed.kind === "number" ||
@@ -328,12 +332,12 @@ export function formatArtifactLabel(parsed: ParsedAnswer): string {
     parsed.kind === "date" ||
     parsed.kind === "boolean"
   ) {
-    return `Bằng chứng SQL: ${parsed.formatted}`;
+    return `SQL Proof: ${parsed.formatted}`;
   }
   if (parsed.kind === "string" && parsed.formatted.length <= 28) {
-    return `Bằng chứng SQL: ${parsed.formatted}`;
+    return `SQL Proof: ${parsed.formatted}`;
   }
-  return "Bằng chứng SQL";
+  return "SQL Proof";
 }
 
 export function formatVoteAnswerSummary(
@@ -342,12 +346,14 @@ export function formatVoteAnswerSummary(
 ): string {
   const parsed = parseAnswer(raw, typeHint);
   if (parsed.kind === "table") {
-    return `${fmtNum(parsed.rowCount)} dòng × ${fmtNum(parsed.colCount)} cột`;
+    const rLabel = parsed.rowCount === 1 ? "row" : "rows";
+    const cLabel = parsed.colCount === 1 ? "col" : "cols";
+    return `${fmtNum(parsed.rowCount)} ${rLabel} × ${fmtNum(parsed.colCount)} ${cLabel}`;
   }
   if (parsed.kind === "list") {
     return parsed.totalItems === 0
-      ? "Danh sách trống (0 mục)"
-      : `Danh sách (${fmtNum(parsed.totalItems)} mục)`;
+      ? "Empty list (0 items)"
+      : `List (${fmtNum(parsed.totalItems)} ${parsed.totalItems === 1 ? "item" : "items"})`;
   }
   if (parsed.kind === "string") {
     return parsed.formatted.length > 60
@@ -445,8 +451,8 @@ export function describeConsensus(
   const altCount = resp.alternative_proofs?.length ?? 0;
   const altProofsHeading =
     altCount <= 1
-      ? "Luồng SQL tham khảo (1)"
-      : `Các luồng SQL đối lập / tham khảo (${fmtNum(altCount)})`;
+      ? "Reference SQL run (1)"
+      : `Competing & reference SQL runs (${fmtNum(altCount)})`;
 
   if (resp.status === "answered") {
     return {
@@ -455,9 +461,9 @@ export function describeConsensus(
       totalSamples,
       abstainReason: null,
       timelineFragment:
-        totalSamples > 0 ? `đồng thuận ${topVotes}/${totalSamples}` : "",
+        totalSamples > 0 ? `${topVotes}/${totalSamples} consensus` : "",
       heroVotesLabel:
-        totalSamples > 0 ? `${topVotes}/${totalSamples} phiếu (${pct})` : "",
+        totalSamples > 0 ? `${topVotes}/${totalSamples} votes (${pct})` : "",
       bannerTitle: "",
       bannerDetail: "",
       chatNotice: "",
@@ -474,21 +480,21 @@ export function describeConsensus(
         abstainReason,
         timelineFragment:
           totalSamples > 0
-            ? `${topVotes}/${totalSamples} luồng trả rỗng`
-            : "kết quả rỗng",
+            ? `${topVotes}/${totalSamples} empty`
+            : "empty result",
         heroVotesLabel:
           totalSamples > 0
-            ? `${topVotes}/${totalSamples} luồng trả rỗng`
-            : "Kết quả rỗng",
-        bannerTitle: "Không có dữ liệu khớp điều kiện",
+            ? `${topVotes}/${totalSamples} empty`
+            : "Empty result",
+        bannerTitle: "No matching data found",
         bannerDetail:
-          "Các luồng đều trả về kết quả rỗng — không có dữ liệu khớp bộ lọc hoặc khoảng thời gian.",
+          "All SQL streams returned empty results — no records matched the filter values or date range.",
         chatNotice:
-          "Các luồng đều trả về kết quả rỗng — không có dữ liệu khớp bộ lọc hoặc khoảng thời gian.",
+          "All SQL streams returned empty results — no records matched the filter values or date range.",
         altProofsHeading:
           altCount <= 1
-            ? "Luồng SQL tham khảo (1)"
-            : `Các luồng SQL tham khảo (${fmtNum(altCount)})`,
+            ? "Reference SQL run (1)"
+            : `Reference SQL runs (${fmtNum(altCount)})`,
       };
     }
 
@@ -500,21 +506,21 @@ export function describeConsensus(
         abstainReason,
         timelineFragment:
           totalSamples > 0
-            ? `${validVotes}/${totalSamples} luồng hoàn tất (quá giờ)`
-            : "quá thời gian chờ",
+            ? `${validVotes}/${totalSamples} completed (timeout)`
+            : "timed out",
         heroVotesLabel:
           totalSamples > 0
-            ? `${validVotes}/${totalSamples} luồng hoàn tất`
-            : "Quá thời gian chờ",
-        bannerTitle: "Chưa đủ luồng do quá thời gian chờ",
+            ? `${validVotes}/${totalSamples} completed`
+            : "Timed out",
+        bannerTitle: "Insufficient runs due to timeout",
         bannerDetail:
-          "Một phần lượt gọi LLM vượt thời gian chờ nên hệ thống chưa đủ căn cứ để kết luận.",
+          "Some parallel model calls timed out before reaching consensus.",
         chatNotice:
-          "Một phần lượt gọi LLM vượt thời gian chờ — mở thẻ bằng chứng để xem luồng SQL đã chạy.",
+          "Some model calls timed out — open the proof card to inspect the SQL runs that completed.",
         altProofsHeading:
           altCount <= 1
-            ? "Luồng SQL tham khảo (1)"
-            : `Các luồng SQL tham khảo (${fmtNum(altCount)})`,
+            ? "Reference SQL run (1)"
+            : `Reference SQL runs (${fmtNum(altCount)})`,
       };
     }
 
@@ -526,25 +532,25 @@ export function describeConsensus(
         abstainReason,
         timelineFragment:
           totalSamples > 0
-            ? `${validVotes}/${totalSamples} luồng thành công`
-            : "chưa đủ luồng hợp lệ",
+            ? `${validVotes}/${totalSamples} succeeded`
+            : "insufficient valid runs",
         heroVotesLabel:
           totalSamples > 0
-            ? `${validVotes}/${totalSamples} luồng hợp lệ (${pct})`
-            : "Chưa đủ luồng hợp lệ",
-        bannerTitle: "Chưa đủ luồng hợp lệ",
+            ? `${validVotes}/${totalSamples} valid runs (${pct})`
+            : "Insufficient valid runs",
+        bannerTitle: "Insufficient valid runs",
         bannerDetail:
           totalSamples > 0
-            ? `Chỉ ${validVotes}/${totalSamples} luồng thực thi thành công — xem luồng SQL bên dưới để tự kiểm chứng.`
-            : "Chưa đủ luồng SQL thực thi thành công để đối chiếu đồng thuận.",
+            ? `Only ${validVotes}/${totalSamples} SQL runs executed cleanly — inspect the run below to verify.`
+            : "Not enough SQL runs succeeded to confirm consensus.",
         chatNotice:
           totalSamples > 0
-            ? `Chỉ ${validVotes}/${totalSamples} luồng thực thi thành công — mở thẻ bằng chứng để tự kiểm chứng SQL.`
-            : "Chưa đủ luồng SQL thực thi thành công — mở thẻ bằng chứng để kiểm tra.",
+            ? `Only ${validVotes}/${totalSamples} SQL runs succeeded — open the proof card to verify the query.`
+            : "Not enough SQL runs succeeded — open the proof card to inspect.",
         altProofsHeading:
           altCount <= 1
-            ? "Luồng SQL tham khảo (1)"
-            : `Các luồng SQL tham khảo (${fmtNum(altCount)})`,
+            ? "Reference SQL run (1)"
+            : `Reference SQL runs (${fmtNum(altCount)})`,
       };
     }
 
@@ -556,15 +562,15 @@ export function describeConsensus(
       abstainReason: "conflicting",
       timelineFragment:
         totalSamples > 0
-          ? `${topVotes}/${totalSamples} phiếu (chưa đồng thuận)`
-          : `${fmtNum(groups.length)} nhóm kết quả`,
+          ? `${topVotes}/${totalSamples} votes (no consensus)`
+          : `${fmtNum(groups.length)} conflicting results`,
       heroVotesLabel:
         totalSamples > 0
-          ? `${topVotes}/${totalSamples} phiếu (${pct})`
-          : `${fmtNum(groups.length)} nhóm`,
-      bannerTitle: "Chưa đủ đồng thuận",
-      bannerDetail: `Tìm thấy ${fmtNum(groups.length)} nhóm kết quả đối lập nên hệ thống không tự chọn số.`,
-      chatNotice: `Tìm thấy ${fmtNum(groups.length)} nhóm kết quả đối lập — bấm thẻ bằng chứng để so sánh song song.`,
+          ? `${topVotes}/${totalSamples} votes (${pct})`
+          : `${fmtNum(groups.length)} groups`,
+      bannerTitle: "No consensus reached",
+      bannerDetail: `Found ${fmtNum(groups.length)} conflicting result groups — SheetProof refused to guess.`,
+      chatNotice: `Found ${fmtNum(groups.length)} conflicting result groups — open the proof card to compare side by side.`,
       altProofsHeading,
     };
   }
@@ -576,12 +582,12 @@ export function describeConsensus(
     abstainReason: null,
     timelineFragment:
       totalSamples > 0
-        ? `${topVotes}/${totalSamples} phiếu`
+        ? `${topVotes}/${totalSamples} votes`
         : groups.length > 0
-          ? `${fmtNum(groups.length)} nhóm kết quả`
+          ? `${fmtNum(groups.length)} result groups`
           : "",
     heroVotesLabel:
-      totalSamples > 0 ? `${topVotes}/${totalSamples} phiếu (${pct})` : "",
+      totalSamples > 0 ? `${topVotes}/${totalSamples} votes (${pct})` : "",
     bannerTitle: "",
     bannerDetail: "",
     chatNotice: "",
@@ -597,15 +603,15 @@ export function formatVoteGroupRole(
   idx: number,
 ): string {
   if (resp.status === "answered") {
-    return idx === 0 ? "Kết quả chính" : "Phương án khác";
+    return idx === 0 ? "Primary result" : "Alternative";
   }
   const reason = resolveAbstainReason(resp);
-  if (reason === "empty_result") return "Kết quả rỗng";
+  if (reason === "empty_result") return "Empty result";
   if (reason === "insufficient_samples" || reason === "timeout") {
     return (resp.vote_groups?.length ?? 0) === 1
-      ? "Luồng hợp lệ duy nhất"
-      : `Phương án #${idx + 1}`;
+      ? "Only valid run"
+      : `Candidate #${idx + 1}`;
   }
-  if (reason === "conflicting") return `Phương án #${idx + 1}`;
-  return idx === 0 ? "Kết quả chính" : "Phương án khác";
+  if (reason === "conflicting") return `Candidate #${idx + 1}`;
+  return idx === 0 ? "Primary result" : "Alternative";
 }

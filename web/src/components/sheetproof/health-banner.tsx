@@ -39,7 +39,7 @@ export function HealthBanner() {
       setError(
         err instanceof ApiError
           ? err.detail
-          : "Không thể kết nối tới backend API.",
+          : "Unable to connect to the backend API.",
       );
     } finally {
       setLoading(false);
@@ -55,12 +55,12 @@ export function HealthBanner() {
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b border-hairline pb-4">
         <div className="space-y-1">
           <CardTitle className="text-base font-semibold text-ink">
-            Trạng thái kết nối qua proxy Next.js (
+            Proxy health status (
             <code className="font-mono text-sm">/api/health</code>)
           </CardTitle>
           <CardDescription className="text-ink-muted">
-            Mọi request từ trình duyệt đi qua rewrite proxy tới FastAPI để tránh
-            CORS ở môi trường nội bộ.
+            Browser requests route through the Next.js rewrite proxy to FastAPI
+            to avoid local CORS issues.
           </CardDescription>
         </div>
         <Button
@@ -69,25 +69,25 @@ export function HealthBanner() {
           size="sm"
           onClick={() => void loadHealth()}
           disabled={loading}
-          className="cursor-pointer whitespace-nowrap"
+          className="cursor-pointer rounded-full whitespace-nowrap"
         >
           <RefreshCw
             className={`size-4 ${loading ? "animate-spin" : ""}`}
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          Kiểm tra lại
+          Check again
         </Button>
       </CardHeader>
 
       <CardContent className="space-y-4 pt-4">
         <output aria-live="polite" className="sr-only">
           {loading
-            ? "Đang kiểm tra kết nối backend SheetProof."
+            ? "Checking SheetProof backend connection."
             : error
-              ? `Lỗi kết nối: ${error}`
+              ? `Connection error: ${error}`
               : health
-                ? `Đã kết nối backend, có ${health.workspaces_count} sổ dữ liệu.`
+                ? `Connected to backend with ${health.workspaces_count} workspaces.`
                 : ""}
         </output>
 
@@ -98,7 +98,7 @@ export function HealthBanner() {
               strokeWidth={1.75}
               aria-hidden="true"
             />
-            Đang kiểm tra kết nối tới FastAPI…
+            Checking connection to FastAPI…
           </div>
         )}
 
@@ -109,7 +109,7 @@ export function HealthBanner() {
               strokeWidth={1.75}
               aria-hidden="true"
             />
-            <AlertTitle>Chưa kết nối được Backend API</AlertTitle>
+            <AlertTitle>Backend API unavailable</AlertTitle>
             <AlertDescription className="text-danger/90">
               {error}
             </AlertDescription>
@@ -125,7 +125,7 @@ export function HealthBanner() {
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                <span className="whitespace-nowrap">Backend FastAPI</span>
+                <span className="whitespace-nowrap">FastAPI Backend</span>
               </div>
               <p className="mt-1 font-mono text-sm font-semibold text-ink tabular-nums">
                 {health.status.toUpperCase()}
@@ -139,7 +139,7 @@ export function HealthBanner() {
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                <span className="whitespace-nowrap">Mô hình LLM</span>
+                <span className="whitespace-nowrap">LLM Model</span>
               </div>
               <div className="mt-1 flex items-center gap-2">
                 <Badge
@@ -150,7 +150,7 @@ export function HealthBanner() {
                       : "border-warning-border bg-warning-bg text-warning whitespace-nowrap"
                   }
                 >
-                  {health.llm_configured ? "Sẵn sàng" : "Chưa cấu hình"}
+                  {health.llm_configured ? "Ready" : "Not configured"}
                 </Badge>
                 {health.model_name && (
                   <span className="min-w-0 truncate font-mono text-xs text-ink-muted">
@@ -167,21 +167,21 @@ export function HealthBanner() {
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                <span className="whitespace-nowrap">Sổ dữ liệu</span>
+                <span className="whitespace-nowrap">Workspaces</span>
               </div>
               <p className="mt-1 font-mono text-sm font-semibold text-ink tabular-nums">
-                {formatNumber(health.workspaces_count)} sổ
+                {formatNumber(health.workspaces_count)}
               </p>
             </div>
 
             <div className="rounded-md border border-hairline bg-recessed/50 px-3.5 py-3">
               <div className="text-xs font-medium text-ink-muted whitespace-nowrap">
-                Giới hạn chế độ Nhanh
+                Fast mode budget
               </div>
               <p className="mt-1 font-mono text-sm font-semibold text-ink tabular-nums">
                 {health.fast_budget.wave1_samples}+
-                {health.fast_budget.wave2_samples} • max{" "}
-                {health.fast_budget.max_llm_calls} calls •{" "}
+                {health.fast_budget.wave2_samples} · max{" "}
+                {health.fast_budget.max_llm_calls} calls ·{" "}
                 {health.fast_budget.total_timeout_s}s
               </p>
             </div>

@@ -15,6 +15,7 @@ import {
   ShoppingBag,
   TrendingUp,
 } from "lucide-react";
+import { animate, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -38,6 +39,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { getWorkspace } from "@/lib/api";
+import {
+  EDITORIAL_EASE,
+  EDITORIAL_SPRING,
+  fadeUpItem,
+  staggerContainer,
+} from "@/lib/motion";
 import {
   buildHomeSuggestionCards,
   type HomeSuggestionCard,
@@ -79,6 +86,70 @@ function SuggestionIcon({ icon }: { icon: HomeSuggestionIcon }) {
       strokeWidth={1.7}
       aria-hidden="true"
     />
+  );
+}
+
+/** SSR-safe animated count-up strictly for Scene 2 static benchmark KPIs (never live answers). */
+function CountUpMetric({
+  target,
+  active,
+  prefix = "",
+  suffix = "",
+  format = false,
+}: {
+  target: number;
+  active: boolean;
+  prefix?: string;
+  suffix?: string;
+  format?: boolean;
+}) {
+  const reduced = useReducedMotion();
+  const [display, setDisplay] = useState(target);
+
+  useEffect(() => {
+    if (!active) return;
+    if (reduced || target === 0) {
+      setDisplay(target);
+      return;
+    }
+    const controls = animate(0, target, {
+      duration: 0.75,
+      ease: EDITORIAL_EASE,
+      onUpdate: (latest) => setDisplay(Math.round(latest)),
+    });
+    return () => controls.stop();
+  }, [active, reduced, target]);
+
+  const text = format
+    ? new Intl.NumberFormat("en-US").format(display)
+    : String(display);
+  return (
+    <>
+      {prefix}
+      {text}
+      {suffix}
+    </>
+  );
+}
+
+const CONTOUR_PATHS = [
+  "M-40 175 C 160 110, 360 225, 580 140 S 940 70, 1240 135",
+  "M-40 148 C 190 85, 380 198, 610 114 S 970 48, 1240 110",
+  "M-40 120 C 210 60, 410 170, 640 88 S 995 26, 1240 86",
+  "M-40 94 C 240 36, 445 142, 680 62 S 1020 8, 1240 62",
+  "M-40 68 C 265 14, 480 115, 720 38 S 1045 -8, 1240 40",
+  "M-40 44 C 290 -6, 515 88, 760 18 S 1070 -20, 1240 20",
+];
+
+function EditorialEyebrow({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full border border-hairline bg-warm-tint/70 px-3 py-1 text-[11px] font-medium text-brand-accent">
+      <span
+        className="size-1.5 rounded-full bg-brand-accent"
+        aria-hidden="true"
+      />
+      {label}
+    </span>
   );
 }
 
@@ -173,8 +244,6 @@ export function WorkspaceHome() {
     };
   }, [setSidebarHidden]);
 
-  // Non-passive wheel listener for smooth thresholded 2-scene transitions
-  // without trapping scroll inside Scene 2 on short laptops.
   useEffect(() => {
     const stageEl = stageRef.current;
     if (!stageEl) return;
@@ -255,7 +324,6 @@ export function WorkspaceHome() {
     };
   }, [switchScene]);
 
-  // Keyboard shortcuts (Escape / Page / Arrow keys outside inputs).
   useEffect(() => {
     function handleWindowKeyDown(e: globalThis.KeyboardEvent) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -398,7 +466,6 @@ export function WorkspaceHome() {
     onTranscript: handleHomeTranscript,
   });
 
-  // Load schema-grounded suggestion cards for the selected workspace (zero hardcoded dev_001).
   useEffect(() => {
     if (!activeWsId) {
       setCards([]);
@@ -473,31 +540,43 @@ export function WorkspaceHome() {
           introOpen ? "-translate-y-full" : "translate-y-0"
         }`}
       >
-        {/* Scene 1: centered chat prompt with bottom-pinned discovery cue */}
+        {/* Scene 1: Editorial warm canvas with staggered entrance (no grid background) */}
         <section
           ref={chatSceneRef}
-          aria-label="Đặt câu hỏi trên sổ dữ liệu"
+          aria-label="Ask questions on your spreadsheet workspace"
           aria-hidden={introOpen || undefined}
           inert={introOpen || undefined}
-          className="bg-ledger-grid h-full w-full overflow-y-auto"
+          className="h-full w-full overflow-y-auto bg-canvas"
         >
           <div className="flex min-h-full flex-col items-center px-4 py-5 sm:px-8">
-            {/* Optical balance spacer matching bottom discovery trigger */}
             <div className="h-7 shrink-0" aria-hidden="true" />
             <div className="flex-1" aria-hidden="true" />
 
-            <div className="w-full max-w-2xl space-y-5">
-              <h1 className="text-center text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">
-                Bạn muốn kiểm chứng số liệu gì?
-              </h1>
+            <motion.div
+              variants={staggerContainer}
+              initial="hidden"
+              animate="visible"
+              className="w-full max-w-2xl space-y-5"
+            >
+              <motion.div variants={fadeUpItem} className="flex justify-center">
+                <EditorialEyebrow label="Read-only DuckDB · SQL Proof" />
+              </motion.div>
 
-              {/* Claude-clean floating prompt box */}
-              <form
+              <motion.h1
+                variants={fadeUpItem}
+                className="text-center font-serif text-3xl font-normal tracking-[-0.02em] text-ink sm:text-[40px] sm:leading-[1.14]"
+              >
+                What would you like to{" "}
+                <em className="italic text-brand-accent">verify</em>?
+              </motion.h1>
+
+              <motion.form
+                variants={fadeUpItem}
                 onSubmit={handleFormSubmit}
-                className="rounded-2xl border border-hairline bg-surface shadow-[var(--shadow-composer)] transition-colors focus-within:border-ink/35"
+                className="rounded-2xl border border-hairline bg-surface shadow-[var(--shadow-composer)] transition-colors focus-within:border-brand-accent/45"
               >
                 <label htmlFor="home-ask-input" className="sr-only">
-                  Câu hỏi tiếng Việt
+                  Ask a question
                 </label>
                 <textarea
                   id="home-ask-input"
@@ -513,27 +592,26 @@ export function WorkspaceHome() {
                   rows={3}
                   placeholder={
                     workspaces.length > 0
-                      ? "Đặt câu hỏi tiếng Việt trên sổ bán hàng…"
-                      : "Tải lên file Excel/CSV bán hàng để bắt đầu hỏi đáp…"
+                      ? "Ask in English or Vietnamese on your sales ledger…"
+                      : "Upload an Excel or CSV file to start asking questions…"
                   }
-                  className="w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
+                  className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-3">
                   {dictate.state !== "idle" ? (
                     <DictateWaveformBar dictate={dictate} />
                   ) : (
                     <>
-                      {/* Left: + Upload + workspace selector */}
                       <div className="flex min-w-0 items-center gap-2">
                         <Tooltip>
                           <TooltipTrigger
                             render={
                               <button
                                 type="button"
-                                aria-label="Tải sổ mới"
+                                aria-label="New workspace"
                                 onClick={openUpload}
-                                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               />
                             }
                           >
@@ -544,7 +622,7 @@ export function WorkspaceHome() {
                             />
                           </TooltipTrigger>
                           <TooltipContent side="bottom">
-                            Tải sổ mới
+                            New workspace
                           </TooltipContent>
                         </Tooltip>
 
@@ -556,7 +634,7 @@ export function WorkspaceHome() {
                               aria-hidden="true"
                             />
                             <label htmlFor="home-ws-select" className="sr-only">
-                              Chọn sổ dữ liệu
+                              Select workspace
                             </label>
                             <select
                               id="home-ws-select"
@@ -577,34 +655,37 @@ export function WorkspaceHome() {
                         )}
                       </div>
 
-                      {/* Right: Nhanh | Sâu toggle + Dictate mic + send arrow */}
                       <div className="flex shrink-0 items-center gap-2">
-                        <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
-                          <legend className="sr-only">Chế độ suy luận</legend>
-                          <button
-                            type="button"
-                            aria-pressed={mode === "fast"}
-                            onClick={() => setMode("fast")}
-                            className={`cursor-pointer rounded px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
-                              mode === "fast"
-                                ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
-                                : "text-ink-muted hover:text-ink"
-                            }`}
-                          >
-                            Nhanh
-                          </button>
-                          <button
-                            type="button"
-                            aria-pressed={mode === "thorough"}
-                            onClick={() => setMode("thorough")}
-                            className={`cursor-pointer rounded px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
-                              mode === "thorough"
-                                ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
-                                : "text-ink-muted hover:text-ink"
-                            }`}
-                          >
-                            Sâu
-                          </button>
+                        <fieldset className="inline-flex items-center rounded-full border border-subtle-border bg-recessed/75 p-0.5 text-xs">
+                          <legend className="sr-only">Inference mode</legend>
+                          {(["fast", "thorough"] as const).map((m) => {
+                            const active = mode === m;
+                            return (
+                              <button
+                                key={m}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setMode(m)}
+                                className={`relative cursor-pointer rounded-full px-3 py-0.5 font-medium whitespace-nowrap transition-colors ${
+                                  active
+                                    ? "text-ink"
+                                    : "text-ink-muted hover:text-ink"
+                                }`}
+                              >
+                                {active && (
+                                  <motion.span
+                                    layoutId="home-mode-pill"
+                                    transition={EDITORIAL_SPRING}
+                                    aria-hidden="true"
+                                    className="absolute inset-0 rounded-full bg-surface shadow-[var(--shadow-pill)]"
+                                  />
+                                )}
+                                <span className="relative z-10">
+                                  {m === "fast" ? "Fast" : "Deep"}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </fieldset>
 
                         <DictateMicTrigger
@@ -614,9 +695,9 @@ export function WorkspaceHome() {
 
                         <button
                           type="submit"
-                          aria-label="Gửi câu hỏi"
+                          aria-label="Send question"
                           disabled={workspaces.length > 0 && !question.trim()}
-                          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <CornerDownLeft
                             className="size-3.5"
@@ -628,7 +709,7 @@ export function WorkspaceHome() {
                     </>
                   )}
                 </div>
-              </form>
+              </motion.form>
 
               {dictateError && (
                 <p
@@ -639,17 +720,20 @@ export function WorkspaceHome() {
                 </p>
               )}
 
-              {/* Stripe Sigma–inspired 4 compact suggestion cards (reserved min-h prevents layout shift) */}
-              <div className="min-h-[112px] space-y-3">
+              {/* 4 compact schema-grounded suggestion cards */}
+              <motion.div
+                variants={fadeUpItem}
+                className="min-h-[112px] space-y-3"
+              >
                 {!loadingWorkspaces && workspaces.length === 0 ? (
                   <div className="flex justify-center pt-2">
                     <button
                       type="button"
                       onClick={openUpload}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-1.5 text-xs font-medium text-verified shadow-xs transition-colors hover:border-verified/60 hover:bg-verified-bg/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Plus className="size-3.5" aria-hidden="true" />
-                      Tải sổ Excel/CSV đầu tiên
+                      Upload your first Excel/CSV
                     </button>
                   </div>
                 ) : loadingCards && cards.length === 0 ? (
@@ -669,7 +753,7 @@ export function WorkspaceHome() {
                           key={card.question}
                           type="button"
                           onClick={() => navigateToAsk(card.question)}
-                          className="flex min-h-[88px] cursor-pointer flex-col justify-between gap-2 rounded-xl border border-hairline bg-surface/90 p-3 text-left transition-colors hover:border-ink/30 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="flex min-h-[88px] cursor-pointer flex-col justify-between gap-2 rounded-xl border border-hairline bg-surface p-3 text-left transition-colors hover:border-brand-accent/40 hover:bg-warm-tint/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <SuggestionIcon icon={card.icon} />
                           <span className="line-clamp-2 text-xs leading-snug text-ink">
@@ -680,24 +764,26 @@ export function WorkspaceHome() {
                     </div>
                     {activeWsId && (
                       <p className="text-center text-xs text-ink-muted">
-                        Hoặc{" "}
+                        Or{" "}
                         <Link
                           href={`/workspaces/${encodeURIComponent(activeWsId)}/sql`}
-                          className="font-medium text-verified hover:underline"
+                          className="font-medium text-brand-accent underline-offset-4 hover:underline"
                         >
-                          tự viết SQL
+                          write your own SQL
                         </Link>
                       </p>
                     )}
                   </>
                 ) : null}
-              </div>
+              </motion.div>
 
-              {/* Ultra-thin single footnote */}
-              <p className="text-center text-[11px] text-ink-muted/80">
-                DuckDB 2.0 chỉ đọc · Mọi câu trả lời đều kèm bằng chứng SQL.
-              </p>
-            </div>
+              <motion.p
+                variants={fadeUpItem}
+                className="text-center text-[11px] text-ink-muted/80"
+              >
+                Read-only DuckDB 2.0 · Every answer backed by SQL proof.
+              </motion.p>
+            </motion.div>
 
             <div className="flex-1" aria-hidden="true" />
 
@@ -705,20 +791,20 @@ export function WorkspaceHome() {
               <button
                 type="button"
                 onClick={() => switchScene("intro")}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs text-ink-muted transition-colors hover:bg-surface/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1 text-xs text-ink-muted transition-colors hover:bg-surface/80 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span>Tìm hiểu cách SheetProof kiểm chứng</span>
+                <span>See how SheetProof verifies</span>
                 <ArrowDown className="size-3.5" aria-hidden="true" />
               </button>
             </div>
           </div>
         </section>
 
-        {/* Scene 2: full-width intro stage (sidebar hidden on desktop) */}
+        {/* Scene 2: Full-width editorial intro with animated contour SVG & KPI count-up */}
         <section
           id="how-it-works"
           ref={introSceneRef}
-          aria-label="Giới thiệu cách SheetProof kiểm chứng"
+          aria-label="How SheetProof verifies answers"
           aria-hidden={!introOpen || undefined}
           inert={!introOpen || undefined}
           onScroll={handleIntroScroll}
@@ -729,181 +815,241 @@ export function WorkspaceHome() {
               <button
                 type="button"
                 onClick={() => switchScene("chat")}
-                className="hidden cursor-pointer items-center gap-2 rounded-md text-sm font-semibold tracking-tight text-ink transition-colors hover:text-verified focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex"
+                className="hidden cursor-pointer items-center gap-2 rounded-md text-ink transition-colors hover:text-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex"
               >
                 <FileSpreadsheet
-                  className="size-4 shrink-0 text-verified"
+                  className="size-4 shrink-0 text-brand-accent"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                <span>SheetProof</span>
+                <span className="font-serif text-[16px] font-medium tracking-[-0.015em]">
+                  SheetProof
+                </span>
               </button>
 
               <span className="truncate text-xs font-medium text-ink-muted lg:hidden">
-                Cách SheetProof kiểm chứng
+                How SheetProof verifies
               </span>
 
               <button
                 type="button"
                 onClick={() => switchScene("chat")}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-verified/60 hover:text-verified focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3.5 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ArrowUp className="size-3.5" aria-hidden="true" />
-                <span>Quay lại hỏi đáp</span>
+                <span>Back to Q&amp;A</span>
               </button>
             </div>
           </div>
 
-          <div className="mx-auto max-w-4xl space-y-14 px-4 py-12 sm:px-8 sm:py-14">
-            {/* 1. 3-step verification flow */}
-            <section className="space-y-6">
-              <div className="space-y-1.5">
-                <p className="text-xs font-medium text-verified">
-                  Quy trình kiểm chứng
-                </p>
-                <h2
-                  ref={introHeadingRef}
-                  tabIndex={-1}
-                  className="text-xl font-semibold tracking-tight text-ink outline-none sm:text-2xl"
-                >
-                  Từ file Excel thô đến con số có thể kiểm toán
-                </h2>
-              </div>
+          <div className="relative overflow-x-clip">
+            {/* Subtle inline topographic contour SVG behind Scene 2 header */}
+            <svg
+              viewBox="0 0 1200 220"
+              fill="none"
+              preserveAspectRatio="xMidYMin slice"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-56 w-full select-none text-brand-accent/18"
+            >
+              {CONTOUR_PATHS.map((d, idx) => (
+                <motion.path
+                  key={d}
+                  d={d}
+                  stroke="currentColor"
+                  strokeWidth="1"
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={
+                    introOpen
+                      ? { pathLength: 1, opacity: 1 }
+                      : { pathLength: 0, opacity: 0 }
+                  }
+                  transition={{
+                    pathLength: {
+                      duration: 1.1,
+                      delay: idx * 0.08,
+                      ease: EDITORIAL_EASE,
+                    },
+                    opacity: { duration: 0.4, delay: idx * 0.08 },
+                  }}
+                />
+              ))}
+            </svg>
 
-              <div className="grid gap-4 sm:grid-cols-3">
-                <article className="space-y-2 rounded-lg border border-hairline bg-surface p-5">
-                  <div className="inline-flex size-8 items-center justify-center rounded-md bg-verified-bg text-verified">
-                    <ShieldCheck className="size-4" aria-hidden="true" />
+            <motion.div
+              variants={staggerContainer}
+              initial="hidden"
+              animate={introOpen ? "visible" : "hidden"}
+              className="relative mx-auto max-w-4xl space-y-14 px-4 py-12 sm:px-8 sm:py-16"
+            >
+              {/* 1. Verification pipeline */}
+              <motion.section variants={fadeUpItem} className="space-y-6">
+                <div className="space-y-2.5">
+                  <EditorialEyebrow label="Verification pipeline" />
+                  <h2
+                    ref={introHeadingRef}
+                    tabIndex={-1}
+                    className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink outline-none sm:text-[32px] sm:leading-tight"
+                  >
+                    From raw spreadsheets to{" "}
+                    <em className="italic text-brand-accent">auditable</em>{" "}
+                    numbers
+                  </h2>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <motion.article
+                    variants={fadeUpItem}
+                    className="space-y-2.5 rounded-xl border border-hairline bg-surface p-5"
+                  >
+                    <div className="inline-flex size-8 items-center justify-center rounded-full bg-verified-bg text-verified">
+                      <ShieldCheck className="size-4" aria-hidden="true" />
+                    </div>
+                    <h3 className="text-sm font-semibold text-ink">
+                      1. Ingest &amp; 0-LLM trap scan
+                    </h3>
+                    <p className="text-xs leading-relaxed text-ink-muted">
+                      Non-destructively isolates totals, footers, and duplicate
+                      rows into{" "}
+                      <code className="font-mono text-[11px]">__excluded</code>{" "}
+                      with full file, sheet, and row provenance.
+                    </p>
+                  </motion.article>
+
+                  <motion.article
+                    variants={fadeUpItem}
+                    className="space-y-2.5 rounded-xl border border-hairline bg-surface p-5"
+                  >
+                    <div className="inline-flex size-8 items-center justify-center rounded-full bg-info-bg text-info">
+                      <Scale className="size-4" aria-hidden="true" />
+                    </div>
+                    <h3 className="text-sm font-semibold text-ink">
+                      2. Multi-run SQL &amp; voting
+                    </h3>
+                    <p className="text-xs leading-relaxed text-ink-muted">
+                      Generates independent DuckDB queries, repairs syntax
+                      errors, and checks strict consensus; abstains rather than
+                      guessing when streams disagree.
+                    </p>
+                  </motion.article>
+
+                  <motion.article
+                    variants={fadeUpItem}
+                    className="space-y-2.5 rounded-xl border border-hairline bg-surface p-5"
+                  >
+                    <div className="inline-flex size-8 items-center justify-center rounded-full bg-warm-tint text-brand-accent">
+                      <Database className="size-4" aria-hidden="true" />
+                    </div>
+                    <h3 className="text-sm font-semibold text-ink">
+                      3. SQL proof &amp; evidence table
+                    </h3>
+                    <p className="text-xs leading-relaxed text-ink-muted">
+                      Every answer ships with exact read-only SQL, an exportable
+                      UTF-8 BOM CSV table, and one-click handoff to the SQL
+                      Playground.
+                    </p>
+                  </motion.article>
+                </div>
+              </motion.section>
+
+              {/* 2. Verified metrics (static benchmarks with count-up) */}
+              <motion.section variants={fadeUpItem} className="space-y-6">
+                <div className="space-y-2.5">
+                  <EditorialEyebrow label="Verified benchmarks" />
+                  <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink sm:text-[32px] sm:leading-tight">
+                    Measured speed and data integrity
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-xl border border-hairline bg-surface p-4">
+                    <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
+                      <CountUpMetric
+                        target={10}
+                        active={introOpen}
+                        prefix="<"
+                        suffix="ms"
+                      />
+                    </p>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      DuckDB query execution on 90K-row ledgers
+                    </p>
                   </div>
-                  <h3 className="text-sm font-semibold text-ink">
-                    1. Tải sổ &amp; quét bẫy 0-LLM
-                  </h3>
-                  <p className="text-xs leading-relaxed text-ink-muted">
-                    Tách phi phá hủy dòng tổng cộng, footer, dòng trùng lặp sang{" "}
-                    <code className="font-mono text-[11px]">__excluded</code>{" "}
-                    (giữ nguyên vết file, sheet, số dòng).
-                  </p>
-                </article>
-
-                <article className="space-y-2 rounded-lg border border-hairline bg-surface p-5">
-                  <div className="inline-flex size-8 items-center justify-center rounded-md bg-info-bg text-info">
-                    <Scale className="size-4" aria-hidden="true" />
+                  <div className="rounded-xl border border-hairline bg-surface p-4">
+                    <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
+                      <CountUpMetric target={3000} active={introOpen} format />
+                    </p>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Formatted outputs verified through{" "}
+                      <code className="font-mono text-[10px]">answer.ts</code>
+                    </p>
                   </div>
-                  <h3 className="text-sm font-semibold text-ink">
-                    2. Đa luồng SQL &amp; đồng thuận
-                  </h3>
-                  <p className="text-xs leading-relaxed text-ink-muted">
-                    Sinh nhiều truy vấn DuckDB độc lập, tự sửa lỗi và bỏ phiếu
-                    chặt chẽ; khi các luồng mâu thuẫn sẽ chủ động từ chối đoán
-                    số.
-                  </p>
-                </article>
-
-                <article className="space-y-2 rounded-lg border border-hairline bg-surface p-5">
-                  <div className="inline-flex size-8 items-center justify-center rounded-md bg-warning-bg text-warning">
-                    <Database className="size-4" aria-hidden="true" />
+                  <div className="rounded-xl border border-hairline bg-surface p-4">
+                    <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
+                      <CountUpMetric
+                        target={100}
+                        active={introOpen}
+                        suffix="%"
+                      />
+                    </p>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Answers paired with executable SQL &amp; provenance
+                    </p>
                   </div>
-                  <h3 className="text-sm font-semibold text-ink">
-                    3. Bằng chứng SQL &amp; bảng đối chiếu
-                  </h3>
-                  <p className="text-xs leading-relaxed text-ink-muted">
-                    Mọi đáp án đều kèm câu SQL gốc, bảng kết quả có thể xuất CSV
-                    (UTF-8 BOM) và mở lại trực tiếp trong SQL Playground.
-                  </p>
-                </article>
-              </div>
-            </section>
-
-            {/* 2. Verified metrics */}
-            <section className="space-y-6">
-              <div className="space-y-1.5">
-                <p className="text-xs font-medium text-verified">
-                  Số liệu kiểm chứng thực tế
-                </p>
-                <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
-                  Minh bạch tốc độ thực thi lẫn độ an toàn dữ liệu
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-lg border border-hairline bg-surface p-4">
-                  <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
-                    &lt;10ms
-                  </p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Thực thi truy vấn DuckDB trên sổ 90K dòng
-                  </p>
-                </div>
-                <div className="rounded-lg border border-hairline bg-surface p-4">
-                  <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
-                    3.000
-                  </p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Mẫu định dạng kiểm thử qua{" "}
-                    <code className="font-mono text-[10px]">answer.ts</code> (0
-                    lỗi)
-                  </p>
-                </div>
-                <div className="rounded-lg border border-hairline bg-surface p-4">
-                  <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
-                    100%
-                  </p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Câu trả lời kèm SQL gốc &amp; vết dòng nguồn
-                  </p>
-                </div>
-                <div className="rounded-lg border border-hairline bg-surface p-4">
-                  <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
-                    0
-                  </p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Ghi đè dữ liệu gốc hoặc rulebook nghiệp vụ
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            {/* 3. Read-only safety + CTA back to prompt */}
-            <section className="space-y-6">
-              <div className="space-y-1.5">
-                <p className="text-xs font-medium text-verified">
-                  Nguyên tắc an toàn
-                </p>
-                <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
-                  Khóa cứng ngân sách gọi mô hình và quyền chỉ đọc
-                </h2>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5 rounded-lg border border-hairline bg-surface p-5">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                    <Lock className="size-4 text-verified" aria-hidden="true" />
-                    <span>Guard 1 — Ngân sách &amp; Timeout cứng</span>
+                  <div className="rounded-xl border border-hairline bg-surface p-4">
+                    <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
+                      <CountUpMetric target={0} active={introOpen} />
+                    </p>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Silent edits to source sheets or rulebooks
+                    </p>
                   </div>
-                  <p className="text-xs leading-relaxed text-ink-muted">
-                    Chế độ Nhanh khóa cứng tối đa lượt gọi LLM, số vòng tự sửa
-                    SQL và thời gian chờ để phản hồi ổn định, không treo phiên.
-                  </p>
+                </div>
+              </motion.section>
+
+              {/* 3. Safety guardrails */}
+              <motion.section variants={fadeUpItem} className="space-y-6">
+                <div className="space-y-2.5">
+                  <EditorialEyebrow label="Safety guardrails" />
+                  <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink sm:text-[32px] sm:leading-tight">
+                    Hard budgets and read-only execution
+                  </h2>
                 </div>
 
-                <div className="space-y-1.5 rounded-lg border border-hairline bg-surface p-5">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                    <ShieldCheck
-                      className="size-4 text-verified"
-                      aria-hidden="true"
-                    />
-                    <span>Guard 2 — DuckDB 2.0 Read-Only Sandbox</span>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5 rounded-xl border border-hairline bg-surface p-5">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <Lock
+                        className="size-4 text-verified"
+                        aria-hidden="true"
+                      />
+                      <span>Guard 1 — Hard call &amp; timeout caps</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-ink-muted">
+                      Fast mode enforces strict caps on LLM calls, SQL repair
+                      retries, and wall-clock timeouts so interactive sessions
+                      stay predictable.
+                    </p>
                   </div>
-                  <p className="text-xs leading-relaxed text-ink-muted">
-                    Mở cơ sở dữ liệu chỉ đọc, chặn tuyệt đối lệnh ghi,{" "}
-                    <code className="font-mono text-[11px]">ATTACH</code>,{" "}
-                    <code className="font-mono text-[11px]">COPY</code>,{" "}
-                    <code className="font-mono text-[11px]">LOAD</code> và đọc
-                    file hệ thống.
-                  </p>
+
+                  <div className="space-y-1.5 rounded-xl border border-hairline bg-surface p-5">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <ShieldCheck
+                        className="size-4 text-verified"
+                        aria-hidden="true"
+                      />
+                      <span>Guard 2 — DuckDB 2.0 read-only sandbox</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-ink-muted">
+                      Opens databases strictly read-only, blocking writes,{" "}
+                      <code className="font-mono text-[11px]">ATTACH</code>,{" "}
+                      <code className="font-mono text-[11px]">COPY</code>,{" "}
+                      <code className="font-mono text-[11px]">LOAD</code>, and
+                      direct filesystem scans.
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </section>
+              </motion.section>
+            </motion.div>
           </div>
         </section>
       </div>

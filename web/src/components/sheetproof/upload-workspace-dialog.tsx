@@ -14,6 +14,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { type DragEvent, type FormEvent, useId, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, createWorkspace, UploadAbortedError } from "@/lib/api";
+import { EDITORIAL_EASE } from "@/lib/motion";
 import type { WorkspaceDetail } from "@/lib/types";
 import { computePerFileProgress } from "@/lib/upload-progress";
 
@@ -40,7 +42,7 @@ type FileRole = "data" | "rulebook" | "calendar" | "readme";
 
 const ROLE_META: Record<FileRole, { label: string; dotClass: string }> = {
   data: {
-    label: "Dữ liệu",
+    label: "Sales data",
     dotClass: "bg-verified",
   },
   rulebook: {
@@ -48,11 +50,11 @@ const ROLE_META: Record<FileRole, { label: string; dotClass: string }> = {
     dotClass: "bg-info",
   },
   calendar: {
-    label: "Lịch ngày lễ",
+    label: "Calendar",
     dotClass: "bg-warning",
   },
   readme: {
-    label: "Tài liệu sổ",
+    label: "Notes",
     dotClass: "bg-ink-muted/60",
   },
 };
@@ -60,7 +62,7 @@ const ROLE_META: Record<FileRole, { label: string; dotClass: string }> = {
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2).replace(".", ",")} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function getExt(name: string): string {
@@ -173,13 +175,13 @@ export function UploadWorkspaceDialog({
   const wsIdError =
     wsIdTrimmed.length > 0 &&
     (wsIdTrimmed.includes("..") || !WORKSPACE_ID_RE.test(wsIdTrimmed))
-      ? "Mã sổ chỉ gồm chữ, số, '.', '-', '_' (tối đa 64 ký tự, không chứa '..')."
+      ? "Use letters, digits, '.', '-', or '_' (max 64 chars, no '..')."
       : null;
 
   const filesError = !hasTabular
-    ? "Cần ít nhất một file dữ liệu (.xlsx, .csv, .db, .sqlite)."
+    ? "Attach at least one data file (.xlsx, .csv, .db, .sqlite)."
     : exceedsSizeLimit
-      ? `Tổng dung lượng ${formatBytes(totalBytes)} vượt giới hạn 50 MB.`
+      ? `Total size ${formatBytes(totalBytes)} exceeds the 50 MB limit.`
       : null;
 
   const showFilesError = Boolean((submitted || touched.files) && filesError);
@@ -203,7 +205,7 @@ export function UploadWorkspaceDialog({
     for (const file of list) {
       const role = classifyFileRole(file);
       if (!role) {
-        notices.push(`Đã bỏ qua định dạng không hỗ trợ: ${file.name}`);
+        notices.push(`Skipped unsupported file type: ${file.name}`);
         continue;
       }
       if (role === "data") {
@@ -222,14 +224,14 @@ export function UploadWorkspaceDialog({
       } else if (role === "rulebook") {
         if (nextRulebook && nextRulebook.name !== file.name) {
           notices.push(
-            `Chỉ hỗ trợ 1 file Rulebook — đã giữ file mới nhất: ${file.name}`,
+            `Only one rulebook file supported — kept latest: ${file.name}`,
           );
         }
         nextRulebook = file;
       } else if (role === "calendar") {
         if (nextCalendar && nextCalendar.name !== file.name) {
           notices.push(
-            `Chỉ hỗ trợ 1 file Lịch ngày lễ — đã giữ file mới nhất: ${file.name}`,
+            `Only one calendar file supported — kept latest: ${file.name}`,
           );
         }
         nextCalendar = file;
@@ -320,7 +322,6 @@ export function UploadWorkspaceDialog({
 
     if (filesError || wsIdError) return;
 
-    // Append in exact `allEntries` order for 1:1 sequential per-file progress mapping.
     const fd = new FormData();
     for (const f of dataFiles) {
       fd.append("files", f);
@@ -372,7 +373,7 @@ export function UploadWorkspaceDialog({
       if (err instanceof ApiError) {
         setServerError(err.detail);
       } else {
-        setServerError("Không thể tải sổ dữ liệu lên. Vui lòng thử lại.");
+        setServerError("Failed to upload workspace. Please try again.");
       }
     } finally {
       if (abortRef.current === controller) {
@@ -386,15 +387,14 @@ export function UploadWorkspaceDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleCancelOrClose}>
-      {/* Vercel / Linear–style unified import dialog */}
       <DialogContent className="max-h-[90vh] gap-0 overflow-hidden border-hairline bg-surface p-0 sm:max-w-lg">
         <DialogHeader className="border-b border-subtle-border px-5 py-4">
-          <DialogTitle className="text-base font-semibold text-ink">
-            Tải sổ dữ liệu mới
+          <DialogTitle className="font-serif text-xl font-medium text-ink">
+            Create workspace
           </DialogTitle>
           <DialogDescription className="text-xs text-ink-muted">
-            Thả cùng lúc file bán hàng, rulebook hoặc lịch ngày lễ — hệ thống tự
-            nhận diện vai trò.
+            Drop sales spreadsheets, rulebooks, or holiday calendars together —
+            roles are detected automatically.
           </DialogDescription>
         </DialogHeader>
 
@@ -407,7 +407,7 @@ export function UploadWorkspaceDialog({
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                <AlertTitle>Không thể tạo sổ dữ liệu</AlertTitle>
+                <AlertTitle>Unable to create workspace</AlertTitle>
                 <AlertDescription className="text-danger/90">
                   {serverError}
                 </AlertDescription>
@@ -425,12 +425,12 @@ export function UploadWorkspaceDialog({
                 }}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handleDrop}
-                className={`flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-4 py-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   showFilesError
                     ? "border-danger bg-danger-bg/40"
                     : isDragging
                       ? "border-verified bg-verified-bg/60"
-                      : "border-hairline bg-surface-subtle hover:border-ink/25 hover:bg-recessed/40"
+                      : "border-hairline bg-surface-subtle hover:border-brand-accent/40 hover:bg-warm-tint/35"
                 }`}
               >
                 <Upload
@@ -439,11 +439,11 @@ export function UploadWorkspaceDialog({
                   aria-hidden="true"
                 />
                 <span className="text-sm font-medium text-ink">
-                  Kéo thả file vào đây hoặc nhấn để chọn
+                  Drop files here or click to browse
                 </span>
                 <span className="text-[11px] text-ink-muted">
-                  .xlsx · .csv · .sqlite / .db · rulebook.md · calendar.csv (tối
-                  đa 50 MB)
+                  .xlsx · .csv · .sqlite / .db · rulebook.md · calendar.csv (max
+                  50 MB)
                 </span>
               </button>
 
@@ -463,83 +463,91 @@ export function UploadWorkspaceDialog({
 
               {allEntries.length > 0 && (
                 <ul className="chat-scrollbar max-h-56 divide-y divide-subtle-border overflow-y-auto border-y border-subtle-border">
-                  {allEntries.map((entry, idx) => {
-                    const meta = ROLE_META[entry.role];
-                    const fp = progressSnapshot.files[idx] ?? {
-                      percent: 0,
-                      status: "queued" as const,
-                    };
-                    const RoleIcon =
-                      entry.role === "data"
-                        ? FileSpreadsheet
-                        : entry.role === "calendar"
-                          ? CalendarDays
-                          : FileText;
-                    return (
-                      <li
-                        key={`${entry.role}-${entry.file.name}-${entry.file.size}-${entry.index}`}
-                        className="group relative flex items-center justify-between gap-3 py-2 pr-1 text-xs"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <RoleIcon
-                            className={`size-3.5 shrink-0 ${
-                              entry.role === "data"
-                                ? "text-verified"
-                                : "text-ink-muted"
-                            }`}
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate font-mono text-ink">
-                            {entry.file.name}
-                          </span>
-                          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-muted">
-                            <span
-                              className={`size-1.5 rounded-full ${meta.dotClass}`}
+                  <AnimatePresence initial={false}>
+                    {allEntries.map((entry, idx) => {
+                      const meta = ROLE_META[entry.role];
+                      const fp = progressSnapshot.files[idx] ?? {
+                        percent: 0,
+                        status: "queued" as const,
+                      };
+                      const RoleIcon =
+                        entry.role === "data"
+                          ? FileSpreadsheet
+                          : entry.role === "calendar"
+                            ? CalendarDays
+                            : FileText;
+                      const key = `${entry.role}-${entry.file.name}-${entry.file.size}-${entry.index}`;
+                      return (
+                        <motion.li
+                          key={key}
+                          layout="position"
+                          initial={{ opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{ duration: 0.18, ease: EDITORIAL_EASE }}
+                          className="group relative flex items-center justify-between gap-3 py-2 pr-1 text-xs"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <RoleIcon
+                              className={`size-3.5 shrink-0 ${
+                                entry.role === "data"
+                                  ? "text-verified"
+                                  : "text-ink-muted"
+                              }`}
+                              strokeWidth={1.75}
                               aria-hidden="true"
                             />
-                            {meta.label}
-                          </span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2 text-ink-muted tabular-nums">
-                          <span>{formatBytes(entry.file.size)}</span>
-                          {submitting ? (
-                            fp.status === "done" ? (
-                              <Check
-                                className="size-3.5 shrink-0 text-verified"
-                                strokeWidth={2.2}
-                                aria-label={`Đã tải xong ${entry.file.name}`}
+                            <span className="truncate font-mono text-ink">
+                              {entry.file.name}
+                            </span>
+                            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-muted">
+                              <span
+                                className={`size-1.5 rounded-full ${meta.dotClass}`}
+                                aria-hidden="true"
                               />
+                              {meta.label}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2 text-ink-muted tabular-nums">
+                            <span>{formatBytes(entry.file.size)}</span>
+                            {submitting ? (
+                              fp.status === "done" ? (
+                                <Check
+                                  className="size-3.5 shrink-0 text-verified"
+                                  strokeWidth={2.2}
+                                  aria-label={`Uploaded ${entry.file.name}`}
+                                />
+                              ) : (
+                                <span className="w-8 text-right font-mono text-[11px] text-verified tabular-nums">
+                                  {fp.percent}%
+                                </span>
+                              )
                             ) : (
-                              <span className="w-8 text-right font-mono text-[11px] text-verified tabular-nums">
-                                {fp.percent}%
-                              </span>
-                            )
-                          ) : (
-                            <button
-                              type="button"
-                              aria-label={`Bỏ file ${entry.file.name}`}
-                              onClick={() =>
-                                removeEntry(entry.role, entry.index)
-                              }
-                              className="cursor-pointer rounded p-0.5 text-ink-muted transition-opacity hover:bg-recessed hover:text-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-                            >
-                              <X className="size-3.5" aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${entry.file.name}`}
+                                onClick={() =>
+                                  removeEntry(entry.role, entry.index)
+                                }
+                                className="cursor-pointer rounded p-0.5 text-ink-muted transition-opacity hover:bg-recessed hover:text-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+                              >
+                                <X className="size-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
 
-                        {submitting && (
-                          <progress
-                            value={fp.percent}
-                            max={100}
-                            aria-label={`Tiến trình tải ${entry.file.name}`}
-                            className="sp-upload-progress pointer-events-none absolute inset-x-0 bottom-0 block w-full"
-                          />
-                        )}
-                      </li>
-                    );
-                  })}
+                          {submitting && (
+                            <progress
+                              value={fp.percent}
+                              max={100}
+                              aria-label={`Upload progress for ${entry.file.name}`}
+                              className="sp-upload-progress pointer-events-none absolute inset-x-0 bottom-0 block w-full"
+                            />
+                          )}
+                        </motion.li>
+                      );
+                    })}
+                  </AnimatePresence>
                 </ul>
               )}
 
@@ -567,7 +575,6 @@ export function UploadWorkspaceDialog({
                 </p>
               )}
 
-              {/* Inline Rulebook text toggle (mutually exclusive with rulebook_file) */}
               {!rulebookFile ? (
                 <div className="pt-0.5">
                   <button
@@ -578,12 +585,12 @@ export function UploadWorkspaceDialog({
                     {showRulebookPaste ? (
                       <>
                         <X className="size-3" aria-hidden="true" />
-                        <span>Ẩn ô dán Rulebook</span>
+                        <span>Hide rulebook editor</span>
                       </>
                     ) : (
                       <>
                         <Plus className="size-3" aria-hidden="true" />
-                        <span>Dán nội dung Rulebook</span>
+                        <span>Paste rulebook text</span>
                       </>
                     )}
                   </button>
@@ -594,15 +601,15 @@ export function UploadWorkspaceDialog({
                       value={rulebookText}
                       onChange={(e) => setRulebookText(e.target.value)}
                       rows={3}
-                      placeholder="# Quy tắc nghiệp vụ&#10;- Chỉ tính đơn Hoàn thành."
+                      placeholder="# Business Rules&#10;- Only count Completed orders in net revenue."
                       className="mt-2 bg-surface font-mono text-xs"
                     />
                   )}
                 </div>
               ) : (
                 <p className="text-[11px] text-ink-muted">
-                  Đã nhận file Rulebook ({rulebookFile.name}) — bỏ file nếu muốn
-                  dán nội dung trực tiếp.
+                  Rulebook attached ({rulebookFile.name}) — remove it to paste
+                  text instead.
                 </p>
               )}
             </div>
@@ -613,7 +620,7 @@ export function UploadWorkspaceDialog({
                 htmlFor={`${baseId}-ws-id`}
                 className="block text-xs font-medium text-ink"
               >
-                Tên sổ dữ liệu
+                Workspace ID
               </label>
               <Input
                 id={`${baseId}-ws-id`}
@@ -626,7 +633,7 @@ export function UploadWorkspaceDialog({
                 onBlur={() =>
                   setTouched((prev) => ({ ...prev, workspaceId: true }))
                 }
-                placeholder="Ví dụ: shop_thang_07 (tự gợi ý khi chọn file)"
+                placeholder="e.g. shop_july (auto-filled from filename)"
                 className="h-9 bg-surface font-mono text-sm"
                 aria-invalid={showWsIdError}
               />
@@ -649,7 +656,7 @@ export function UploadWorkspaceDialog({
                 onClick={() => setAdvancedOpen((prev) => !prev)}
                 className="flex w-full cursor-pointer items-center justify-between text-xs font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span>Tùy chọn nâng cao</span>
+                <span>Advanced options</span>
                 <ChevronDown
                   className={`size-4 transition-transform ${
                     advancedOpen ? "rotate-180" : ""
@@ -666,7 +673,7 @@ export function UploadWorkspaceDialog({
                       htmlFor={`${baseId}-as-of`}
                       className="text-xs text-ink"
                     >
-                      Ngày chốt số liệu
+                      Default as-of date
                     </label>
                     <Input
                       id={`${baseId}-as-of`}
@@ -682,7 +689,7 @@ export function UploadWorkspaceDialog({
                       htmlFor={`${baseId}-overwrite`}
                       className="cursor-pointer text-xs text-ink"
                     >
-                      Ghi đè nếu trùng tên sổ
+                      Overwrite if ID already exists
                     </label>
                     <Switch
                       id={`${baseId}-overwrite`}
@@ -696,11 +703,11 @@ export function UploadWorkspaceDialog({
                       htmlFor={`${baseId}-build-views`}
                       className="cursor-pointer text-xs text-ink"
                     >
-                      <span>Dựng sẵn bảng tối ưu truy vấn</span>
+                      <span>Pre-build canonical query views</span>
                       {!llmConfigured && (
                         <span className="mt-0.5 block text-[11px] text-warning">
-                          Chưa cấu hình LLM trong <code>.env</code> — bật sẽ trả
-                          lỗi 503.
+                          No LLM configured in <code>.env</code> — enabling this
+                          will return HTTP 503.
                         </span>
                       )}
                     </label>
@@ -715,11 +722,11 @@ export function UploadWorkspaceDialog({
             </div>
           </div>
 
-          {/* Clean fixed summary footer with 2px indeterminate shimmer when DuckDB builds */}
+          {/* Fixed summary footer with 2px indeterminate shimmer during DuckDB build */}
           <div className="relative flex items-center justify-between gap-3 border-t border-subtle-border bg-surface-subtle px-5 py-3">
             {uploadPhase === "processing" && (
               <progress
-                aria-label="Đang tạo sổ dữ liệu"
+                aria-label="Creating workspace"
                 className="sp-upload-progress sp-upload-progress-indeterminate pointer-events-none absolute inset-x-0 top-0 block w-full"
               />
             )}
@@ -735,12 +742,12 @@ export function UploadWorkspaceDialog({
               }`}
             >
               {uploadPhase === "processing"
-                ? "Đang tạo sổ…"
+                ? "Creating workspace…"
                 : uploadPhase === "uploading"
-                  ? `Đang tải lên · ${progressSnapshot.overallPercent}%`
+                  ? `Uploading · ${progressSnapshot.overallPercent}%`
                   : totalFileCount === 0
-                    ? "0 file"
-                    : `${totalFileCount} file · ${formatBytes(totalBytes)}`}
+                    ? "0 files"
+                    : `${totalFileCount} ${totalFileCount === 1 ? "file" : "files"} · ${formatBytes(totalBytes)}`}
             </output>
 
             <div className="flex items-center gap-2">
@@ -749,15 +756,15 @@ export function UploadWorkspaceDialog({
                 variant="ghost"
                 size="sm"
                 onClick={() => handleCancelOrClose(false)}
-                className="h-8 cursor-pointer text-xs text-ink-muted hover:bg-recessed hover:text-ink"
+                className="h-8 cursor-pointer rounded-full text-xs text-ink-muted hover:bg-recessed hover:text-ink"
               >
-                Hủy
+                Cancel
               </Button>
               <Button
                 type="submit"
                 size="sm"
                 disabled={submitting}
-                className="h-8 cursor-pointer gap-1.5 px-3.5 text-xs"
+                className="h-8 cursor-pointer gap-1.5 rounded-full bg-primary px-4 text-xs text-primary-foreground hover:bg-primary/90"
               >
                 {submitting ? (
                   <>
@@ -766,11 +773,11 @@ export function UploadWorkspaceDialog({
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
-                    Đang tạo…
+                    Creating…
                   </>
                 ) : (
                   <>
-                    <span>Tạo sổ</span>
+                    <span>Create workspace</span>
                     <CornerDownLeft className="size-3" aria-hidden="true" />
                   </>
                 )}

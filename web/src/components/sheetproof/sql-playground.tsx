@@ -14,7 +14,7 @@ const SqlEditor = dynamic(
     ssr: false,
     loading: () => (
       <div className="flex h-[220px] items-center justify-center bg-surface text-xs text-ink-muted">
-        Đang tải trình soạn SQL…
+        Loading SQL editor…
       </div>
     ),
   },
@@ -54,7 +54,7 @@ export function SqlPlayground({
       setNetworkError(
         err instanceof ApiError
           ? err.detail
-          : "Không thể thực thi SQL. Vui lòng thử lại.",
+          : "Failed to execute SQL query. Please try again.",
       );
     } finally {
       setRunning(false);
@@ -85,15 +85,15 @@ export function SqlPlayground({
           insertRequest={insertRequest}
           borderless
           minHeight={editorMinHeight}
-          ariaLabel="Trình soạn SQL kiểm chứng chỉ đọc"
+          ariaLabel="Read-only SQL verification editor"
         />
       </div>
 
-      {/* Supabase-style thin single toolbar */}
-      <div className="flex h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-y border-hairline bg-surface-subtle px-4">
+      {/* Thin editorial toolbar */}
+      <div className="flex h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-y border-hairline bg-surface-subtle px-4">
         <div className="flex h-full items-center gap-4">
-          <span className="flex h-full items-center border-b-2 border-ink text-xs font-medium text-ink">
-            Kết quả
+          <span className="flex h-full items-center border-b-2 border-brand-accent text-xs font-medium text-ink">
+            Results
           </span>
           {result && !result.blocked && !result.proof.error && (
             <span className="font-mono text-[11px] text-verified tabular-nums">
@@ -109,14 +109,14 @@ export function SqlPlayground({
               strokeWidth={1.75}
               aria-hidden="true"
             />
-            Chế độ chỉ đọc
+            Read-only mode
           </span>
 
           <button
             type="button"
             disabled={running || !sqlValue.trim()}
             onClick={() => void handleRun()}
-            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-verified px-3 text-xs font-medium text-verified-fg whitespace-nowrap transition-colors hover:bg-verified/90 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-verified px-3.5 text-xs font-medium text-verified-fg whitespace-nowrap transition-colors hover:bg-verified/90 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {running ? (
               <>
@@ -125,10 +125,10 @@ export function SqlPlayground({
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                Đang chạy…
+                Running…
               </>
             ) : (
-              <span>Chạy Ctrl/⌘↵</span>
+              <span>Run Ctrl/⌘↵</span>
             )}
           </button>
         </div>
@@ -136,44 +136,44 @@ export function SqlPlayground({
 
       <output aria-live="polite" className="sr-only">
         {running
-          ? "Đang thực thi truy vấn SQL chỉ đọc."
+          ? "Executing read-only SQL query."
           : result?.blocked
-            ? "Đã chặn truy vấn theo chế độ chỉ đọc."
+            ? "Query blocked by read-only sandbox."
             : result?.proof.error
-              ? `Lỗi DuckDB: ${result.proof.error}`
+              ? `DuckDB error: ${result.proof.error}`
               : result
-                ? `Truy vấn hoàn tất, trả về ${result.proof.total_rows_returned} dòng.`
+                ? `Query completed, returned ${result.proof.total_rows_returned} rows.`
                 : ""}
       </output>
 
-      {/* Flush results or error strips inside the exact same single frame */}
+      {/* Flush results or error strips */}
       <div className={resultsWrapClass}>
         {!networkError && !result && (
           <p className="px-4 py-8 text-xs text-ink-muted">
-            Nhấn{" "}
-            <span className="rounded border border-hairline bg-recessed/70 px-1.5 py-0.5 font-mono text-[11px] text-ink">
-              Chạy Ctrl/⌘↵
+            Press{" "}
+            <span className="rounded-full border border-hairline bg-recessed/70 px-2 py-0.5 font-mono text-[11px] text-ink">
+              Run Ctrl/⌘↵
             </span>{" "}
-            để thực thi câu lệnh SQL chỉ đọc trên DuckDB 2.0.
+            to execute read-only SQL against DuckDB 2.0.
           </p>
         )}
 
         {networkError && (
-          <div className="flex items-start gap-2.5 bg-danger-bg px-4 py-3 text-xs text-danger">
+          <div className="flex items-start gap-2.5 border-b border-danger-border bg-danger-bg px-4 py-3 text-xs text-danger">
             <AlertTriangle
               className="mt-0.5 size-4 shrink-0"
               strokeWidth={1.75}
               aria-hidden="true"
             />
             <div>
-              <p className="font-semibold">Lỗi kết nối</p>
+              <p className="font-semibold">Failed to execute query</p>
               <p className="mt-0.5 text-danger/90">{networkError}</p>
             </div>
           </div>
         )}
 
         {result?.blocked && (
-          <div className="flex items-start gap-2.5 bg-danger-bg px-4 py-3.5 text-xs text-danger">
+          <div className="flex items-start gap-2.5 border-b border-danger-border bg-danger-bg px-4 py-3 text-xs text-danger">
             <ShieldAlert
               className="mt-0.5 size-4 shrink-0"
               strokeWidth={1.75}
@@ -181,29 +181,27 @@ export function SqlPlayground({
             />
             <div className="space-y-1">
               <p className="font-semibold">
-                Đã chặn theo chế độ chỉ đọc (Guard 2)
+                Blocked by read-only sandbox (Guard 2 · HTTP 400)
               </p>
-              <p className="font-mono text-[11px] text-danger/95">
-                {result.detail ?? result.proof.error}
-              </p>
-              <p className="text-[11px] text-ink-muted">
-                Sandbox chặn lệnh ghi, ATTACH, COPY, LOAD, PRAGMA, đa câu lệnh
-                và hàm đọc file trực tiếp từ đĩa.
+              <p className="font-mono text-[11px] text-danger/90">
+                {result.detail}
               </p>
             </div>
           </div>
         )}
 
         {result && !result.blocked && result.proof.error && (
-          <div className="flex items-start gap-2.5 bg-warning-bg px-4 py-3 text-xs text-warning">
+          <div className="flex items-start gap-2.5 border-b border-warning-border bg-warning-bg px-4 py-3 text-xs text-warning">
             <AlertTriangle
               className="mt-0.5 size-4 shrink-0"
               strokeWidth={1.75}
               aria-hidden="true"
             />
-            <div className="space-y-0.5">
-              <p className="font-semibold">Lỗi cú pháp / thực thi DuckDB</p>
-              <p className="font-mono text-[11px] text-ink">
+            <div className="space-y-1">
+              <p className="font-semibold">
+                DuckDB execution error (read-only allowed)
+              </p>
+              <p className="font-mono text-[11px] break-words text-ink">
                 {result.proof.error}
               </p>
             </div>
@@ -216,7 +214,7 @@ export function SqlPlayground({
             rows={result.proof.rows}
             totalRowsReturned={result.proof.total_rows_returned}
             elapsedMs={result.proof.elapsed_ms}
-            ariaLabel="Kết quả truy vấn SQL Playground"
+            ariaLabel="SQL Playground query results"
             missingFilterValues={result.proof.missing_filter_values}
             flush
           />

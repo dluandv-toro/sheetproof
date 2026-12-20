@@ -14,15 +14,45 @@ import type {
   WorkspaceSummary,
 } from "./types";
 
-const STATUS_FALLBACK_VI: Record<number, string> = {
-  400: "Yêu cầu không hợp lệ. Vui lòng kiểm tra lại dữ liệu đầu vào.",
-  404: "Không tìm thấy sổ dữ liệu yêu cầu.",
-  409: "Mã sổ dữ liệu đã tồn tại. Hãy đổi mã khác hoặc chọn ghi đè.",
-  413: "Tổng dung lượng file vượt giới hạn cho phép (tối đa 50 MB).",
-  502: "Máy chủ LLM trả lỗi. Vui lòng kiểm tra cấu hình hoặc thử lại.",
-  503: "Chưa cấu hình mô hình LLM. Bạn vẫn xem bẫy dữ liệu và chạy SQL được.",
-  504: "Quá thời gian chờ phản hồi từ máy chủ LLM.",
+const STATUS_FALLBACK_EN: Record<number, string> = {
+  400: "Invalid request. Please check your input and try again.",
+  404: "Workspace not found.",
+  409: "A workspace with that ID already exists. Pick another ID or enable overwrite.",
+  413: "Total upload size exceeds the allowed limit (max 50 MB).",
+  502: "Upstream LLM provider returned an error. Check your configuration or retry.",
+  503: "LLM provider is not configured. Data auditing and SQL Playground remain available.",
+  504: "Timed out waiting for a response from the LLM provider.",
 };
+
+/** Normalize known Vietnamese backend messages from `/transcribe` into English. */
+function normalizeBackendDetail(detail: string): string {
+  const s = detail.trim();
+  if (s.startsWith("File âm thanh vượt giới hạn")) {
+    return "Audio clip exceeds the maximum allowed size (8 MB).";
+  }
+  if (s === "File âm thanh rỗng.") {
+    return "Recorded audio clip is empty.";
+  }
+  if (s.startsWith("Chưa cấu hình OPENAI_API_KEY")) {
+    return "OPENAI_API_KEY is not configured for voice transcription.";
+  }
+  if (s.startsWith("Quá thời gian chờ khi chuyển giọng nói")) {
+    return "Voice transcription timed out. Please try again.";
+  }
+  if (s.startsWith("Lỗi kết nối máy chủ phiên âm")) {
+    return "Could not reach the transcription service. Please retry.";
+  }
+  if (s.startsWith("Máy chủ phiên âm Gemini trả lỗi HTTP")) {
+    const match = s.match(/HTTP\s+(\d+)/);
+    return match
+      ? `Transcription service returned HTTP ${match[1]}.`
+      : "Transcription service returned an error.";
+  }
+  if (s.startsWith("Phản hồi không hợp lệ từ máy chủ phiên âm")) {
+    return "Received an invalid response from the transcription service.";
+  }
+  return s;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -51,17 +81,19 @@ async function parseJsonSafe(res: Response): Promise<unknown> {
 function extractDetail(payload: unknown, status: number): string {
   if (payload && typeof payload === "object" && "detail" in payload) {
     const raw = (payload as { detail: unknown }).detail;
-    if (typeof raw === "string" && raw.trim()) return raw;
+    if (typeof raw === "string" && raw.trim()) {
+      return normalizeBackendDetail(raw);
+    }
     if (Array.isArray(raw) && raw.length > 0) {
       const first = raw[0];
       if (first && typeof first === "object" && "msg" in first) {
-        return String((first as { msg: unknown }).msg);
+        return normalizeBackendDetail(String((first as { msg: unknown }).msg));
       }
     }
   }
   return (
-    STATUS_FALLBACK_VI[status] ??
-    `Không thể kết nối máy chủ (HTTP ${status}). Vui lòng thử lại.`
+    STATUS_FALLBACK_EN[status] ??
+    `Unable to reach server (HTTP ${status}). Please try again.`
   );
 }
 
@@ -75,7 +107,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new ApiError(
       0,
-      "Không thể kết nối tới backend API. Kiểm tra FastAPI đang chạy ở cổng 8000.",
+      "Unable to reach backend API. Verify FastAPI is running on port 8000.",
     );
   }
   const payload = await parseJsonSafe(res);
@@ -104,7 +136,7 @@ export function getWorkspace(workspaceId: string): Promise<WorkspaceDetail> {
 
 export class UploadAbortedError extends Error {
   constructor() {
-    super("Đã hủy tải lên.");
+    super("Upload cancelled.");
     this.name = "UploadAbortedError";
   }
 }
@@ -152,7 +184,7 @@ export function createWorkspace(
       reject(
         new ApiError(
           0,
-          "Không thể kết nối tới backend API. Kiểm tra FastAPI đang chạy ở cổng 8000.",
+          "Unable to reach backend API. Verify FastAPI is running on port 8000.",
         ),
       );
     };
@@ -271,7 +303,7 @@ export async function runWorkspaceSql(
   } catch {
     throw new ApiError(
       0,
-      "Không thể kết nối tới backend API. Kiểm tra FastAPI đang chạy ở cổng 8000.",
+      "Unable to reach backend API. Verify FastAPI is running on port 8000.",
     );
   }
 
@@ -282,7 +314,9 @@ export async function runWorkspaceSql(
       return {
         blocked: true,
         detail:
-          typeof obj.detail === "string" ? obj.detail : STATUS_FALLBACK_VI[400],
+          typeof obj.detail === "string"
+            ? normalizeBackendDetail(obj.detail)
+            : STATUS_FALLBACK_EN[400],
         proof: obj.proof,
       };
     }

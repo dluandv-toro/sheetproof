@@ -14,66 +14,74 @@
     color-scheme: light;
   }
 
-  /* SheetProof Paper-Ledger Light Mode tokens (docs/sheetproof/04_DESIGN_SYSTEM.md) */
-  --bg-canvas: #f7f7f5;
+  /* SheetProof v3.0 Editorial Light Mode — Warm Cream (CreditLens-inspired) */
+  --bg-canvas: #faf9f5;
   --bg-surface: #ffffff;
-  --bg-surface-subtle: #fafaf8;
-  --bg-recessed: #f0efea;
-  --ink-primary: #132a2e;
-  --ink-muted: #525b60;
-  --border-hairline: #dddcd6;
-  --border-subtle: #ecebe6;
+  --bg-surface-subtle: #f6f4ee;
+  --bg-recessed: #f2ede4;
+  --bg-warm-tint: #f7eae0;
+  --ink-primary: #141413;
+  --ink-muted: #5c5852;
+  --border-hairline: #e4dfd6;
+  --border-subtle: #eeeae2;
 
-  --status-verified: #0f766e;
+  --brand-accent: #4a281a;
+  --brand-accent-fg: #faf9f5;
+  --brand-accent-border: #e3cbb8;
+
+  --status-verified: #1e6b52;
   --status-verified-fg: #ffffff;
-  --status-verified-bg: #ecfdf5;
-  --status-verified-border: #a7f3d0;
+  --status-verified-bg: #edf7f2;
+  --status-verified-border: #bce0d0;
 
-  --status-warning: #b45309;
-  --status-warning-bg: #fffbeb;
-  --status-warning-border: #fde68a;
+  --status-warning: #9a4a10;
+  --status-warning-bg: #fef6ea;
+  --status-warning-border: #f2d5a7;
 
-  --status-danger: #b91c1c;
+  --status-danger: #a82424;
   --status-danger-fg: #ffffff;
-  --status-danger-bg: #fef2f2;
-  --status-danger-border: #fecaca;
+  --status-danger-bg: #fdf2f1;
+  --status-danger-border: #f0c4c1;
 
-  --status-info: #1d4ed8;
-  --status-info-bg: #eff6ff;
-  --status-info-border: #bfdbfe;
+  --status-info: #2c5282;
+  --status-info-bg: #eef4fa;
+  --status-info-border: #c5d8ed;
 
-  /* Surface textures & shadows */
-  --ledger-grid-line: rgb(19 42 46 / 0.038);
-  --scroll-shadow: rgb(19 42 46 / 0.12);
-  --shadow-pill: 0 1px 2px rgb(19 42 46 / 0.08);
-  --shadow-composer: 0 2px 18px rgb(19 42 46 / 0.06);
+  /* Warm surface elevation tokens */
+  --scroll-shadow: rgb(20 20 19 / 0.1);
+  --shadow-pill: 0 1px 2px rgb(20 20 19 / 0.08);
+  --shadow-composer: 0 4px 24px rgb(20 20 19 / 0.055);
 
-  /* Thin neutral scrollbar tokens (Light, >= 3:1 contrast on canvas) */
-  --scrollbar-thumb: #8b9499;
-  --scrollbar-thumb-hover: #6c767c;
+  /* Thin warm scrollbar tokens (Light) */
+  --scrollbar-thumb: #9e978d;
+  --scrollbar-thumb-hover: #7c756b;
   --scrollbar-track: transparent;
 
-  /* CodeMirror 6 syntax tokens (Light) */
-  --cm-keyword: #1d4ed8;
-  --cm-string: #0f766e;
-  --cm-number: #b45309;
-  --cm-comment: #6c767c;
-  --cm-fn: #132a2e;
-  --cm-operator: #525b60;
-  --cm-gutter-text: #8a9398;
-  --cm-active-line: rgb(240 239 234 / 0.38);
-  --cm-active-gutter: rgb(240 239 234 / 0.75);
-  --cm-selection: #bfdbfe;
+  /* CodeMirror 6 syntax tokens (Editorial Light) */
+  --cm-keyword: #2c5282;
+  --cm-string: #1e6b52;
+  --cm-number: #9a4a10;
+  --cm-comment: #7c756b;
+  --cm-fn: #4a281a;
+  --cm-operator: #5c5852;
+  --cm-gutter-text: #8c857b;
+  --cm-active-line: rgb(242 237 228 / 0.55);
+  --cm-active-gutter: rgb(242 237 228 / 0.85);
+  --cm-selection: #e3cbb8;
 
-  /* Map shadcn/ui semantic variables to Paper-Ledger palette */
+  /* Step shimmer gradient */
+  --shimmer-base: #7c756b;
+  --shimmer-highlight: #141413;
+
+  /* Map shadcn/ui semantic variables to Editorial Light palette */
   --background: var(--bg-canvas);
   --foreground: var(--ink-primary);
   --card: var(--bg-surface);
   --card-foreground: var(--ink-primary);
   --popover: var(--bg-surface);
   --popover-foreground: var(--ink-primary);
-  --primary: var(--ink-primary);
-  --primary-foreground: #ffffff;
+  --primary: var(--brand-accent);
+  --primary-foreground: var(--brand-accent-fg);
   --secondary: var(--bg-recessed);
   --secondary-foreground: var(--ink-primary);
   --muted: var(--bg-recessed);
@@ -83,66 +91,75 @@
   --destructive: var(--status-danger);
   --border: var(--border-hairline);
   --input: var(--border-hairline);
-  --ring: var(--status-verified);
+  --ring: var(--brand-accent);
   --radius: 0.5rem;
 }
 
 .dark {
   color-scheme: dark;
 
-  /* SheetProof Warm Ink / Slate-Teal Dark Mode tokens */
-  --bg-canvas: #111516;
-  --bg-surface: #181e20;
-  --bg-surface-subtle: #141a1c;
-  --bg-recessed: #1f272a;
-  --ink-primary: #edf1f1;
-  --ink-muted: #9aa5a8;
-  --border-hairline: #2a3438;
-  --border-subtle: #232b2e;
+  /* SheetProof v3.0 Editorial Dark Mode — Warm Obsidian (Anthropic-inspired) */
+  --bg-canvas: #141413;
+  --bg-surface: #1c1c1a;
+  --bg-surface-subtle: #181816;
+  --bg-recessed: #232220;
+  --bg-warm-tint: #27221e;
+  --ink-primary: #f2f0ea;
+  --ink-muted: #a39e95;
+  --border-hairline: #2e2d2a;
+  --border-subtle: #252421;
 
-  --status-verified: #2dd4bf;
-  --status-verified-fg: #0b1a18;
-  --status-verified-bg: #112b29;
-  --status-verified-border: #1e4d48;
+  --brand-accent: #d49573;
+  --brand-accent-fg: #141413;
+  --brand-accent-border: #573e31;
 
-  --status-warning: #fbbf24;
-  --status-warning-bg: #2a2112;
-  --status-warning-border: #594318;
+  --status-verified: #6bb597;
+  --status-verified-fg: #0d1a15;
+  --status-verified-bg: #15261f;
+  --status-verified-border: #27483b;
 
-  --status-danger: #f87171;
-  --status-danger-fg: #24090a;
-  --status-danger-bg: #2c1618;
-  --status-danger-border: #5c262a;
+  --status-warning: #eab668;
+  --status-warning-bg: #271f14;
+  --status-warning-border: #523e1e;
 
-  --status-info: #60a5fa;
-  --status-info-bg: #152336;
-  --status-info-border: #254166;
+  --status-danger: #e5807a;
+  --status-danger-fg: #1f0c0b;
+  --status-danger-bg: #2b1918;
+  --status-danger-border: #5a2c2a;
 
-  /* Surface textures & shadows */
-  --ledger-grid-line: rgb(237 241 241 / 0.045);
-  --scroll-shadow: rgb(0 0 0 / 0.42);
-  --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.35);
-  --shadow-composer: 0 2px 18px rgb(0 0 0 / 0.32);
+  --status-info: #8bb3de;
+  --status-info-bg: #17202b;
+  --status-info-border: #293d54;
 
-  /* Thin neutral scrollbar tokens (Dark, >= 3:1 contrast on canvas) */
-  --scrollbar-thumb: #5c6b70;
-  --scrollbar-thumb-hover: #7a8a90;
+  /* Warm dark surface elevation tokens */
+  --scroll-shadow: rgb(0 0 0 / 0.44);
+  --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.36);
+  --shadow-composer: 0 4px 24px rgb(0 0 0 / 0.34);
+
+  /* Thin warm scrollbar tokens (Dark) */
+  --scrollbar-thumb: #635e57;
+  --scrollbar-thumb-hover: #817b73;
   --scrollbar-track: transparent;
 
-  /* CodeMirror 6 syntax tokens (Dark) */
-  --cm-keyword: #60a5fa;
-  --cm-string: #2dd4bf;
-  --cm-number: #fbbf24;
-  --cm-comment: #7f8c90;
-  --cm-fn: #edf1f1;
-  --cm-operator: #9aa5a8;
-  --cm-gutter-text: #6e7b7f;
-  --cm-active-line: rgb(31 39 42 / 0.55);
-  --cm-active-gutter: rgb(31 39 42 / 0.9);
-  --cm-selection: #1e3a5f;
+  /* CodeMirror 6 syntax tokens (Editorial Dark) */
+  --cm-keyword: #8bb3de;
+  --cm-string: #6bb597;
+  --cm-number: #eab668;
+  --cm-comment: #857f76;
+  --cm-fn: #d49573;
+  --cm-operator: #a39e95;
+  --cm-gutter-text: #746e66;
+  --cm-active-line: rgb(35 34 32 / 0.65);
+  --cm-active-gutter: rgb(35 34 32 / 0.95);
+  --cm-selection: #433227;
 
-  --primary: var(--ink-primary);
-  --primary-foreground: #111516;
+  /* Step shimmer gradient */
+  --shimmer-base: #8f8a81;
+  --shimmer-highlight: #f2f0ea;
+
+  --primary: var(--brand-accent);
+  --primary-foreground: var(--brand-accent-fg);
+  --ring: var(--brand-accent);
 }
 
 @theme inline {
@@ -169,10 +186,14 @@
   --color-surface: var(--bg-surface);
   --color-surface-subtle: var(--bg-surface-subtle);
   --color-recessed: var(--bg-recessed);
+  --color-warm-tint: var(--bg-warm-tint);
   --color-ink: var(--ink-primary);
   --color-ink-muted: var(--ink-muted);
   --color-hairline: var(--border-hairline);
   --color-subtle-border: var(--border-subtle);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-fg: var(--brand-accent-fg);
+  --color-brand-accent-border: var(--brand-accent-border);
 
   --color-verified: var(--status-verified);
   --color-verified-fg: var(--status-verified-fg);
@@ -189,9 +210,10 @@
   --color-info-bg: var(--status-info-bg);
   --color-info-border: var(--status-info-border);
 
-  --font-sans: var(--font-sans), "Be Vietnam Pro", system-ui, sans-serif;
+  --font-serif: var(--font-display), "Newsreader", Georgia, serif;
+  --font-sans: var(--font-sans), "Inter", system-ui, sans-serif;
   --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
-  --font-heading: var(--font-sans), "Be Vietnam Pro", system-ui, sans-serif;
+  --font-heading: var(--font-display), "Newsreader", Georgia, serif;
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -216,14 +238,6 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
-}
-
-.bg-ledger-grid {
-  background-color: var(--bg-canvas);
-  background-image:
-    linear-gradient(to right, var(--ledger-grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--ledger-grid-line) 1px, transparent 1px);
-  background-size: 28px 28px;
 }
 
 .scroll-shadow-y {
@@ -281,50 +295,35 @@
   }
 }
 
+/* Editorial waiting step shimmer (paused automatically under reduced motion) */
+.sp-step-shimmer {
+  color: var(--shimmer-base);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes sp-composer-dock {
-    from {
-      opacity: 0.72;
-      transform: translateY(-24px);
+  @keyframes sp-text-shimmer {
+    0% {
+      background-position: 180% 0;
     }
-    to {
-      opacity: 1;
-      transform: translateY(0);
+    100% {
+      background-position: -80% 0;
     }
   }
 
-  @keyframes sp-msg-enter {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @keyframes sp-pane-enter {
-    from {
-      opacity: 0;
-      transform: translateX(20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateX(0);
-    }
-  }
-
-  .sp-animate-composer-dock {
-    animation: sp-composer-dock 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .sp-animate-msg-enter {
-    animation: sp-msg-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .sp-animate-pane-enter {
-    animation: sp-pane-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  .sp-step-shimmer {
+    background: linear-gradient(
+      90deg,
+      var(--shimmer-base) 0%,
+      var(--shimmer-base) 38%,
+      var(--shimmer-highlight) 50%,
+      var(--shimmer-base) 62%,
+      var(--shimmer-base) 100%
+    );
+    background-size: 260% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: sp-text-shimmer 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   }
 }
 

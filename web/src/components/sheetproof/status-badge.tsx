@@ -23,19 +23,19 @@ const SEVERITY_META: Record<
   }
 > = {
   high: {
-    label: "Cần xử lý",
+    label: "Action required",
     dotClass: "bg-danger",
     textClass: "text-danger",
     Icon: ShieldAlert,
   },
   warning: {
-    label: "Cần lưu ý",
+    label: "Attention",
     dotClass: "bg-warning",
     textClass: "text-warning",
     Icon: AlertTriangle,
   },
   info: {
-    label: "Thông tin",
+    label: "Info",
     dotClass: "bg-info",
     textClass: "text-info",
     Icon: Info,
@@ -57,7 +57,7 @@ export function SeverityBadge({ severity }: { severity: TrapSeverity }) {
   );
 }
 
-/** Quiet dot + Be Vietnam Pro indicator for STATUS_FINGERPRINTS (no pill soup). */
+/** Quiet dot + Inter indicator for STATUS_FINGERPRINTS (no pill soup). */
 export function StatusClassificationBadge({
   classification,
 }: {
@@ -71,7 +71,7 @@ export function StatusClassificationBadge({
           className="size-1.5 shrink-0 rounded-full bg-verified"
           aria-hidden="true"
         />
-        Hoàn thành
+        Completed
       </span>
     );
   }
@@ -82,7 +82,7 @@ export function StatusClassificationBadge({
           className="size-1.5 shrink-0 rounded-full bg-warning"
           aria-hidden="true"
         />
-        Mơ hồ — đối chiếu
+        Ambiguous — verify
       </span>
     );
   }
@@ -93,7 +93,7 @@ export function StatusClassificationBadge({
           className="size-1.5 shrink-0 rounded-full bg-danger/70"
           aria-hidden="true"
         />
-        Hủy
+        Cancelled
       </span>
     );
   }
@@ -104,7 +104,7 @@ export function StatusClassificationBadge({
           className="size-1.5 shrink-0 rounded-full bg-info/70"
           aria-hidden="true"
         />
-        Hoàn / trả
+        Returned
       </span>
     );
   }
@@ -114,7 +114,7 @@ export function StatusClassificationBadge({
         className="size-1.5 shrink-0 rounded-full bg-ink-muted/50"
         aria-hidden="true"
       />
-      {classification || "Không rõ"}
+      {classification || "Unknown"}
     </span>
   );
 }
@@ -127,7 +127,6 @@ export function SemanticLayerBadge({
   const hasViews = Boolean(semantic?.has_views);
   const hasDebts = Boolean(semantic?.has_debts);
 
-  // Hide technical "Bảng gốc (0 LLM)" badge when no semantic layer has been built.
   if (!hasViews && !hasDebts) return null;
 
   return (
@@ -138,7 +137,7 @@ export function SemanticLayerBadge({
             className="size-1.5 shrink-0 rounded-full bg-verified"
             aria-hidden="true"
           />
-          Đã tối ưu truy vấn
+          Views ready
         </span>
       )}
       {hasDebts && (
@@ -147,7 +146,7 @@ export function SemanticLayerBadge({
             className="size-1.5 shrink-0 rounded-full bg-info"
             aria-hidden="true"
           />
-          Có công nợ
+          Debt ledger
         </span>
       )}
     </span>
@@ -164,25 +163,25 @@ const RESPONSE_STATUS_META: Record<
   }
 > = {
   answered: {
-    label: "Đã kiểm chứng",
+    label: "Verified",
     dotClass: "bg-verified",
     textClass: "text-verified",
     Icon: CheckCircle2,
   },
   abstain: {
-    label: "Chưa đủ đồng thuận",
+    label: "No consensus",
     dotClass: "bg-warning",
     textClass: "text-warning",
     Icon: Scale,
   },
   unanswerable: {
-    label: "Chưa đủ dữ liệu để trả lời",
+    label: "Insufficient data",
     dotClass: "bg-info",
     textClass: "text-info",
     Icon: HelpCircle,
   },
   error: {
-    label: "Không thể hoàn tất truy vấn",
+    label: "Query failed",
     dotClass: "bg-danger",
     textClass: "text-danger",
     Icon: XCircle,

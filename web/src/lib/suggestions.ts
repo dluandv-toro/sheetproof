@@ -1,4 +1,4 @@
-import type { WorkspaceDetail } from "@/lib/types";
+import type { WorkspaceDetail } from "./types.ts";
 
 export type HomeSuggestionIcon = "orders" | "trend" | "ranking" | "compare";
 
@@ -22,10 +22,10 @@ function foldColKey(name: string): string {
     .replace(/^_+|_+$/g, "");
 }
 
+/** Return clean ISO YYYY-MM-DD date string for consistent en-US + ISO UI display. */
 export function formatShortIsoDate(iso: string): string {
-  const m = String(iso ?? "").match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return iso;
-  return `${m[3]}/${m[2]}/${m[1]}`;
+  const m = String(iso ?? "").match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : iso;
 }
 
 export function detectLatestIsoDate(ws: WorkspaceDetail): string {
@@ -101,11 +101,11 @@ export function buildHomeSuggestionCards(
       : null;
     if (completedLabel) {
       push(
-        `Có bao nhiêu đơn hàng ${statusTrap.column} = "${completedLabel}"?`,
+        `How many orders have "${statusTrap.column}" = "${completedLabel}"?`,
         "orders",
       );
     } else {
-      push(`Thống kê số dòng theo "${statusTrap.column}"?`, "orders");
+      push(`Count rows grouped by "${statusTrap.column}"?`, "orders");
     }
   }
 
@@ -132,9 +132,9 @@ export function buildHomeSuggestionCards(
   });
 
   if (amtCol && dateCol) {
-    push(`Tổng "${amtCol[0]}" theo từng tháng?`, "trend");
+    push(`Total "${amtCol[0]}" by month?`, "trend");
   } else if (amtCol) {
-    push(`Tổng "${amtCol[0]}" toàn bộ dữ liệu?`, "trend");
+    push(`Total "${amtCol[0]}" across all rows?`, "trend");
   }
 
   const catCol = cols.find(([name, dtype, distinct]) => {
@@ -150,19 +150,19 @@ export function buildHomeSuggestionCards(
     );
   });
   if (catCol) {
-    push(`Top 5 "${catCol[0]}" xuất hiện nhiều nhất?`, "ranking");
+    push(`Top 5 most frequent "${catCol[0]}"?`, "ranking");
   }
 
   if (statusTrap?.column) {
-    push(`So sánh số dòng theo từng "${statusTrap.column}"?`, "compare");
+    push(`Compare row counts by "${statusTrap.column}"?`, "compare");
   }
 
   if (dateCol) {
-    push(`Khoảng ngày dữ liệu theo "${dateCol[0]}"?`, "trend");
+    push(`Date range of "${dateCol[0]}"?`, "trend");
   }
 
   if (firstTable) {
-    push(`Bảng ${firstTable.name} có bao nhiêu dòng?`, "orders");
+    push(`How many rows are in "${firstTable.name}"?`, "orders");
   }
 
   return cards.slice(0, limit);

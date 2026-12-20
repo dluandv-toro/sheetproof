@@ -25,7 +25,7 @@ export default function WorkspacePage({
     <Suspense
       fallback={
         <div className="min-h-screen bg-canvas p-8 text-sm text-ink-muted">
-          Đang tải sổ dữ liệu…
+          Loading workspace…
         </div>
       }
     >

@@ -36,17 +36,17 @@ describe("parseAnswer & formatters (8 sqlexec.to_answer() types)", () => {
     assert.equal(parsed.colCount, 2);
 
     const chatSummary = formatChatTableSummary(parsed);
-    assert.equal(chatSummary.rowCountText, "19 dòng");
-    assert.equal(chatSummary.colCountText, "2 cột");
+    assert.equal(chatSummary.rowCountText, "19 rows");
+    assert.equal(chatSummary.colCountText, "2 columns");
     assert.equal(chatSummary.colPreview, "Tháng, Tổng đơn giá");
 
     const artifact = formatArtifactLabel(parsed);
     const hero = formatProofTableHero(parsed);
     const vote = formatVoteAnswerSummary(raw, "table");
 
-    assert.equal(artifact, "Bảng kết quả · 19 dòng × 2 cột");
-    assert.equal(hero, "19 dòng · 2 cột");
-    assert.equal(vote, "2 dòng × 2 cột");
+    assert.equal(artifact, "Result table · 19 rows × 2 cols");
+    assert.equal(hero, "19 rows · 2 cols");
+    assert.equal(vote, "2 rows × 2 cols");
 
     for (const s of [
       chatSummary.rowCountText,
@@ -87,9 +87,8 @@ describe("parseAnswer & formatters (8 sqlexec.to_answer() types)", () => {
       "Tháng, Tổng đơn giá",
     );
 
-    // Falls back to raw columns when proof column count mismatches
     const fallback = parseAnswer(raw, "table", {
-      columns: ["Chỉ 1 cột"],
+      columns: ["Only one column"],
       total_rows_returned: 3,
     });
     assert.equal(fallback.kind, "table");
@@ -105,27 +104,24 @@ describe("parseAnswer & formatters (8 sqlexec.to_answer() types)", () => {
     if (parsed.kind !== "table") return;
     assert.equal(parsed.rowCount, 0);
     assert.equal(parsed.colCount, 2);
-    assert.equal(formatArtifactLabel(parsed), "Bảng kết quả · 0 dòng × 2 cột");
+    assert.equal(formatArtifactLabel(parsed), "Result table · 0 rows × 2 cols");
   });
 
-  it("handles 1D list and empty list", () => {
+  it("handles 1D list and empty list with Vietnamese item names", () => {
     const parsed = parseAnswer(["Mì Hảo Hảo", "Coca Cola 330ml"], "list");
     assert.equal(parsed.kind, "list");
     if (parsed.kind !== "list") return;
     assert.equal(parsed.totalItems, 2);
-    assert.equal(formatArtifactLabel(parsed), "Danh sách · 2 mục");
+    assert.equal(formatArtifactLabel(parsed), "List · 2 items");
     assert.equal(
       formatVoteAnswerSummary(["A", "B", "C"], "list"),
-      "Danh sách (3 mục)",
+      "List (3 items)",
     );
 
     const empty = parseAnswer([], "list");
     assert.equal(empty.kind, "list");
-    assert.equal(formatArtifactLabel(empty), "Danh sách trống");
-    assert.equal(
-      formatVoteAnswerSummary([], "list"),
-      "Danh sách trống (0 mục)",
-    );
+    assert.equal(formatArtifactLabel(empty), "Empty list");
+    assert.equal(formatVoteAnswerSummary([], "list"), "Empty list (0 items)");
   });
 
   it("handles 2D list (<= 3 cols) and wide 2D array (> 3 cols -> table)", () => {
@@ -153,49 +149,49 @@ describe("parseAnswer & formatters (8 sqlexec.to_answer() types)", () => {
     }
   });
 
-  it("handles number and non-finite numbers", () => {
+  it("handles number and non-finite numbers in en-US format", () => {
     const parsed = parseAnswer(19773, "number");
     assert.equal(parsed.kind, "number");
-    assert.equal(parsed.formatted, "19.773");
-    assert.equal(formatArtifactLabel(parsed), "Bằng chứng SQL: 19.773");
+    assert.equal(parsed.formatted, "19,773");
+    assert.equal(formatArtifactLabel(parsed), "SQL Proof: 19,773");
 
     const nan = parseAnswer(Number.NaN, "number");
     assert.equal(nan.kind, "null");
     assert.equal(nan.formatted, "—");
   });
 
-  it("handles percent with % suffix", () => {
+  it("handles percent with en-US decimals and % suffix", () => {
     const parsed = parseAnswer(12.5, "percent");
     assert.equal(parsed.kind, "percent");
-    assert.equal(parsed.formatted, "12,5%");
-    assert.equal(formatArtifactLabel(parsed), "Bằng chứng SQL: 12,5%");
-    assert.equal(formatVoteAnswerSummary(-3.2, "percent"), "-3,2%");
+    assert.equal(parsed.formatted, "12.5%");
+    assert.equal(formatArtifactLabel(parsed), "SQL Proof: 12.5%");
+    assert.equal(formatVoteAnswerSummary(-3.2, "percent"), "-3.2%");
   });
 
-  it("handles boolean in Vietnamese", () => {
+  it("handles boolean in English", () => {
     const t = parseAnswer(true, "boolean");
     assert.equal(t.kind, "boolean");
-    if (t.kind === "boolean") assert.equal(t.formatted, "Có");
+    if (t.kind === "boolean") assert.equal(t.formatted, "Yes");
     const f = parseAnswer(false, "boolean");
     assert.equal(f.kind, "boolean");
-    if (f.kind === "boolean") assert.equal(f.formatted, "Không");
-    assert.equal(formatVoteAnswerSummary(true, "boolean"), "Có");
+    if (f.kind === "boolean") assert.equal(f.formatted, "No");
+    assert.equal(formatVoteAnswerSummary(true, "boolean"), "Yes");
   });
 
-  it("handles date and string", () => {
+  it("handles ISO date and Vietnamese string values", () => {
     const d = parseAnswer("2026-07-08", "date");
     assert.equal(d.kind, "date");
-    assert.equal(formatArtifactLabel(d), "Bằng chứng SQL: 2026-07-08");
+    assert.equal(formatArtifactLabel(d), "SQL Proof: 2026-07-08");
 
     const inferredDate = parseAnswer("2025-09");
     assert.equal(inferredDate.kind, "date");
 
     const str = parseAnswer("Hoàn thành", "string");
     assert.equal(str.kind, "string");
-    assert.equal(formatArtifactLabel(str), "Bằng chứng SQL: Hoàn thành");
+    assert.equal(formatArtifactLabel(str), "SQL Proof: Hoàn thành");
 
     const longStr = parseAnswer("A".repeat(40), "string");
-    assert.equal(formatArtifactLabel(longStr), "Bằng chứng SQL");
+    assert.equal(formatArtifactLabel(longStr), "SQL Proof");
   });
 
   it("handles null, undefined, and unanswerable", () => {
@@ -244,9 +240,9 @@ describe("describeConsensus & formatVoteGroupRole (abstain reasons + total_sampl
       trap_warnings: [],
     };
     const s = describeConsensus(resp);
-    assert.equal(s.timelineFragment, "4/4 luồng trả rỗng");
-    assert.equal(s.bannerTitle, "Không có dữ liệu khớp điều kiện");
-    assert.equal(formatVoteGroupRole(resp, 0), "Kết quả rỗng");
+    assert.equal(s.timelineFragment, "4/4 empty");
+    assert.equal(s.bannerTitle, "No matching data found");
+    assert.equal(formatVoteGroupRole(resp, 0), "Empty result");
   });
 
   it("reports insufficient_samples with true denominator (never 1/1)", () => {
@@ -268,9 +264,9 @@ describe("describeConsensus & formatVoteGroupRole (abstain reasons + total_sampl
       trap_warnings: [],
     };
     const s = describeConsensus(resp);
-    assert.equal(s.timelineFragment, "1/3 luồng thành công");
-    assert.equal(formatVoteGroupRole(resp, 0), "Luồng hợp lệ duy nhất");
-    assert.equal(s.altProofsHeading, "Luồng SQL tham khảo (1)");
+    assert.equal(s.timelineFragment, "1/3 succeeded");
+    assert.equal(formatVoteGroupRole(resp, 0), "Only valid run");
+    assert.equal(s.altProofsHeading, "Reference SQL run (1)");
   });
 
   it("infers legacy history turns without abstain_reason or total_samples", () => {
@@ -292,7 +288,7 @@ describe("describeConsensus & formatVoteGroupRole (abstain reasons + total_sampl
     const s = describeConsensus(legacy);
     assert.equal(s.abstainReason, "insufficient_samples");
     assert.equal(s.totalSamples, 3);
-    assert.equal(s.timelineFragment, "1/3 luồng thành công");
+    assert.equal(s.timelineFragment, "1/3 succeeded");
   });
 
   it("reports conflicting and timeout accurately", () => {
@@ -320,9 +316,9 @@ describe("describeConsensus & formatVoteGroupRole (abstain reasons + total_sampl
       alternative_proofs: [],
       trap_warnings: [],
     };
-    assert.equal(describeConsensus(conf).bannerTitle, "Chưa đủ đồng thuận");
-    assert.equal(formatVoteGroupRole(conf, 0), "Phương án #1");
-    assert.equal(formatVoteGroupRole(conf, 1), "Phương án #2");
+    assert.equal(describeConsensus(conf).bannerTitle, "No consensus reached");
+    assert.equal(formatVoteGroupRole(conf, 0), "Candidate #1");
+    assert.equal(formatVoteGroupRole(conf, 1), "Candidate #2");
 
     const to = {
       status: "abstain" as const,
@@ -344,7 +340,7 @@ describe("describeConsensus & formatVoteGroupRole (abstain reasons + total_sampl
     assert.equal(describeConsensus(to).abstainReason, "timeout");
     assert.equal(
       describeConsensus(to).bannerTitle,
-      "Chưa đủ luồng do quá thời gian chờ",
+      "Insufficient runs due to timeout",
     );
   });
 });

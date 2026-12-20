@@ -1,10 +1,10 @@
-/** Consistent Vietnamese locale formatting helpers for numbers, currency, durations, and dates. */
+/** Consistent en-US locale formatting helpers for numbers, currency, durations, and dates. */
 
-const viNumberFmt = new Intl.NumberFormat("vi-VN", {
+const enNumberFmt = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
 
-const viIntFmt = new Intl.NumberFormat("vi-VN", {
+const enIntFmt = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
 });
 
@@ -13,15 +13,15 @@ export function formatNumber(value: number | null | undefined): string {
     return "—";
   }
   return Number.isInteger(value)
-    ? viIntFmt.format(value)
-    : viNumberFmt.format(value);
+    ? enIntFmt.format(value)
+    : enNumberFmt.format(value);
 }
 
 export function formatVnd(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return "—";
   }
-  return `${viIntFmt.format(Math.round(value))} ₫`;
+  return `${enIntFmt.format(Math.round(value))} ₫`;
 }
 
 export function formatDurationMs(ms: number | null | undefined): string {
@@ -53,7 +53,7 @@ export function formatDateSpan(span: string | null | undefined): string {
 export function formatCellValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "number") return formatNumber(value);
-  if (typeof value === "boolean") return value ? "Có" : "Không";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }

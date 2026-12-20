@@ -11,6 +11,7 @@ import {
   Scale,
   Terminal,
 } from "lucide-react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 import { EvidenceTable } from "@/components/sheetproof/evidence-table";
@@ -33,13 +34,15 @@ import {
   parseAnswer,
 } from "@/lib/answer";
 import { formatCellValue, formatDurationMs, formatNumber } from "@/lib/format";
+import { EDITORIAL_EASE, EDITORIAL_SPRING } from "@/lib/motion";
+import { formatTrapCopy } from "@/lib/traps";
 import type {
   ProofResponse,
   SqlExecutionProof,
   WorkspaceDetail,
 } from "@/lib/types";
 
-/** Adaptive hero display backed by `web/src/lib/answer.ts` (zero [object Object]). */
+/** Static adaptive hero display backed by `web/src/lib/answer.ts` (zero typewriter / zero [object Object]). */
 function AnswerHero({ response }: { response: ProofResponse }) {
   const parsed = parseAnswer(
     response.answer,
@@ -70,7 +73,7 @@ function AnswerHero({ response }: { response: ProofResponse }) {
     if (parsed.totalItems === 0) {
       return (
         <p className="text-sm font-medium text-ink-muted">
-          Danh sách trống (0 mục)
+          Empty list (0 items)
         </p>
       );
     }
@@ -92,8 +95,8 @@ function AnswerHero({ response }: { response: ProofResponse }) {
         </ol>
         {parsed.items.length > visible.length && (
           <p className="pl-7 text-xs text-ink-muted">
-            … và {formatNumber(parsed.items.length - visible.length)} mục khác
-            trong bảng bằng chứng bên dưới.
+            … and {formatNumber(parsed.items.length - visible.length)} more in
+            the evidence table below.
           </p>
         )}
       </div>
@@ -136,7 +139,7 @@ function AnswerHero({ response }: { response: ProofResponse }) {
   );
 }
 
-/** Inline line-numbered SQL with clean wrapping (avoids thick horizontal scrollbars). */
+/** Inline line-numbered SQL with clean wrapping. */
 function InlineSqlLines({ sql }: { sql: string }) {
   const lines = sql.split("\n");
   return (
@@ -159,7 +162,7 @@ function InlineSqlLines({ sql }: { sql: string }) {
   );
 }
 
-/** Hex-inspired single white frame combining SQL statement + Evidence Table. */
+/** Single white frame combining SQL statement + Evidence Table. */
 function UnifiedProofCell({
   response,
   onOpenInPlayground,
@@ -185,9 +188,8 @@ function UnifiedProofCell({
 
   return (
     <div className="overflow-hidden rounded-lg border border-hairline bg-surface">
-      {/* Slim cell header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle-border px-3.5 py-2">
-        <span className="text-xs font-medium text-ink">Bằng chứng SQL</span>
+        <span className="text-xs font-medium text-ink">SQL Proof</span>
 
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-muted">
           <span className="font-mono tabular-nums whitespace-nowrap">
@@ -207,12 +209,12 @@ function UnifiedProofCell({
                       className="size-3 text-verified"
                       aria-hidden="true"
                     />
-                    Đã chép
+                    Copied
                   </>
                 ) : (
                   <>
                     <Copy className="size-3" aria-hidden="true" />
-                    Sao chép
+                    Copy SQL
                   </>
                 )}
               </button>
@@ -222,23 +224,21 @@ function UnifiedProofCell({
                 className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-verified hover:bg-verified-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Terminal className="size-3" aria-hidden="true" />
-                Mở Playground
+                Open in SQL
               </button>
             </div>
           )}
         </div>
       </div>
 
-      {/* SQL directly on white surface — wrapped cleanly */}
       {proof.sql && <InlineSqlLines sql={proof.sql} />}
 
-      {/* Divider + flush Hex-style EvidenceTable inside the exact same frame */}
       <div className="border-t border-hairline">
         <EvidenceTable
           columns={proof.columns}
           rows={proof.rows}
           totalRowsReturned={proof.total_rows_returned}
-          ariaLabel="Bảng kết quả bằng chứng của câu trả lời"
+          ariaLabel="SQL proof evidence table"
           missingFilterValues={proof.missing_filter_values}
           flush
         />
@@ -265,7 +265,7 @@ function AlternativeProofCard({
     <article className="overflow-hidden rounded-lg border border-hairline bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle-border px-3.5 py-2 text-xs">
         <span className="font-medium text-ink">
-          Luồng #{proof.sample_index ?? index}
+          Run #{proof.sample_index ?? index}
         </span>
         <div className="flex items-center gap-2.5">
           <span className="font-mono text-[11px] text-ink-muted tabular-nums">
@@ -278,7 +278,7 @@ function AlternativeProofCard({
               className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-verified hover:underline"
             >
               <Terminal className="size-3" aria-hidden="true" />
-              Mở Playground
+              Open in SQL
             </button>
           )}
         </div>
@@ -305,7 +305,7 @@ function AlternativeProofCard({
             )}
           </span>
         ) : (
-          <span className="text-[11px] text-ink-muted">0 dòng kết quả</span>
+          <span className="text-[11px] text-ink-muted">0 rows returned</span>
         )}
       </div>
     </article>
@@ -352,69 +352,88 @@ export function ProofInspector({
     (!selectedResponse.winning_proof?.columns ||
       selectedResponse.winning_proof.columns.length === 0);
 
+  const voteDenom = consensus
+    ? Math.max(consensus.totalSamples, consensus.validVotes, 1)
+    : 1;
+
   return (
     <Tabs
       value={activeTab}
-      onValueChange={onTabChange}
+      onValueChange={(next) => {
+        if (typeof next === "string") onTabChange(next);
+      }}
       className="flex h-full min-h-0 flex-col gap-0"
     >
-      {/* Fixed clean pane header + 2 underline tabs (close/open lives on topbar PanelRight) */}
+      {/* Header + shared layoutId underline tabs */}
       <div className="shrink-0 border-b border-hairline bg-surface px-5 pt-2.5">
         <div className="mb-1.5 flex min-w-0 items-center gap-2">
           <span className="truncate text-xs font-semibold text-ink">
-            Bằng chứng kiểm toán
+            Audit Proof
           </span>
           {turnNumber !== null && (
             <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-              Câu #{turnNumber}
+              Turn #{turnNumber}
             </span>
           )}
         </div>
 
         <TabsList
           variant="line"
-          className="h-auto w-full max-w-full justify-start gap-5 rounded-none bg-transparent p-0"
+          className="h-auto w-full max-w-full justify-start gap-6 rounded-none bg-transparent p-0"
         >
           <TabsTrigger
             value="proof"
-            className="flex-none cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
+            className="relative flex-none cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:hidden"
           >
-            Bằng chứng SQL
+            <span>SQL Proof</span>
+            {activeTab === "proof" && (
+              <motion.span
+                layoutId="proof-tab-underline"
+                transition={EDITORIAL_SPRING}
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
+              />
+            )}
           </TabsTrigger>
           <TabsTrigger
             value="consensus"
-            className="flex-none cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
+            className="relative flex-none cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:hidden"
           >
-            Đồng thuận &amp; Quy tắc
+            <span>Consensus &amp; Rules</span>
+            {activeTab === "consensus" && (
+              <motion.span
+                layoutId="proof-tab-underline"
+                transition={EDITORIAL_SPRING}
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
+              />
+            )}
           </TabsTrigger>
         </TabsList>
       </div>
 
       {/* Independent scrollable tab body */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-        {/* Tab 1: Unified Hex Proof Cell */}
+      <div className="chat-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <TabsContent value="proof" className="mt-0 space-y-4">
           {!selectedResponse ? (
             <div className="space-y-2 rounded-lg border border-dashed border-hairline bg-surface/70 px-5 py-14 text-center">
-              <p className="text-sm font-medium text-ink">
-                Chưa có câu trả lời nào được chọn
+              <p className="font-serif text-lg font-medium text-ink">
+                No answer selected
               </p>
               <p className="mx-auto max-w-md text-xs leading-relaxed text-ink-muted">
-                Đặt câu hỏi tiếng Việt ở khung bên trái để xem kết quả kèm câu
-                SQL và bảng bằng chứng trong một khung thống nhất. Hoặc chuyển
-                sang mục{" "}
+                Ask a question on the left to inspect its answer, SQL proof, and
+                evidence table in one unified view. Or jump to{" "}
                 <Link
                   href={`/workspaces/${encodeURIComponent(workspace.workspace_id)}/sql`}
-                  className="font-medium text-verified underline underline-offset-2"
+                  className="font-medium text-brand-accent underline underline-offset-2"
                 >
                   SQL
                 </Link>{" "}
-                trên thanh trên cùng để tự truy vấn ngay.
+                in the top bar to query directly.
               </p>
             </div>
           ) : (
             <>
-              {/* Adaptive answer hero */}
               <div className="space-y-2 px-0.5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                   <ResponseStatusBadge status={selectedResponse.status} />
@@ -426,14 +445,14 @@ export function ProofInspector({
                   <span className="text-ink-muted/45">·</span>
                   <span className="text-ink-muted">
                     {selectedResponse.mode === "thorough"
-                      ? "Sâu (8+4)"
-                      : "Nhanh (2+2)"}
+                      ? "Deep (8+4)"
+                      : "Fast (2+2)"}
                   </span>
                   {selectedResponse.as_of_date && (
                     <>
                       <span className="text-ink-muted/45">·</span>
                       <span className="font-mono text-ink-muted tabular-nums">
-                        chốt {selectedResponse.as_of_date}
+                        as of {selectedResponse.as_of_date}
                       </span>
                     </>
                   )}
@@ -483,30 +502,29 @@ export function ProofInspector({
                     className="inline-flex cursor-pointer items-center gap-1 font-medium text-warning hover:underline whitespace-nowrap"
                   >
                     {selectedResponse.alternative_proofs.length >= 2
-                      ? "So sánh luồng"
-                      : "Xem chi tiết"}
+                      ? "Compare runs"
+                      : "View details"}
                     <ArrowRight className="size-3" aria-hidden="true" />
                   </button>
                 </div>
               )}
 
-              {/* Clean unanswerable notice (hides giant dash, SQL 0.0ms, empty table box) */}
               {isUnanswerableWithoutSql ? (
                 <div className="space-y-3 rounded-lg border border-hairline bg-surface px-4 py-4">
                   <div className="space-y-1">
                     <p className="text-sm font-medium text-ink">
-                      Không đủ dữ liệu trong sổ để trả lời câu hỏi này
+                      Insufficient data in this workspace to answer
                     </p>
                     <p className="text-xs leading-relaxed text-ink-muted">
-                      Hệ thống không tạo truy vấn vì sổ hiện tại không có trường
-                      hoặc bảng phù hợp với câu hỏi.
+                      No SQL query was executed because this workspace does not
+                      contain the required tables or fields.
                     </p>
                   </div>
 
                   {selectedResponse.applied_rules.length > 0 && (
                     <div className="space-y-1.5 border-t border-subtle-border pt-3">
                       <span className="block text-[11px] font-medium text-ink-muted">
-                        Quy tắc đã đối chiếu
+                        Checked rules
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-info">
                         {selectedResponse.applied_rules.map((rule) => (
@@ -540,33 +558,36 @@ export function ProofInspector({
 
               {queryWarnings.length > 0 && (
                 <div className="space-y-2">
-                  {queryWarnings.map((w, idx) => (
-                    <div
-                      key={`${w.code}-${idx}`}
-                      className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-bg/65 px-3.5 py-2.5 text-xs"
-                    >
-                      <AlertTriangle
-                        className="mt-0.5 size-3.5 shrink-0 text-warning"
-                        aria-hidden="true"
-                      />
-                      <div className="space-y-0.5">
-                        <p className="font-medium text-ink">{w.title}</p>
-                        <p className="text-ink-muted">{w.detail}</p>
+                  {queryWarnings.map((w, idx) => {
+                    const copy = formatTrapCopy(w);
+                    return (
+                      <div
+                        key={`${w.code}-${idx}`}
+                        className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-bg/65 px-3.5 py-2.5 text-xs"
+                      >
+                        <AlertTriangle
+                          className="mt-0.5 size-3.5 shrink-0 text-warning"
+                          aria-hidden="true"
+                        />
+                        <div className="space-y-0.5">
+                          <p className="font-medium text-ink">{copy.title}</p>
+                          <p className="text-ink-muted">{copy.detail}</p>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </>
           )}
         </TabsContent>
 
-        {/* Tab 2: Consensus, Alternative Proofs, Rules & Thinking */}
+        {/* Tab 2: Consensus, GPU scaleX vote bars, Alternative Proofs, Rules & Thinking */}
         <TabsContent value="consensus" className="mt-0 space-y-4">
           {!selectedResponse ? (
             <p className="rounded-lg border border-dashed border-hairline bg-surface/70 px-4 py-10 text-center text-xs text-ink-muted">
-              Chọn hoặc gửi một câu hỏi để xem phân bổ phiếu đồng thuận và quy
-              tắc đã áp dụng.
+              Select or ask a question to inspect vote consensus and applied
+              rules.
             </p>
           ) : (
             <>
@@ -590,21 +611,21 @@ export function ProofInspector({
                         href={`/workspaces/${encodeURIComponent(workspace.workspace_id)}`}
                         className="inline-flex items-center gap-1 font-medium text-warning hover:underline whitespace-nowrap"
                       >
-                        Đối chiếu STATUS_FINGERPRINTS
+                        Review STATUS_FINGERPRINTS
                         <ArrowRight className="size-3" aria-hidden="true" />
                       </Link>
                     )}
                 </div>
               )}
 
-              {/* Vote groups */}
+              {/* Vote groups with GPU scaleX proportion bar */}
               <section className="space-y-2">
                 <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-                  Phân bổ phiếu
+                  Vote breakdown
                 </h3>
                 {selectedResponse.vote_groups.length === 0 ? (
                   <p className="text-xs text-ink-muted">
-                    Không có phiếu hợp lệ nào được ghi nhận.
+                    No valid votes recorded.
                   </p>
                 ) : (
                   <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
@@ -615,28 +636,55 @@ export function ProofInspector({
                         selectedResponse,
                         idx,
                       );
+                      const ratio = Math.max(
+                        0,
+                        Math.min(1, grp.count / voteDenom),
+                      );
                       return (
-                        <div
-                          key={grp.key}
-                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
-                        >
-                          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                            <span className="truncate font-mono text-xs font-semibold text-ink tabular-nums">
-                              {formatVoteAnswerSummary(grp.answer, grp.type)}
-                            </span>
-                            <span
-                              className={
-                                isPrimary
-                                  ? "font-medium text-verified"
-                                  : "text-ink-muted"
-                              }
-                            >
-                              {roleLabel}
+                        <div key={grp.key} className="space-y-2 px-4 py-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                              <span className="truncate font-mono text-xs font-semibold text-ink tabular-nums">
+                                {formatVoteAnswerSummary(grp.answer, grp.type)}
+                              </span>
+                              <span
+                                className={
+                                  isPrimary
+                                    ? "font-medium text-verified"
+                                    : "text-ink-muted"
+                                }
+                              >
+                                {roleLabel}
+                              </span>
+                            </div>
+                            <span className="shrink-0 font-mono font-medium text-ink tabular-nums">
+                              {formatNumber(grp.count)}{" "}
+                              {grp.count === 1 ? "vote" : "votes"}
                             </span>
                           </div>
-                          <span className="shrink-0 font-mono font-medium text-ink tabular-nums">
-                            {formatNumber(grp.count)} phiếu
-                          </span>
+
+                          <div
+                            aria-hidden="true"
+                            className="h-1.5 w-full overflow-hidden rounded-full bg-recessed"
+                          >
+                            <motion.div
+                              initial={{ scaleX: 0 }}
+                              animate={{ scaleX: ratio }}
+                              transition={{
+                                duration: 0.45,
+                                delay: idx * 0.05,
+                                ease: EDITORIAL_EASE,
+                              }}
+                              style={{ originX: 0 }}
+                              className={`h-full w-full rounded-full ${
+                                isPrimary
+                                  ? "bg-verified"
+                                  : selectedResponse.status === "abstain"
+                                    ? "bg-warning"
+                                    : "bg-brand-accent/70"
+                              }`}
+                            />
+                          </div>
                         </div>
                       );
                     })}
@@ -649,7 +697,7 @@ export function ProofInspector({
                 <section className="space-y-2">
                   <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
                     {consensus?.altProofsHeading ??
-                      `Các luồng SQL tham khảo (${formatNumber(selectedResponse.alternative_proofs.length)})`}
+                      `Reference SQL runs (${formatNumber(selectedResponse.alternative_proofs.length)})`}
                   </h3>
                   <div
                     className={`grid gap-3 ${
@@ -673,7 +721,7 @@ export function ProofInspector({
               {/* Applied rules */}
               <section className="space-y-1.5">
                 <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-                  Quy tắc nghiệp vụ đã áp dụng
+                  Applied rules
                 </h3>
                 {selectedResponse.applied_rules.length > 0 ? (
                   <ul className="space-y-1.5">
@@ -693,37 +741,40 @@ export function ProofInspector({
                 ) : (
                   <p className="text-xs text-ink-muted">
                     {workspace.rulebook
-                      ? "Không có dòng quy tắc cụ thể nào khớp trực tiếp câu hỏi này."
-                      : "Chưa nạp rulebook cho sổ này."}
+                      ? "No specific rulebook clauses matched this question."
+                      : "No rulebook attached to this workspace."}
                   </p>
                 )}
               </section>
 
-              {/* Trap warnings */}
+              {/* Trap warnings rendered in English via traps.ts */}
               {(queryWarnings.length > 0 || workspaceWarnings.length > 0) && (
                 <section className="space-y-2">
                   <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-                    Cảnh báo đi kèm (
+                    Data warnings (
                     {formatNumber(
                       queryWarnings.length + workspaceWarnings.length,
                     )}
                     )
                   </h3>
-                  {queryWarnings.map((w, idx) => (
-                    <div
-                      key={`q-${w.code}-${idx}`}
-                      className="space-y-1 rounded-lg border border-warning-border bg-warning-bg/50 px-3.5 py-2.5 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <SeverityBadge severity={w.severity} />
-                        <span className="font-mono text-[11px] text-ink-muted">
-                          {w.code}
-                        </span>
+                  {queryWarnings.map((w, idx) => {
+                    const copy = formatTrapCopy(w);
+                    return (
+                      <div
+                        key={`q-${w.code}-${idx}`}
+                        className="space-y-1 rounded-lg border border-warning-border bg-warning-bg/50 px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <SeverityBadge severity={w.severity} />
+                          <span className="font-mono text-[11px] text-ink-muted">
+                            {w.code}
+                          </span>
+                        </div>
+                        <p className="font-medium text-ink">{copy.title}</p>
+                        <p className="text-ink-muted">{copy.detail}</p>
                       </div>
-                      <p className="font-medium text-ink">{w.title}</p>
-                      <p className="text-ink-muted">{w.detail}</p>
-                    </div>
-                  ))}
+                    );
+                  })}
                   {workspaceWarnings.length > 0 && (
                     <Collapsible>
                       <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 text-xs text-ink-muted hover:text-ink">
@@ -731,29 +782,35 @@ export function ProofInspector({
                           className="size-3.5 transition-transform group-data-[panel-open]:rotate-180"
                           aria-hidden="true"
                         />
-                        Xem {formatNumber(workspaceWarnings.length)} cảnh báo
-                        cấp sổ dữ liệu
+                        Show {formatNumber(workspaceWarnings.length)}{" "}
+                        workspace-level{" "}
+                        {workspaceWarnings.length === 1
+                          ? "warning"
+                          : "warnings"}
                       </CollapsibleTrigger>
                       <CollapsibleContent className="mt-2 divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
-                        {workspaceWarnings.map((w, idx) => (
-                          <div
-                            key={`ws-${w.code}-${idx}`}
-                            className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-xs"
-                          >
-                            <SeverityBadge severity={w.severity} />
-                            <span className="font-mono text-[11px] text-ink-muted">
-                              {w.code}
-                            </span>
-                            <span className="text-ink">{w.title}</span>
-                          </div>
-                        ))}
+                        {workspaceWarnings.map((w, idx) => {
+                          const copy = formatTrapCopy(w);
+                          return (
+                            <div
+                              key={`ws-${w.code}-${idx}`}
+                              className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-xs"
+                            >
+                              <SeverityBadge severity={w.severity} />
+                              <span className="font-mono text-[11px] text-ink-muted">
+                                {w.code}
+                              </span>
+                              <span className="text-ink">{copy.title}</span>
+                            </div>
+                          );
+                        })}
                       </CollapsibleContent>
                     </Collapsible>
                   )}
                 </section>
               )}
 
-              {/* Collapsed thinking */}
+              {/* Collapsed reasoning */}
               {selectedResponse.thinking && (
                 <Collapsible defaultOpen={false}>
                   <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink">
@@ -762,7 +819,7 @@ export function ProofInspector({
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
-                    <span>Lập luận mô hình (ẩn mặc định)</span>
+                    <span>Model reasoning (collapsed by default)</span>
                     <ChevronDown
                       className="size-3.5 transition-transform group-data-[panel-open]:rotate-180"
                       aria-hidden="true"

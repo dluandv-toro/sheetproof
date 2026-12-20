@@ -1,9 +1,11 @@
 "use client";
 
 import { Database } from "lucide-react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SemanticLayerBadge } from "@/components/sheetproof/status-badge";
+import { EDITORIAL_SPRING } from "@/lib/motion";
 import type { SemanticLayerStatus } from "@/lib/types";
 
 export type WorkspaceViewTab = "ask" | "data" | "sql";
@@ -17,8 +19,8 @@ export interface WorkspaceTopbarProps {
 }
 
 const VIEW_ITEMS: Array<{ key: WorkspaceViewTab; label: string }> = [
-  { key: "ask", label: "Hỏi đáp" },
-  { key: "data", label: "Dữ liệu" },
+  { key: "ask", label: "Ask" },
+  { key: "data", label: "Data" },
   { key: "sql", label: "SQL" },
 ];
 
@@ -52,8 +54,8 @@ export function WorkspaceTopbar({
         </div>
 
         <nav
-          aria-label="Chuyển chế độ sổ dữ liệu"
-          className="inline-flex shrink-0 items-center rounded-lg border border-subtle-border bg-recessed/70 p-0.5 text-xs"
+          aria-label="Workspace views"
+          className="inline-flex shrink-0 items-center rounded-full border border-subtle-border bg-recessed/75 p-0.5 text-xs"
         >
           {VIEW_ITEMS.map((item) => {
             const active = activeView === item.key;
@@ -62,13 +64,21 @@ export function WorkspaceTopbar({
                 key={item.key}
                 href={hrefFor(item.key)}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`relative rounded-full px-3 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
-                    ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
+                    ? "font-medium text-ink"
                     : "text-ink-muted hover:text-ink"
                 }`}
               >
-                {item.label}
+                {active && (
+                  <motion.span
+                    layoutId="workspace-view-pill"
+                    transition={EDITORIAL_SPRING}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-surface shadow-[var(--shadow-pill)]"
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
               </Link>
             );
           })}

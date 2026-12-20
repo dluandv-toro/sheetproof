@@ -73,6 +73,7 @@ function TypeIcon({ kind }: { kind: InferredColType }) {
   );
 }
 
+/** Static-cell evidence table built on TanStack Table v9 (zero per-cell animation). */
 export function EvidenceTable({
   columns,
   rows,
@@ -194,7 +195,7 @@ export function EvidenceTable({
           />
           <div className="min-w-0 space-y-0.5 text-ink">
             <span className="font-medium text-warning">
-              Giá trị lọc không khớp dữ liệu:
+              Filter values not found in data:
             </span>{" "}
             {missingFilterValues.map((item, i) => (
               <span
@@ -212,7 +213,7 @@ export function EvidenceTable({
                 {item.suggestion ? (
                   <span className="text-ink-muted">
                     {" "}
-                    (gợi ý{" "}
+                    (closest match{" "}
                     <code className="font-mono text-[11px] text-verified">
                       {item.suggestion}
                     </code>
@@ -227,7 +228,7 @@ export function EvidenceTable({
 
       {columns.length === 0 ? (
         <p className="px-4 py-6 text-center text-xs text-ink-muted">
-          Không có cột dữ liệu trả về.
+          No columns returned.
         </p>
       ) : (
         <>
@@ -242,7 +243,7 @@ export function EvidenceTable({
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id}>
                     <th
-                      aria-label="Chỉ số dòng"
+                      aria-label="Row index"
                       className="w-10 border-b border-subtle-border bg-surface-subtle px-2 py-2.5 text-center font-mono text-[11px] font-normal text-ink-muted/60"
                     />
                     {hg.headers.map((header) => {
@@ -307,7 +308,7 @@ export function EvidenceTable({
                       colSpan={columns.length + 1}
                       className="px-4 py-6 text-center text-xs text-ink-muted"
                     >
-                      Truy vấn thành công — 0 dòng kết quả.
+                      Query succeeded — 0 rows returned.
                     </td>
                   </tr>
                 ) : (
@@ -353,8 +354,8 @@ export function EvidenceTable({
               )}
               {rows.length < totalRowsReturned && (
                 <span>
-                  Hiển thị {formatNumber(rows.length)} /{" "}
-                  {formatNumber(totalRowsReturned)} dòng
+                  Showing {formatNumber(rows.length)} of{" "}
+                  {formatNumber(totalRowsReturned)} rows
                 </span>
               )}
             </div>
@@ -377,7 +378,7 @@ export function EvidenceTable({
                           className="size-3 text-verified"
                           aria-hidden="true"
                         />
-                        Đã chép TSV
+                        Copied TSV
                       </>
                     ) : (
                       <>
@@ -389,12 +390,12 @@ export function EvidenceTable({
                   <button
                     type="button"
                     onClick={() =>
-                      downloadCsv("sheetproof-ket-qua.csv", columns, rows)
+                      downloadCsv("sheetproof-results.csv", columns, rows)
                     }
                     className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Download className="size-3" aria-hidden="true" />
-                    Xuất CSV
+                    Export CSV
                   </button>
                 </div>
               )}

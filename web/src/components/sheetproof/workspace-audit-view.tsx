@@ -8,6 +8,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RulebookViewer } from "@/components/sheetproof/rulebook-viewer";
 import { SchemaTablesPanel } from "@/components/sheetproof/schema-tables-panel";
@@ -34,6 +35,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError, buildWorkspaceSemantic, getWorkspace } from "@/lib/api";
 import { formatDurationMs, formatNumber } from "@/lib/format";
+import { EDITORIAL_SPRING } from "@/lib/motion";
 import type { WorkspaceDetail } from "@/lib/types";
 
 export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
@@ -41,6 +43,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
   const [ws, setWs] = useState<WorkspaceDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState("traps");
 
   const [semanticOpen, setSemanticOpen] = useState(false);
   const [optViews, setOptViews] = useState(true);
@@ -59,7 +62,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
       setError(
         err instanceof ApiError
           ? err.detail
-          : `Không thể tải thông tin sổ ${workspaceId}.`,
+          : `Unable to load workspace ${workspaceId}.`,
       );
     } finally {
       setLoading(false);
@@ -95,7 +98,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
 
   async function handleBuildSemantic() {
     if (!optViews && !optDebts) {
-      setSemanticError("Chọn ít nhất một mục (Views hoặc Công nợ).");
+      setSemanticError("Select at least one layer (Views or Debt ledger).");
       return;
     }
     setBuildingSemantic(true);
@@ -112,23 +115,21 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
       setSemanticError(
         err instanceof ApiError
           ? err.detail
-          : "Không thể tối ưu tầng ngữ nghĩa cho sổ dữ liệu.",
+          : "Unable to optimize semantic layer for this workspace.",
       );
     } finally {
       setBuildingSemantic(false);
     }
   }
 
-  const overflowMenu = (
+  const actionsMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Tác vụ khác cho sổ dữ liệu"
-            className="cursor-pointer text-ink-muted hover:bg-recessed hover:text-ink"
+            aria-label="Workspace actions"
+            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         }
       >
@@ -138,57 +139,76 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
           aria-hidden="true"
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem
+          disabled={loading}
+          onClick={() => void loadWorkspace()}
+          className="cursor-pointer gap-2"
+        >
+          <RefreshCw
+            className={`size-3.5 ${loading ? "animate-spin" : ""}`}
+            aria-hidden="true"
+          />
+          Refresh audit
+        </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => {
             setSemanticError(null);
+            setOptViews(!ws?.semantic_layer?.has_views);
+            setOptDebts(false);
             setSemanticOpen(true);
           }}
+          className="cursor-pointer gap-2"
         >
-          <Sparkles aria-hidden="true" />
-          Tối ưu truy vấn
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => void loadWorkspace()}
-          disabled={loading}
-        >
-          <RefreshCw
-            className={loading ? "animate-spin" : ""}
-            aria-hidden="true"
-          />
-          Làm mới
+          <Sparkles className="size-3.5 text-verified" aria-hidden="true" />
+          Optimize queries / debt
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={() => requestDelete(workspaceId)}
-          className="text-danger data-highlighted:bg-danger-bg data-highlighted:text-danger"
+          className="cursor-pointer gap-2 text-danger focus:text-danger"
         >
-          <Trash2 aria-hidden="true" />
-          Xóa sổ
+          <Trash2 className="size-3.5" aria-hidden="true" />
+          Delete workspace
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col bg-canvas">
       <WorkspaceTopbar
         workspaceId={workspaceId}
         activeView="data"
-        subtitle={stats ? `${formatNumber(stats.totalRows)} dòng` : null}
+        subtitle={
+          stats
+            ? `${formatNumber(stats.tableCount)} ${stats.tableCount === 1 ? "table" : "tables"} · ${formatNumber(stats.totalRows)} rows`
+            : null
+        }
         semantic={ws?.semantic_layer}
-        rightSlot={overflowMenu}
+        rightSlot={actionsMenu}
       />
 
-      <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+        <output aria-live="polite" className="sr-only">
+          {loading
+            ? `Loading audit report for ${workspaceId}.`
+            : error
+              ? `Error: ${error}`
+              : ws
+                ? `Loaded ${workspaceId} with ${ws.traps.length} warnings.`
+                : ""}
+        </output>
+
         {loading && !ws ? (
-          <div className="flex items-center gap-2 py-12 text-sm text-ink-muted">
+          <div className="flex items-center gap-2 rounded-lg border border-hairline bg-surface px-5 py-10 text-sm text-ink-muted">
             <Loader2
               className="size-4 animate-spin"
               strokeWidth={1.75}
               aria-hidden="true"
             />
-            Đang mở sổ dữ liệu read-only ({workspaceId})…
+            Loading audit report for{" "}
+            <code className="font-mono">{workspaceId}</code>…
           </div>
         ) : error || !ws || !stats ? (
           <Alert className="border-danger-border bg-danger-bg text-danger">
@@ -198,35 +218,38 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
               aria-hidden="true"
             />
             <AlertTitle>
-              Không mở được sổ dữ liệu{" "}
+              Unable to open{" "}
               <code className="font-mono text-sm">{workspaceId}</code>
             </AlertTitle>
-            <AlertDescription className="mt-2 space-y-3 text-danger/90">
-              <p>{error ?? "Không có dữ liệu trả về."}</p>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-danger/90">
+              <span>{error ?? "No workspace data returned."}</span>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => void loadWorkspace()}
-                className="cursor-pointer border-danger-border bg-surface text-ink"
+                className="cursor-pointer rounded-full border-danger-border bg-surface text-ink"
               >
                 <RefreshCw className="size-3.5" aria-hidden="true" />
-                Thử lại
+                Retry
               </Button>
             </AlertDescription>
           </Alert>
         ) : (
           <>
-            {/* Compact ledger summary strip */}
+            {/* Compact summary strip */}
             <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted tabular-nums">
-              <span>{formatNumber(stats.tableCount)} bảng chính</span>
+              <span>
+                {formatNumber(stats.tableCount)}{" "}
+                {stats.tableCount === 1 ? "main table" : "main tables"}
+              </span>
               <span className="text-ink-muted/45">·</span>
-              <span>{formatNumber(stats.totalRows)} dòng</span>
+              <span>{formatNumber(stats.totalRows)} rows</span>
               {stats.excludedCount > 0 && (
                 <>
                   <span className="text-ink-muted/45">·</span>
                   <span>
-                    {formatNumber(stats.excludedCount)} dòng đã tách (
+                    {formatNumber(stats.excludedCount)} excluded (
                     <code className="font-mono text-[11px] text-ink">
                       __excluded
                     </code>
@@ -236,9 +259,10 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
               )}
               <span className="text-ink-muted/45">·</span>
               <span>
-                {formatNumber(ws.traps.length)} cảnh báo
+                {formatNumber(ws.traps.length)}{" "}
+                {ws.traps.length === 1 ? "warning" : "warnings"}
                 {stats.highCount > 0
-                  ? ` (${formatNumber(stats.highCount)} cao)`
+                  ? ` (${formatNumber(stats.highCount)} high)`
                   : ""}
               </span>
               <span className="text-ink-muted/45">·</span>
@@ -247,37 +271,67 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
               </span>
             </p>
 
-            {/* Clean underline tabs (no vertical scrollbar) */}
-            <Tabs defaultValue="traps" className="space-y-4">
+            {/* Shared layoutId underline tabs */}
+            <Tabs
+              value={activeTab}
+              onValueChange={(next) => {
+                if (typeof next === "string") setActiveTab(next);
+              }}
+              className="space-y-4"
+            >
               <TabsList
                 variant="line"
-                className="h-auto w-full max-w-full justify-start gap-5 rounded-none border-b border-hairline bg-transparent p-0"
+                className="h-auto w-full max-w-full justify-start gap-6 rounded-none border-b border-hairline bg-transparent p-0"
               >
                 <TabsTrigger
                   value="traps"
-                  className="flex-none cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
+                  className="relative flex-none cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:hidden"
                 >
-                  <span>Kiểm tra dữ liệu</span>
+                  <span>Data Traps</span>
                   <span className="ml-1 font-mono text-xs text-ink-muted tabular-nums">
                     {formatNumber(ws.traps.length)}
                   </span>
+                  {activeTab === "traps" && (
+                    <motion.span
+                      layoutId="audit-tab-underline"
+                      transition={EDITORIAL_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
+                    />
+                  )}
                 </TabsTrigger>
 
                 <TabsTrigger
                   value="rulebook"
-                  className="flex-none cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
+                  className="relative flex-none cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:hidden"
                 >
-                  Rulebook nguyên văn
+                  <span>Rulebook</span>
+                  {activeTab === "rulebook" && (
+                    <motion.span
+                      layoutId="audit-tab-underline"
+                      transition={EDITORIAL_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
+                    />
+                  )}
                 </TabsTrigger>
 
                 <TabsTrigger
                   value="schema"
-                  className="flex-none cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:bottom-0"
+                  className="relative flex-none cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:hidden"
                 >
-                  <span>Cấu trúc bảng</span>
+                  <span>Schema</span>
                   <span className="ml-1 font-mono text-xs text-ink-muted tabular-nums">
                     {formatNumber(stats.tableCount)}
                   </span>
+                  {activeTab === "schema" && (
+                    <motion.span
+                      layoutId="audit-tab-underline"
+                      transition={EDITORIAL_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
+                    />
+                  )}
                 </TabsTrigger>
               </TabsList>
 
@@ -308,87 +362,90 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
       >
         <DialogContent className="gap-0 overflow-hidden border-hairline bg-surface p-0 sm:max-w-md">
           <DialogHeader className="border-b border-subtle-border px-5 py-4">
-            <DialogTitle className="text-base font-semibold text-ink">
-              Tối ưu truy vấn (Views / Công nợ)
+            <DialogTitle className="font-serif text-lg font-medium text-ink">
+              Optimize semantic layer
             </DialogTitle>
             <DialogDescription className="text-xs text-ink-muted">
-              Dùng LLM để phân tích schema và dựng view chuẩn hóa hoặc macro
-              công nợ (~15–60 giây). Không sửa dữ liệu gốc hay rulebook.
+              Build canonical sales views or debt ledger tables using your LLM
+              to improve multi-table accuracy.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 px-5 py-4 text-xs">
             {!health?.llm_configured && (
-              <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-warning">
-                Chưa cấu hình LLM trong <code>.env</code> — cần cấu hình trước
-                khi chạy tối ưu hóa.
-              </p>
+              <Alert className="border-warning-border bg-warning-bg text-warning">
+                <AlertDescription className="text-xs text-ink">
+                  LLM provider is not configured. Add credentials to{" "}
+                  <code className="font-mono">.env</code> before running
+                  semantic optimization.
+                </AlertDescription>
+              </Alert>
             )}
+
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-medium text-ink">
+                  Canonical sales views ({"v_sales"})
+                </p>
+                <p className="text-ink-muted">
+                  Normalize status labels, line items, and unit prices.
+                </p>
+              </div>
+              <Switch
+                checked={optViews}
+                disabled={buildingSemantic}
+                onCheckedChange={(checked) => setOptViews(Boolean(checked))}
+                aria-label="Build canonical sales views"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-subtle-border pt-3">
+              <div>
+                <p className="font-medium text-ink">
+                  Debt ledger views ({"v_debt"})
+                </p>
+                <p className="text-ink-muted">
+                  Enable only for workspaces tracking receivables and payments.
+                </p>
+              </div>
+              <Switch
+                checked={optDebts}
+                disabled={buildingSemantic}
+                onCheckedChange={(checked) => setOptDebts(Boolean(checked))}
+                aria-label="Build debt ledger views"
+              />
+            </div>
 
             {semanticError && (
-              <p className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-danger">
-                {semanticError}
-              </p>
+              <Alert className="border-danger-border bg-danger-bg text-danger">
+                <AlertDescription className="text-xs text-danger">
+                  {semanticError}
+                </AlertDescription>
+              </Alert>
             )}
-
-            <div className="flex items-center justify-between gap-4">
-              <label
-                htmlFor="opt-views"
-                className="cursor-pointer space-y-0.5 text-ink"
-              >
-                <span className="block font-medium">
-                  Dựng bảng chuẩn hóa (v_sales / v_orders)
-                </span>
-                <span className="block text-[11px] text-ink-muted">
-                  Tăng độ chính xác cho câu doanh thu, đơn huỷ/trả và đơn vị.
-                </span>
-              </label>
-              <Switch
-                id="opt-views"
-                checked={optViews}
-                onCheckedChange={setOptViews}
-                disabled={buildingSemantic}
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4">
-              <label
-                htmlFor="opt-debts"
-                className="cursor-pointer space-y-0.5 text-ink"
-              >
-                <span className="block font-medium">
-                  Dựng macro công nợ (debt_at / debt_new)
-                </span>
-                <span className="block text-[11px] text-ink-muted">
-                  Hỗ trợ các câu hỏi số khách nợ, nợ thêm và trả nợ theo kỳ.
-                </span>
-              </label>
-              <Switch
-                id="opt-debts"
-                checked={optDebts}
-                onCheckedChange={setOptDebts}
-                disabled={buildingSemantic}
-              />
-            </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-subtle-border bg-surface-subtle px-5 py-3">
+          <div className="flex items-center justify-end gap-2 border-t border-hairline bg-surface-subtle px-5 py-3">
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               disabled={buildingSemantic}
               onClick={() => setSemanticOpen(false)}
-              className="h-8 cursor-pointer text-xs text-ink-muted hover:bg-recessed hover:text-ink"
+              className="cursor-pointer rounded-full bg-surface text-xs"
             >
-              Hủy
+              Cancel
             </Button>
             <Button
               type="button"
               size="sm"
-              disabled={buildingSemantic || (!optViews && !optDebts)}
+              disabled={
+                buildingSemantic ||
+                (!optViews && !optDebts) ||
+                !health?.llm_configured
+              }
               onClick={() => void handleBuildSemantic()}
-              className="h-8 cursor-pointer gap-1.5 bg-verified px-3.5 text-xs text-verified-fg hover:bg-verified/90"
+              className="cursor-pointer rounded-full bg-primary text-xs text-primary-foreground hover:bg-primary/90"
             >
               {buildingSemantic ? (
                 <>
@@ -396,13 +453,10 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
                     className="size-3.5 animate-spin"
                     aria-hidden="true"
                   />
-                  Đang dựng…
+                  Building…
                 </>
               ) : (
-                <>
-                  <Sparkles className="size-3.5" aria-hidden="true" />
-                  Chạy tối ưu
-                </>
+                "Optimize"
               )}
             </Button>
           </div>

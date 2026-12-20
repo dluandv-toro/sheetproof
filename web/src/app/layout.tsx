@@ -1,10 +1,19 @@
 import type { Metadata } from "next";
-import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono, Newsreader } from "next/font/google";
+import { MotionProvider } from "@/components/sheetproof/motion-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
-const beVietnamPro = Be_Vietnam_Pro({
+const newsreader = Newsreader({
+  subsets: ["vietnamese", "latin"],
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const inter = Inter({
   subsets: ["vietnamese", "latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
@@ -19,9 +28,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SheetProof — Sổ kiểm toán & bằng chứng SQL",
+  title: "SheetProof — Verifiable Spreadsheet Intelligence",
   description:
-    "Hỏi đáp dữ liệu bán lẻ Việt Nam có bằng chứng SQL read-only, bảng đối chiếu và cảnh báo bẫy dữ liệu.",
+    "Ask questions on retail spreadsheets with read-only DuckDB SQL proof, evidence tables, and deterministic data-trap warnings.",
 };
 
 export default function RootLayout({
@@ -29,9 +38,9 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
-      lang="vi"
+      lang="en"
       suppressHydrationWarning
-      className={`${beVietnamPro.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${newsreader.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <head>
         <meta name="color-scheme" content="light dark" />
@@ -39,7 +48,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full bg-background font-sans text-foreground flex flex-col">
-        <TooltipProvider>{children}</TooltipProvider>
+        <MotionProvider>
+          <TooltipProvider>{children}</TooltipProvider>
+        </MotionProvider>
       </body>
     </html>
   );

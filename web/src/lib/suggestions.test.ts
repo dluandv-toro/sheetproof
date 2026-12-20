@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { detectLatestIsoDate, formatShortIsoDate } from "./suggestions.ts";
+import {
+  buildHomeSuggestionCards,
+  detectLatestIsoDate,
+  formatShortIsoDate,
+} from "./suggestions.ts";
 import type { WorkspaceDetail } from "./types.ts";
 
-function makeWs(tables: WorkspaceDetail["meta"]["tables"]): WorkspaceDetail {
+function makeWs(
+  tables: WorkspaceDetail["meta"]["tables"],
+  traps: WorkspaceDetail["traps"] = [],
+): WorkspaceDetail {
   return {
     workspace_id: "banggia",
     meta: {
@@ -13,7 +20,7 @@ function makeWs(tables: WorkspaceDetail["meta"]["tables"]): WorkspaceDetail {
       has_rulebook: false,
       rulebook_sha256: null,
     },
-    traps: [],
+    traps,
     rulebook: "",
     semantic_layer: { has_views: false, has_debts: false },
     opened_ms: 1,
@@ -65,7 +72,7 @@ describe("detectLatestIsoDate & formatShortIsoDate", () => {
       },
     ]);
     assert.equal(detectLatestIsoDate(ws), "2026-06-10");
-    assert.equal(formatShortIsoDate("2026-06-10"), "10/06/2026");
+    assert.equal(formatShortIsoDate("2026-06-10 08:15:00"), "2026-06-10");
   });
 
   it("falls back to calendar only when no other table has valid dates", () => {
@@ -84,5 +91,46 @@ describe("detectLatestIsoDate & formatShortIsoDate", () => {
       },
     ]);
     assert.equal(detectLatestIsoDate(ws), "2027-12-31");
+  });
+
+  it("builds English suggestion templates quoting actual Vietnamese columns & labels verbatim", () => {
+    const ws = makeWs(
+      [
+        {
+          name: "sales",
+          source: "excel",
+          rows: 1000,
+          columns: [
+            ["Ngày", "DATE", 365, ["2025-01-01"]],
+            ["Đơn giá", "DOUBLE", 200, ["50000"]],
+            ["Mặt hàng", "VARCHAR", 40, ["Mì Hảo Hảo"]],
+            ["Trạng thái", "VARCHAR", 4, ["Hoàn thành"]],
+          ],
+        },
+      ],
+      [
+        {
+          code: "STATUS_FINGERPRINTS",
+          severity: "warning",
+          scope: "workspace",
+          table: "sales",
+          column: "Trạng thái",
+          title: "Status",
+          detail: "",
+          affected_rows: 10,
+          sample_rows: [{ label: "Hoàn thành", classification: "completed" }],
+        },
+      ],
+    );
+    const cards = buildHomeSuggestionCards(ws, 4);
+    assert.deepEqual(
+      cards.map((c) => c.question),
+      [
+        'How many orders have "Trạng thái" = "Hoàn thành"?',
+        'Total "Đơn giá" by month?',
+        'Top 5 most frequent "Mặt hàng"?',
+        'Compare row counts by "Trạng thái"?',
+      ],
+    );
   });
 });

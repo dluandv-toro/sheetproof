@@ -11,7 +11,7 @@ import { ApiError, transcribeWorkspaceAudio } from "@/lib/api";
 
 const MAX_RECORDING_SECONDS = 60;
 const WAVEFORM_BARS = 36;
-const WAVEFORM_FRAME_MS = 50; // ~20fps smooth bars with low CPU overhead
+const WAVEFORM_FRAME_MS = 50;
 
 const MIME_CANDIDATES: Array<{ mime: string; ext: string }> = [
   { mime: "audio/webm;codecs=opus", ext: "webm" },
@@ -56,7 +56,9 @@ const ZERO_LEVELS: number[] = Array.from({ length: WAVEFORM_BARS }, () => 0);
 
 /**
  * Shared microphone dictation hook with live Web Audio API RMS waveform levels.
- * Always resets `unmountedRef` inside `useEffect` for React Strict Mode (`next dev`).
+ * - Resets `unmountedRef` inside `useEffect` for React Strict Mode (`next dev`).
+ * - Guards rapid double-clicks via `startingRef` so only one MediaStream opens.
+ * - Never auto-submits transcripts; always inserts text for user review.
  */
 export function useDictate({
   workspaceId,
@@ -81,6 +83,7 @@ export function useDictate({
   const timerRef = useRef<number | null>(null);
   const cancelledRef = useRef(false);
   const unmountedRef = useRef(false);
+  const startingRef = useRef(false);
 
   const cleanupMedia = useCallback(() => {
     if (rafRef.current !== null) {
@@ -112,6 +115,7 @@ export function useDictate({
   useEffect(() => {
     // Critical for React Strict Mode (next dev): reset after simulated unmount/remount.
     unmountedRef.current = false;
+    startingRef.current = false;
 
     const canRecord =
       typeof window !== "undefined" &&
@@ -130,6 +134,7 @@ export function useDictate({
     return () => {
       unmountedRef.current = true;
       cancelledRef.current = true;
+      startingRef.current = false;
       mq?.removeEventListener("change", onMqChange);
       if (recorderRef.current && recorderRef.current.state !== "inactive") {
         try {
@@ -161,6 +166,7 @@ export function useDictate({
 
   const cancelRecording = useCallback(() => {
     cancelledRef.current = true;
+    startingRef.current = false;
     chunksRef.current = [];
     const rec = recorderRef.current;
     if (rec && rec.state !== "inactive") {
@@ -179,16 +185,22 @@ export function useDictate({
   }, [cleanupMedia]);
 
   const startRecording = useCallback(async () => {
+    // Lock against rapid double-clicks opening duplicate MediaStreams.
+    if (startingRef.current || recorderRef.current) return;
+    startingRef.current = true;
     onError?.(null);
+
     if (!workspaceId) {
-      onError?.("Hãy chọn hoặc tải lên một sổ dữ liệu trước khi dùng micro.");
+      startingRef.current = false;
+      onError?.("Select or upload a workspace before using voice dictation.");
       return;
     }
     if (
       typeof MediaRecorder === "undefined" ||
       !navigator.mediaDevices?.getUserMedia
     ) {
-      onError?.("Trình duyệt hiện tại không hỗ trợ ghi âm micro.");
+      startingRef.current = false;
+      onError?.("This browser does not support microphone recording.");
       return;
     }
 
@@ -196,20 +208,22 @@ export function useDictate({
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
+      startingRef.current = false;
       const name = err instanceof Error ? err.name : "";
       if (name === "NotAllowedError" || name === "PermissionDeniedError") {
         onError?.(
-          "Chưa cấp quyền micro. Hãy cho phép truy cập micro trên trình duyệt rồi thử lại.",
+          "Microphone permission denied. Allow mic access in your browser and try again.",
         );
       } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-        onError?.("Không tìm thấy thiết bị micro trên máy.");
+        onError?.("No microphone device found.");
       } else {
-        onError?.("Không thể khởi động micro. Vui lòng thử lại.");
+        onError?.("Could not start the microphone. Please try again.");
       }
       return;
     }
 
     if (unmountedRef.current) {
+      startingRef.current = false;
       for (const track of stream.getTracks()) track.stop();
       return;
     }
@@ -221,18 +235,25 @@ export function useDictate({
         ? new MediaRecorder(stream, { mimeType: picked.mime })
         : new MediaRecorder(stream);
     } catch {
-      recorder = new MediaRecorder(stream);
+      try {
+        recorder = new MediaRecorder(stream);
+      } catch {
+        startingRef.current = false;
+        for (const track of stream.getTracks()) track.stop();
+        onError?.("Could not initialize the audio recorder.");
+        return;
+      }
     }
 
     cancelledRef.current = false;
     streamRef.current = stream;
     recorderRef.current = recorder;
+    startingRef.current = false;
     chunksRef.current = [];
     setElapsed(0);
     setLevels(ZERO_LEVELS);
     setState("recording");
 
-    // Live Web Audio API RMS analyzer (skipped under prefers-reduced-motion)
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -264,7 +285,6 @@ export function useDictate({
               sumSq += centered * centered;
             }
             const rms = Math.sqrt(sumSq / data.length);
-            // Map gentle speech (~0.02..0.28 RMS) cleanly to [0..1]
             const norm = rms < 0.015 ? 0 : Math.min(1, (rms - 0.015) / 0.22);
             setLevels((prev) => [...prev.slice(1), norm]);
           }
@@ -293,7 +313,7 @@ export function useDictate({
       setLevels(ZERO_LEVELS);
       if (blob.size === 0) {
         setState("idle");
-        onError?.("Không thu được âm thanh. Vui lòng nói rõ hơn rồi thử lại.");
+        onError?.("No audio captured. Please speak clearly and try again.");
         return;
       }
 
@@ -303,9 +323,7 @@ export function useDictate({
           if (unmountedRef.current) return;
           const text = (res.text ?? "").trim();
           if (!text) {
-            onError?.(
-              "Không nghe rõ giọng nói tiếng Việt. Bạn thử nói lại nhé.",
-            );
+            onError?.("No clear speech detected. Please try again.");
             return;
           }
           onTranscript(text);
@@ -315,7 +333,7 @@ export function useDictate({
           if (err instanceof ApiError) {
             onError?.(err.detail);
           } else {
-            onError?.("Không thể chuyển giọng nói thành văn bản lúc này.");
+            onError?.("Unable to transcribe audio right now.");
           }
         })
         .finally(() => {
@@ -363,10 +381,10 @@ export function DictateMicTrigger({
 }) {
   const isDisabled = disabled || !dictate.supported || !workspaceId;
   const tooltipLabel = !dictate.supported
-    ? "Trình duyệt không hỗ trợ micro"
+    ? "Browser does not support mic"
     : !workspaceId
-      ? "Cần chọn sổ dữ liệu trước"
-      : "Nhập câu hỏi bằng giọng nói";
+      ? "Select a workspace first"
+      : "Dictate question (Vietnamese or English)";
 
   return (
     <Tooltip>
@@ -375,9 +393,9 @@ export function DictateMicTrigger({
           <button
             type="button"
             disabled={isDisabled}
-            aria-label="Nhập câu hỏi bằng giọng nói"
+            aria-label="Dictate question by voice"
             onClick={() => void dictate.startRecording()}
-            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         }
       >
@@ -402,7 +420,7 @@ export function DictateWaveformBar({ dictate }: { dictate: UseDictateResult }) {
             className="size-3.5 shrink-0 animate-spin text-verified"
             aria-hidden="true"
           />
-          <span>Đang chuyển giọng nói…</span>
+          <span>Transcribing audio…</span>
         </span>
         <span className="font-mono text-[11px] text-ink-muted/75 tabular-nums">
           {formatTimer(dictate.elapsed)}
@@ -413,7 +431,6 @@ export function DictateWaveformBar({ dictate }: { dictate: UseDictateResult }) {
 
   return (
     <div className="flex h-7 w-full items-center gap-2.5 px-1">
-      {/* Live indicator + elapsed timer */}
       <span
         aria-live="polite"
         className="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink"
@@ -429,7 +446,6 @@ export function DictateWaveformBar({ dictate }: { dictate: UseDictateResult }) {
         </span>
       </span>
 
-      {/* Live 36-bar thin waveform driven by Web Audio API RMS */}
       <div
         aria-hidden="true"
         className="flex h-6 min-w-0 flex-1 items-center justify-center gap-[3px] overflow-hidden"
@@ -450,22 +466,21 @@ export function DictateWaveformBar({ dictate }: { dictate: UseDictateResult }) {
         })}
       </div>
 
-      {/* Cancel (no API call) & Stop/Transcribe controls */}
       <div className="flex shrink-0 items-center gap-1.5">
         <Tooltip>
           <TooltipTrigger
             render={
               <button
                 type="button"
-                aria-label="Hủy ghi âm"
+                aria-label="Cancel recording"
                 onClick={dictate.cancelRecording}
-                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             }
           >
             <X className="size-3.5" strokeWidth={1.85} aria-hidden="true" />
           </TooltipTrigger>
-          <TooltipContent side="top">Hủy ghi âm</TooltipContent>
+          <TooltipContent side="top">Cancel</TooltipContent>
         </Tooltip>
 
         <Tooltip>
@@ -473,15 +488,15 @@ export function DictateWaveformBar({ dictate }: { dictate: UseDictateResult }) {
             render={
               <button
                 type="button"
-                aria-label="Dừng và chuyển thành văn bản"
+                aria-label="Stop and transcribe"
                 onClick={dictate.stopRecording}
-                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md bg-verified text-verified-fg transition-colors hover:bg-verified/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full bg-verified text-verified-fg transition-colors hover:bg-verified/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             }
           >
             <Square className="size-2.5 fill-current" aria-hidden="true" />
           </TooltipTrigger>
-          <TooltipContent side="top">Dừng &amp; chuyển chữ</TooltipContent>
+          <TooltipContent side="top">Stop &amp; transcribe</TooltipContent>
         </Tooltip>
       </div>
     </div>

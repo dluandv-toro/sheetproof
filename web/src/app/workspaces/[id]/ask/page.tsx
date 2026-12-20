@@ -25,7 +25,7 @@ export default function WorkspaceAskPage({
     <Suspense
       fallback={
         <div className="min-h-screen bg-canvas p-8 text-sm text-ink-muted">
-          Đang tải bàn hỏi đáp &amp; bằng chứng…
+          Loading Q&amp;A workbench…
         </div>
       }
     >

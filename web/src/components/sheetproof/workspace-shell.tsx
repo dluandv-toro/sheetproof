@@ -121,9 +121,9 @@ function SidebarList({
     label: string;
     Icon: typeof Sun;
   }> = [
-    { value: "light", label: "Sáng", Icon: Sun },
-    { value: "dark", label: "Tối", Icon: Moon },
-    { value: "system", label: "Hệ thống", Icon: Monitor },
+    { value: "light", label: "Light", Icon: Sun },
+    { value: "dark", label: "Dark", Icon: Moon },
+    { value: "system", label: "System", Icon: Monitor },
   ];
 
   const statusDotClass = healthError
@@ -135,12 +135,12 @@ function SidebarList({
         : "bg-ink-muted/40";
 
   const statusText = healthError
-    ? "Mất kết nối API"
+    ? "API offline"
     : health?.llm_configured
-      ? "Sẵn sàng"
+      ? "Ready"
       : health
-        ? "Chưa cấu hình LLM"
-        : "Đang kiểm tra…";
+        ? "LLM not set"
+        : "Checking…";
 
   return (
     <div className="flex h-full flex-col bg-surface">
@@ -156,11 +156,11 @@ function SidebarList({
             className="flex min-w-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <FileSpreadsheet
-              className="size-4 shrink-0 text-verified"
+              className="size-4 shrink-0 text-brand-accent"
               strokeWidth={1.75}
               aria-hidden="true"
             />
-            <span className="truncate text-sm font-semibold tracking-tight text-ink">
+            <span className="truncate font-serif text-[16px] font-medium tracking-[-0.015em] text-ink">
               SheetProof
             </span>
           </Link>
@@ -172,9 +172,7 @@ function SidebarList({
               render={
                 <button
                   type="button"
-                  aria-label={
-                    collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"
-                  }
+                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
                   onClick={onToggleCollapse}
                   className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
@@ -187,13 +185,13 @@ function SidebarList({
               />
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={10}>
-              {collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
+              {collapsed ? "Expand sidebar" : "Collapse sidebar"}
             </TooltipContent>
           </Tooltip>
         )}
       </div>
 
-      {/* Primary sidebar actions: Trang chủ above + Tải sổ mới */}
+      {/* Primary sidebar actions: Home above + New workspace */}
       <div
         className={`space-y-1.5 pb-3 pt-3 lg:pt-1 ${
           collapsed ? "px-2" : "px-3"
@@ -206,7 +204,7 @@ function SidebarList({
                 <Link
                   href="/"
                   onClick={onSelectNavigate}
-                  aria-label="Trang chủ"
+                  aria-label="Home"
                   className={`flex size-9 w-full items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     isHome
                       ? "bg-recessed text-ink"
@@ -218,7 +216,7 @@ function SidebarList({
               <Home className="size-4" strokeWidth={1.65} aria-hidden="true" />
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={10}>
-              Trang chủ
+              Home
             </TooltipContent>
           </Tooltip>
         ) : (
@@ -236,7 +234,7 @@ function SidebarList({
               strokeWidth={1.6}
               aria-hidden="true"
             />
-            Trang chủ
+            Home
           </Link>
         )}
 
@@ -246,7 +244,7 @@ function SidebarList({
               render={
                 <button
                   type="button"
-                  aria-label="Tải sổ mới"
+                  aria-label="New workspace"
                   onClick={onOpenUpload}
                   className="flex size-9 w-full cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
@@ -255,7 +253,7 @@ function SidebarList({
               <Plus className="size-4" strokeWidth={1.65} aria-hidden="true" />
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={10}>
-              Tải sổ mới
+              New workspace
             </TooltipContent>
           </Tooltip>
         ) : (
@@ -269,24 +267,26 @@ function SidebarList({
               strokeWidth={1.65}
               aria-hidden="true"
             />
-            Tải sổ mới
+            New workspace
           </button>
         )}
       </div>
 
       {/* Flat workspace list */}
       <nav
-        aria-label="Danh sách sổ dữ liệu"
-        className={`flex-1 overflow-y-auto pt-2 ${collapsed ? "px-2" : "px-3"}`}
+        aria-label="Workspaces"
+        className={`chat-scrollbar flex-1 overflow-y-auto pt-2 ${
+          collapsed ? "px-2" : "px-3"
+        }`}
       >
         {!collapsed && (
           <div className="mb-1.5 flex items-center justify-between px-2">
             <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-              Sổ dữ liệu
+              Workspaces
             </span>
             <button
               type="button"
-              aria-label="Làm mới danh sách sổ dữ liệu"
+              aria-label="Refresh workspaces"
               onClick={onRefresh}
               className="cursor-pointer rounded p-0.5 text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -307,7 +307,7 @@ function SidebarList({
 
         {!collapsed && !loading && !error && workspaces.length === 0 && (
           <p className="px-2 py-4 text-xs leading-relaxed text-ink-muted">
-            Chưa có sổ nào.
+            No workspaces yet.
           </p>
         )}
 
@@ -353,7 +353,8 @@ function SidebarList({
                       <span className="font-mono">{ws.workspace_id}</span>
                       {ws.trap_count > 0 && (
                         <span className="ml-1 opacity-80">
-                          · {formatNumber(ws.trap_count)} cảnh báo
+                          · {formatNumber(ws.trap_count)}{" "}
+                          {ws.trap_count === 1 ? "warning" : "warnings"}
                         </span>
                       )}
                     </TooltipContent>
@@ -396,7 +397,7 @@ function SidebarList({
                       className={`inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums ${
                         hasHigh ? "text-danger" : "text-ink-muted"
                       }`}
-                      title={`${ws.trap_count} cảnh báo`}
+                      title={`${ws.trap_count} warnings`}
                     >
                       <span
                         className={`size-1.5 rounded-full ${
@@ -411,7 +412,7 @@ function SidebarList({
 
                 <button
                   type="button"
-                  aria-label={`Xóa sổ ${ws.workspace_id}`}
+                  aria-label={`Delete workspace ${ws.workspace_id}`}
                   onClick={() => onRequestDelete(ws.workspace_id)}
                   className="mr-1 shrink-0 cursor-pointer rounded p-1 text-ink-muted/70 opacity-75 transition-opacity hover:bg-danger-bg hover:text-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:opacity-0 lg:group-hover:opacity-100"
                 >
@@ -438,7 +439,7 @@ function SidebarList({
             render={
               <button
                 type="button"
-                aria-label="Xem trạng thái hệ thống và DuckDB"
+                aria-label="System and DuckDB status"
                 className={`relative inline-flex cursor-pointer items-center gap-2 rounded-md text-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   collapsed ? "size-8 justify-center" : "px-2 py-1.5"
                 }`}
@@ -456,7 +457,7 @@ function SidebarList({
                 aria-hidden="true"
               />
             </span>
-            {!collapsed && <span className="text-xs">Hệ thống</span>}
+            {!collapsed && <span className="text-xs">System</span>}
           </PopoverTrigger>
           <PopoverContent side="right" align="end" sideOffset={8}>
             <div className="space-y-2.5">
@@ -477,15 +478,15 @@ function SidebarList({
                     className={`size-3 ${loading ? "animate-spin" : ""}`}
                     aria-hidden="true"
                   />
-                  Kiểm tra lại
+                  Recheck
                 </button>
               </div>
 
               <div className="space-y-1.5 border-t border-subtle-border pt-2 text-[11px] text-ink-muted">
                 <div className="flex items-center justify-between gap-2">
-                  <span>Mô hình LLM</span>
+                  <span>LLM model</span>
                   <span className="truncate font-mono text-ink">
-                    {modelDisplayName ?? "Chưa cấu hình"}
+                    {modelDisplayName ?? "Not configured"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -493,15 +494,13 @@ function SidebarList({
                     <Lock className="size-3" aria-hidden="true" />
                     DuckDB 2.0
                   </span>
-                  <span className="text-verified">Chỉ đọc (Guard 2)</span>
+                  <span className="text-verified">Read-only (Guard 2)</span>
                 </div>
               </div>
 
               <div className="space-y-1.5 border-t border-subtle-border pt-2">
-                <span className="block text-[11px] text-ink-muted">
-                  Giao diện
-                </span>
-                <div className="grid grid-cols-3 gap-0.5 rounded-md border border-subtle-border bg-recessed/70 p-0.5">
+                <span className="block text-[11px] text-ink-muted">Theme</span>
+                <div className="grid grid-cols-3 gap-0.5 rounded-full border border-subtle-border bg-recessed/70 p-0.5">
                   {themeOptions.map(({ value, label, Icon }) => {
                     const active = preference === value;
                     return (
@@ -510,7 +509,7 @@ function SidebarList({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setPreference(value)}
-                        className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded px-1.5 py-1 text-[11px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-full px-1.5 py-1 text-[11px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                           active
                             ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
                             : "text-ink-muted hover:text-ink"
@@ -563,13 +562,12 @@ export function WorkspaceShell({
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [sidebarReady, setSidebarReady] = useState(false);
 
-  // Restore sidebar visibility whenever route changes (avoid getting stuck hidden).
+  // Restore sidebar visibility whenever route changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset intentionally keys off pathname changes.
   useEffect(() => {
     setSidebarHidden(false);
   }, [pathname]);
 
-  // Hydration-safe read of sidebar collapse state after mount.
   useEffect(() => {
     try {
       setSidebarCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1");
@@ -607,9 +605,7 @@ export function WorkspaceShell({
     } else {
       const err = wsRes.reason;
       setWorkspacesError(
-        err instanceof ApiError
-          ? err.detail
-          : "Không thể tải danh sách sổ dữ liệu.",
+        err instanceof ApiError ? err.detail : "Failed to load workspaces.",
       );
     }
 
@@ -619,7 +615,7 @@ export function WorkspaceShell({
       const err = healthRes.reason;
       setHealth(null);
       setHealthError(
-        err instanceof ApiError ? err.detail : "Mất kết nối API /api/health.",
+        err instanceof ApiError ? err.detail : "API /api/health unreachable.",
       );
     }
 
@@ -632,7 +628,7 @@ export function WorkspaceShell({
 
   const handleCreated = useCallback(
     async (ws: WorkspaceDetail) => {
-      setLiveMessage(`Đã tạo sổ dữ liệu ${ws.workspace_id}.`);
+      setLiveMessage(`Created workspace ${ws.workspace_id}.`);
       await refreshAll();
       router.push(`/workspaces/${encodeURIComponent(ws.workspace_id)}`);
     },
@@ -641,7 +637,7 @@ export function WorkspaceShell({
 
   const handleDeleted = useCallback(
     async (workspaceId: string) => {
-      setLiveMessage(`Đã xóa sổ dữ liệu ${workspaceId}.`);
+      setLiveMessage(`Deleted workspace ${workspaceId}.`);
       await refreshAll();
       if (activeWorkspaceId === workspaceId) {
         router.push("/");
@@ -738,7 +734,7 @@ export function WorkspaceShell({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Mở danh sách sổ dữ liệu"
+                aria-label="Open workspaces menu"
                 onClick={() => setMobileMenuOpen(true)}
                 className="cursor-pointer"
               >
@@ -750,11 +746,11 @@ export function WorkspaceShell({
               </Button>
               <Link href="/" className="flex items-center gap-1.5">
                 <FileSpreadsheet
-                  className="size-4 shrink-0 text-verified"
+                  className="size-4 shrink-0 text-brand-accent"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                <span className="text-sm font-semibold tracking-tight text-ink">
+                <span className="font-serif text-[16px] font-medium tracking-[-0.015em] text-ink">
                   SheetProof
                 </span>
               </Link>
@@ -765,14 +761,14 @@ export function WorkspaceShell({
               variant="outline"
               size="sm"
               onClick={() => setUploadOpen(true)}
-              className="h-7 cursor-pointer whitespace-nowrap bg-surface px-2.5 text-xs"
+              className="h-7 cursor-pointer rounded-full whitespace-nowrap bg-surface px-3 text-xs"
             >
               <Plus
                 className="size-3.5"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
-              Tải sổ
+              Upload
             </Button>
           </header>
 
@@ -793,16 +789,16 @@ export function WorkspaceShell({
           </main>
         </div>
 
-        {/* Mobile sidebar drawer (always expanded) */}
+        {/* Mobile sidebar drawer */}
         <Dialog open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
           <DialogContent
             showCloseButton={true}
             className="top-0 left-0 h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 gap-0 rounded-none border-r border-hairline bg-surface p-0 sm:max-w-xs"
           >
             <DialogHeader className="border-b border-subtle-border px-4 py-3">
-              <DialogTitle className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <DialogTitle className="flex items-center gap-2 font-serif text-[16px] font-medium text-ink">
                 <FileSpreadsheet
-                  className="size-4 text-verified"
+                  className="size-4 text-brand-accent"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />

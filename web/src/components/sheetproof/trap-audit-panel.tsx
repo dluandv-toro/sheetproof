@@ -1,14 +1,17 @@
 "use client";
 
 import { CheckCircle2, ChevronDown } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { StatusClassificationBadge } from "@/components/sheetproof/status-badge";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import { formatCellValue, formatDateSpan, formatNumber } from "@/lib/format";
+import { EDITORIAL_EASE } from "@/lib/motion";
+import {
+  EXCLUDED_REASON_EN,
+  formatTrapCopy,
+  GROUP_TITLE_EN,
+  SAMPLE_HEADER_EN,
+} from "@/lib/traps";
 import type { TrapSeverity, TrapWarning } from "@/lib/types";
 
 const SEVERITY_ORDER: TrapSeverity[] = ["high", "warning", "info"];
@@ -18,48 +21,20 @@ const GROUP_META: Record<
   { label: string; dotClass: string; textClass: string }
 > = {
   high: {
-    label: "Cần xử lý",
+    label: "Action required",
     dotClass: "bg-danger",
     textClass: "text-danger",
   },
   warning: {
-    label: "Cần lưu ý",
+    label: "Attention",
     dotClass: "bg-warning",
     textClass: "text-warning",
   },
   info: {
-    label: "Thông tin",
+    label: "Info",
     dotClass: "bg-info",
     textClass: "text-info",
   },
-};
-
-const EXCLUDED_REASON_VI: Record<string, string> = {
-  total_row: "Dòng tổng cộng",
-  footer_note: "Ghi chú cuối trang",
-  repeated_header: "Tiêu đề lặp lại",
-  shape_outlier: "Lệch cấu trúc cột",
-  duplicate_export_row: "Dòng xuất trùng lặp",
-};
-
-const SAMPLE_HEADER_VI: Record<string, string> = {
-  product: "Mặt hàng",
-  lines: "Số dòng",
-  p95_p05_ratio: "Tỷ lệ lệch",
-  min_price: "Giá thấp nhất",
-  max_price: "Giá cao nhất",
-  p05: "Phân vị 5%",
-  p95: "Phân vị 95%",
-  column: "Cột",
-  table: "Bảng",
-  count: "Số lượng",
-  rows: "Số dòng",
-};
-
-const GROUP_TITLE_VI: Record<string, string> = {
-  EXCLUDED_SUMMARY_ROWS: "Các dòng ghi chú / tổng cộng đã loại bỏ",
-  DUPLICATE_EXPORT_ROWS: "Các dòng trùng lặp đã loại bỏ",
-  ORDER_LEVEL_REPEAT: "Cột cấp đơn lặp lại trên từng dòng hàng",
 };
 
 const PROVENANCE_COLS = new Set([
@@ -71,31 +46,6 @@ const PROVENANCE_COLS = new Set([
 
 function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function friendlyTrapTitle(trap: TrapWarning): string {
-  if (trap.code === "STATUS_FINGERPRINTS") {
-    const ambiguousCount = (trap.sample_rows ?? []).filter(
-      (r) => String(r.classification ?? "").toLowerCase() === "ambiguous",
-    ).length;
-    return ambiguousCount > 0
-      ? `Trạng thái không đồng nhất (${formatNumber(ambiguousCount)} nhãn cần đối chiếu)`
-      : "Trạng thái không đồng nhất";
-  }
-  if (trap.code === "EXCLUDED_SUMMARY_ROWS") {
-    return trap.affected_rows > 0
-      ? `${formatNumber(trap.affected_rows)} dòng ghi chú đã loại bỏ`
-      : "Các dòng ghi chú đã loại bỏ";
-  }
-  if (trap.code === "DUPLICATE_EXPORT_ROWS") {
-    return trap.affected_rows > 0
-      ? `${formatNumber(trap.affected_rows)} dòng trùng lặp đã loại bỏ`
-      : "Các dòng trùng lặp đã loại bỏ";
-  }
-  if (trap.code === "ORDER_LEVEL_REPEAT") {
-    return "Cột cấp đơn lặp lại trên từng dòng hàng";
-  }
-  return trap.title;
 }
 
 function StatusFingerprintsTable({
@@ -116,22 +66,22 @@ function StatusFingerprintsTable({
         <thead className="sticky top-0 z-10 bg-surface-subtle">
           <tr>
             <th className="border-r border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
-              Nhãn trạng thái
+              Status label
             </th>
             <th className="border-r border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap">
-              Số dòng
+              Rows
             </th>
             <th className="border-r border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap">
-              Số đơn
+              Orders
             </th>
             <th className="border-r border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap">
-              Tiền âm
+              Negative %
             </th>
             <th className="border-r border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
-              Khoảng ngày
+              Date span
             </th>
             <th className="border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
-              Phân loại
+              Classification
             </th>
           </tr>
         </thead>
@@ -213,16 +163,16 @@ function ExcludedRowsTable({
         <thead className="sticky top-0 z-10 bg-surface-subtle">
           <tr>
             <th className="border-r border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
-              File nguồn
+              Source file
             </th>
             <th className="border-r border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
               Sheet
             </th>
             <th className="border-r border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap">
-              Dòng
+              Row
             </th>
             <th className="border-r border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
-              Lý do tách
+              Reason
             </th>
             {extraCols.map((col) => (
               <th
@@ -256,8 +206,8 @@ function ExcludedRowsTable({
                 </td>
                 <td className="border-r border-b border-subtle-border px-3 py-2 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5 text-ink">
-                    <span>{EXCLUDED_REASON_VI[reason] ?? reason}</span>
-                    {EXCLUDED_REASON_VI[reason] && (
+                    <span>{EXCLUDED_REASON_EN[reason] ?? reason}</span>
+                    {EXCLUDED_REASON_EN[reason] && (
                       <span className="font-mono text-[11px] text-ink-muted">
                         ({reason})
                       </span>
@@ -339,7 +289,7 @@ function GenericSampleTable({
                     isNum ? "text-right" : "text-left"
                   }`}
                 >
-                  {SAMPLE_HEADER_VI[col] ?? col}
+                  {SAMPLE_HEADER_EN[col] ?? col}
                 </th>
               );
             })}
@@ -375,7 +325,7 @@ function GenericSampleTable({
   );
 }
 
-/** Linear-style flat trap row inside a grouped severity surface. */
+/** Flat editorial trap row with AnimatePresence disclosure (inner table cells remain completely static). */
 function TrapRow({ trap }: { trap: TrapWarning }) {
   const isStatusFp = trap.code === "STATUS_FINGERPRINTS";
   const isExcluded =
@@ -383,6 +333,11 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
     trap.code === "DUPLICATE_EXPORT_ROWS";
   const hasSamples = trap.sample_rows && trap.sample_rows.length > 0;
   const meta = GROUP_META[trap.severity] ?? GROUP_META.info;
+  const copy = formatTrapCopy(trap);
+
+  const [samplesOpen, setSamplesOpen] = useState(
+    !isExcluded && trap.severity === "high",
+  );
 
   return (
     <article className="bg-surface">
@@ -393,10 +348,8 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
               className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
               aria-hidden="true"
             />
-            <h3 className="text-sm font-medium text-ink">
-              {friendlyTrapTitle(trap)}
-            </h3>
-            <code className="font-mono text-[10px] text-ink-muted/55">
+            <h3 className="text-sm font-medium text-ink">{copy.title}</h3>
+            <code className="font-mono text-[10px] text-ink-muted/60">
               {trap.code}
             </code>
             {trap.table && (
@@ -409,68 +362,75 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
 
           {trap.affected_rows > 0 && (
             <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">
-              {formatNumber(trap.affected_rows)} dòng
+              {formatNumber(trap.affected_rows)}{" "}
+              {trap.affected_rows === 1 ? "row" : "rows"}
             </span>
           )}
         </div>
 
         <p className="mt-1 pl-4 text-xs leading-relaxed text-ink-muted">
-          {trap.detail}
+          {copy.detail}
         </p>
       </div>
 
       {hasSamples && isStatusFp && (
         <StatusFingerprintsTable
           rows={trap.sample_rows}
-          label={`Bảng dấu vết nhãn trạng thái ${trap.column ?? ""}`}
+          label={`Status label fingerprints for ${trap.column ?? ""}`}
         />
       )}
 
-      {hasSamples && isExcluded && (
-        <Collapsible defaultOpen={false}>
-          <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between border-t border-subtle-border bg-surface-subtle px-4 py-2 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
+      {hasSamples && !isStatusFp && (
+        <div>
+          <button
+            type="button"
+            aria-expanded={samplesOpen}
+            onClick={() => setSamplesOpen((prev) => !prev)}
+            className="flex w-full cursor-pointer items-center justify-between border-t border-subtle-border bg-surface-subtle px-4 py-2 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
             <span>
-              Xem {formatNumber(trap.sample_rows.length)} dòng mẫu đã tách (kèm
-              vết file, sheet và dòng gốc)
+              {isExcluded
+                ? `View ${formatNumber(trap.sample_rows.length)} excluded sample rows (with file, sheet & row provenance)`
+                : `View ${formatNumber(trap.sample_rows.length)} sample evidence rows`}
             </span>
             <ChevronDown
-              className="size-3.5 shrink-0 transition-transform group-data-[panel-open]:rotate-180"
+              className={`size-3.5 shrink-0 transition-transform duration-200 ${
+                samplesOpen ? "rotate-180" : ""
+              }`}
               aria-hidden="true"
             />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <ExcludedRowsTable
-              rows={trap.sample_rows}
-              label={`Bảng mẫu dòng đã tách của ${trap.table ?? ""}`}
-            />
-          </CollapsibleContent>
-        </Collapsible>
-      )}
+          </button>
 
-      {hasSamples && !isStatusFp && !isExcluded && (
-        <Collapsible defaultOpen={trap.severity === "high"}>
-          <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between border-t border-subtle-border bg-surface-subtle px-4 py-2 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
-            <span>
-              Xem {formatNumber(trap.sample_rows.length)} dòng mẫu bằng chứng
-            </span>
-            <ChevronDown
-              className="size-3.5 shrink-0 transition-transform group-data-[panel-open]:rotate-180"
-              aria-hidden="true"
-            />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <GenericSampleTable
-              rows={trap.sample_rows}
-              label={`Bảng mẫu của cảnh báo ${trap.code}`}
-            />
-          </CollapsibleContent>
-        </Collapsible>
+          <AnimatePresence initial={false}>
+            {samplesOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
+                className="overflow-hidden"
+              >
+                {isExcluded ? (
+                  <ExcludedRowsTable
+                    rows={trap.sample_rows}
+                    label={`Excluded rows sample for ${trap.table ?? ""}`}
+                  />
+                ) : (
+                  <GenericSampleTable
+                    rows={trap.sample_rows}
+                    label={`Sample rows for warning ${trap.code}`}
+                  />
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       )}
     </article>
   );
 }
 
-/** Collapsed flat row grouping >= 2 identical trap codes across tables. */
+/** Collapsed flat row grouping >= 2 identical trap codes across tables with AnimatePresence. */
 function GroupedTrapRow({
   code,
   severity,
@@ -480,54 +440,75 @@ function GroupedTrapRow({
   severity: TrapSeverity;
   items: TrapWarning[];
 }) {
+  const [open, setOpen] = useState(false);
   const meta = GROUP_META[severity] ?? GROUP_META.info;
   const totalAffected = items.reduce(
     (sum, t) => sum + (t.affected_rows ?? 0),
     0,
   );
-  const title = GROUP_TITLE_VI[code] ?? items[0]?.title ?? code;
+  const title =
+    GROUP_TITLE_EN[code] ?? (items[0] ? formatTrapCopy(items[0]).title : code);
 
   return (
-    <Collapsible defaultOpen={false} className="bg-surface">
-      <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-recessed/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+    <div className="bg-surface">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-recessed/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span
             className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
             aria-hidden="true"
           />
           <span className="text-sm font-medium text-ink">{title}</span>
-          <code className="font-mono text-[10px] text-ink-muted/55">
+          <code className="font-mono text-[10px] text-ink-muted/60">
             {code}
           </code>
           <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-            · {formatNumber(items.length)} bảng
+            · {formatNumber(items.length)}{" "}
+            {items.length === 1 ? "table" : "tables"}
           </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5 text-ink-muted">
           {totalAffected > 0 && (
             <span className="font-mono text-xs tabular-nums whitespace-nowrap">
-              {formatNumber(totalAffected)} dòng
+              {formatNumber(totalAffected)}{" "}
+              {totalAffected === 1 ? "row" : "rows"}
             </span>
           )}
           <ChevronDown
-            className="size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-180"
+            className={`size-4 shrink-0 transition-transform duration-200 ${
+              open ? "rotate-180" : ""
+            }`}
             aria-hidden="true"
           />
         </div>
-      </CollapsibleTrigger>
+      </button>
 
-      <CollapsibleContent>
-        <div className="divide-y divide-subtle-border border-t border-subtle-border bg-surface-subtle/50 pl-4">
-          {items.map((trap, idx) => (
-            <TrapRow
-              key={`${trap.code}-${trap.table ?? ""}-${trap.column ?? ""}-${idx}`}
-              trap={trap}
-            />
-          ))}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
+            className="overflow-hidden"
+          >
+            <div className="divide-y divide-subtle-border border-t border-subtle-border bg-surface-subtle/50 pl-4">
+              {items.map((trap, idx) => (
+                <TrapRow
+                  key={`${trap.code}-${trap.table ?? ""}-${trap.column ?? ""}-${idx}`}
+                  trap={trap}
+                />
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -624,11 +605,11 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
         />
         <div className="space-y-0.5">
           <h2 className="text-sm font-medium text-verified">
-            Không phát hiện bẫy dữ liệu
+            No data traps detected
           </h2>
           <p className="text-xs text-ink-muted">
-            Không thấy dòng tổng cộng lẫn dữ liệu, dòng trùng lặp hay nhãn trạng
-            thái bất thường nào trong sổ này.
+            No mixed summary rows, duplicate export lines, or ambiguous status
+            labels were flagged in this workspace.
           </p>
         </div>
       </div>
@@ -640,10 +621,10 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
     label: string;
     count: number;
   }> = [
-    { key: "all", label: "Tất cả", count: counts.all },
-    { key: "high", label: "Cần xử lý", count: counts.high },
-    { key: "warning", label: "Cần lưu ý", count: counts.warning },
-    { key: "info", label: "Thông tin", count: counts.info },
+    { key: "all", label: "All", count: counts.all },
+    { key: "high", label: "Action required", count: counts.high },
+    { key: "warning", label: "Attention", count: counts.warning },
+    { key: "info", label: "Info", count: counts.info },
   ];
 
   return (
@@ -660,7 +641,7 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
                 onClick={() => setFilter(item.key)}
                 className={`inline-flex cursor-pointer items-center gap-1.5 pb-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
-                    ? "border-b-2 border-ink font-medium text-ink"
+                    ? "border-b-2 border-brand-accent font-medium text-ink"
                     : "border-b-2 border-transparent text-ink-muted hover:text-ink"
                 }`}
               >
@@ -676,7 +657,7 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
 
       {grouped.length === 0 ? (
         <div className="rounded-lg border border-hairline bg-surface px-4 py-8 text-center text-xs text-ink-muted">
-          Không có cảnh báo nào ở mức độ này.
+          No warnings at this severity level.
         </div>
       ) : (
         <div className="space-y-5">
