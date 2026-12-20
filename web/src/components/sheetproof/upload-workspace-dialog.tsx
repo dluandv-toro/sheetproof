@@ -3,6 +3,7 @@
 import {
   AlertTriangle,
   CalendarDays,
+  Check,
   ChevronDown,
   CornerDownLeft,
   FileSpreadsheet,
@@ -26,8 +27,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, createWorkspace } from "@/lib/api";
+import { ApiError, createWorkspace, UploadAbortedError } from "@/lib/api";
 import type { WorkspaceDetail } from "@/lib/types";
+import { computePerFileProgress } from "@/lib/upload-progress";
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -36,29 +38,22 @@ const SUPPORTED_EXTS = new Set([...TABULAR_EXTS, ".md", ".txt"]);
 
 type FileRole = "data" | "rulebook" | "calendar" | "readme";
 
-const ROLE_META: Record<
-  FileRole,
-  { label: string; badgeClass: string; order: number }
-> = {
+const ROLE_META: Record<FileRole, { label: string; dotClass: string }> = {
   data: {
     label: "Dữ liệu",
-    badgeClass: "bg-verified-bg/70 text-verified border-verified/25",
-    order: 0,
+    dotClass: "bg-verified",
   },
   rulebook: {
     label: "Rulebook",
-    badgeClass: "bg-recessed/75 text-ink border-hairline",
-    order: 1,
+    dotClass: "bg-info",
   },
   calendar: {
     label: "Lịch ngày lễ",
-    badgeClass: "bg-recessed/75 text-ink border-hairline",
-    order: 2,
+    dotClass: "bg-warning",
   },
   readme: {
     label: "Tài liệu sổ",
-    badgeClass: "bg-surface-subtle text-ink-muted border-subtle-border",
-    order: 3,
+    dotClass: "bg-ink-muted/60",
   },
 };
 
@@ -117,6 +112,7 @@ export function UploadWorkspaceDialog({
 }) {
   const baseId = useId();
   const dropInputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const [dataFiles, setDataFiles] = useState<File[]>([]);
   const [readmeFiles, setReadmeFiles] = useState<File[]>([]);
@@ -138,6 +134,10 @@ export function UploadWorkspaceDialog({
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadPhase, setUploadPhase] = useState<
+    "idle" | "uploading" | "processing"
+  >("idle");
+  const [uploadBytes, setUploadBytes] = useState({ loaded: 0, total: 0 });
   const [serverError, setServerError] = useState<string | null>(null);
 
   const effectiveRulebookText = rulebookFile ? "" : rulebookText;
@@ -160,6 +160,11 @@ export function UploadWorkspaceDialog({
   const totalBytes = allEntries.reduce(
     (sum, entry) => sum + entry.file.size,
     0,
+  );
+  const progressSnapshot = computePerFileProgress(
+    allEntries.map((e) => e.file.size),
+    uploadBytes.loaded,
+    uploadBytes.total || totalBytes,
   );
   const exceedsSizeLimit = totalBytes > MAX_UPLOAD_BYTES;
 
@@ -286,8 +291,26 @@ export function UploadWorkspaceDialog({
     setBuildViews(false);
     setTouched({});
     setSubmitted(false);
+    setUploadPhase("idle");
+    setUploadBytes({ loaded: 0, total: 0 });
     setServerError(null);
     if (dropInputRef.current) dropInputRef.current.value = "";
+  }
+
+  function handleCancelOrClose(nextOpen: boolean) {
+    if (nextOpen) {
+      onOpenChange(true);
+      return;
+    }
+    if (submitting) {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      setSubmitting(false);
+      setUploadPhase("idle");
+      setUploadBytes({ loaded: 0, total: 0 });
+    }
+    setServerError(null);
+    onOpenChange(false);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -297,15 +320,10 @@ export function UploadWorkspaceDialog({
 
     if (filesError || wsIdError) return;
 
+    // Append in exact `allEntries` order for 1:1 sequential per-file progress mapping.
     const fd = new FormData();
     for (const f of dataFiles) {
       fd.append("files", f);
-    }
-    for (const f of readmeFiles) {
-      fd.append("files", f);
-    }
-    if (wsIdTrimmed) {
-      fd.append("workspace_id", wsIdTrimmed);
     }
     if (rulebookFile) {
       fd.append("rulebook_file", rulebookFile);
@@ -315,6 +333,12 @@ export function UploadWorkspaceDialog({
     if (calendarFile) {
       fd.append("calendar_file", calendarFile);
     }
+    for (const f of readmeFiles) {
+      fd.append("files", f);
+    }
+    if (wsIdTrimmed) {
+      fd.append("workspace_id", wsIdTrimmed);
+    }
     if (asOfDate.trim()) {
       fd.append("as_of_date", asOfDate.trim());
     }
@@ -322,33 +346,46 @@ export function UploadWorkspaceDialog({
     fd.append("build_views", buildViews ? "true" : "false");
     fd.append("build_debts", "false");
 
+    const controller = new AbortController();
+    abortRef.current = controller;
     setSubmitting(true);
+    setUploadPhase("uploading");
+    setUploadBytes({ loaded: 0, total: totalBytes });
+
     try {
-      const created = await createWorkspace(fd);
+      const created = await createWorkspace(fd, {
+        signal: controller.signal,
+        onProgress: (loaded, total) => {
+          setUploadBytes({ loaded, total });
+          if (total > 0 && loaded >= total) {
+            setUploadPhase("processing");
+          }
+        },
+      });
       resetForm();
       onOpenChange(false);
       onCreated(created);
     } catch (err) {
+      if (err instanceof UploadAbortedError) {
+        return;
+      }
       if (err instanceof ApiError) {
         setServerError(err.detail);
       } else {
         setServerError("Không thể tải sổ dữ liệu lên. Vui lòng thử lại.");
       }
     } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
       setSubmitting(false);
+      setUploadPhase("idle");
+      setUploadBytes({ loaded: 0, total: 0 });
     }
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!submitting) {
-          if (!nextOpen) setServerError(null);
-          onOpenChange(nextOpen);
-        }
-      }}
-    >
+    <Dialog open={open} onOpenChange={handleCancelOrClose}>
       {/* Vercel / Linear–style unified import dialog */}
       <DialogContent className="max-h-[90vh] gap-0 overflow-hidden border-hairline bg-surface p-0 sm:max-w-lg">
         <DialogHeader className="border-b border-subtle-border px-5 py-4">
@@ -425,9 +462,13 @@ export function UploadWorkspaceDialog({
               />
 
               {allEntries.length > 0 && (
-                <ul className="divide-y divide-subtle-border border-y border-subtle-border">
-                  {allEntries.map((entry) => {
+                <ul className="chat-scrollbar max-h-56 divide-y divide-subtle-border overflow-y-auto border-y border-subtle-border">
+                  {allEntries.map((entry, idx) => {
                     const meta = ROLE_META[entry.role];
+                    const fp = progressSnapshot.files[idx] ?? {
+                      percent: 0,
+                      status: "queued" as const,
+                    };
                     const RoleIcon =
                       entry.role === "data"
                         ? FileSpreadsheet
@@ -437,7 +478,7 @@ export function UploadWorkspaceDialog({
                     return (
                       <li
                         key={`${entry.role}-${entry.file.name}-${entry.file.size}-${entry.index}`}
-                        className="flex items-center justify-between gap-3 py-2 text-xs"
+                        className="group relative flex items-center justify-between gap-3 py-2 pr-1 text-xs"
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <RoleIcon
@@ -452,23 +493,50 @@ export function UploadWorkspaceDialog({
                           <span className="truncate font-mono text-ink">
                             {entry.file.name}
                           </span>
-                          <span
-                            className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none ${meta.badgeClass}`}
-                          >
+                          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-muted">
+                            <span
+                              className={`size-1.5 rounded-full ${meta.dotClass}`}
+                              aria-hidden="true"
+                            />
                             {meta.label}
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-2 text-ink-muted tabular-nums">
                           <span>{formatBytes(entry.file.size)}</span>
-                          <button
-                            type="button"
-                            aria-label={`Bỏ file ${entry.file.name}`}
-                            onClick={() => removeEntry(entry.role, entry.index)}
-                            className="cursor-pointer rounded p-0.5 text-ink-muted transition-colors hover:bg-recessed hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <X className="size-3.5" aria-hidden="true" />
-                          </button>
+                          {submitting ? (
+                            fp.status === "done" ? (
+                              <Check
+                                className="size-3.5 shrink-0 text-verified"
+                                strokeWidth={2.2}
+                                aria-label={`Đã tải xong ${entry.file.name}`}
+                              />
+                            ) : (
+                              <span className="w-8 text-right font-mono text-[11px] text-verified tabular-nums">
+                                {fp.percent}%
+                              </span>
+                            )
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={`Bỏ file ${entry.file.name}`}
+                              onClick={() =>
+                                removeEntry(entry.role, entry.index)
+                              }
+                              className="cursor-pointer rounded p-0.5 text-ink-muted transition-opacity hover:bg-recessed hover:text-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+                            >
+                              <X className="size-3.5" aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
+
+                        {submitting && (
+                          <progress
+                            value={fp.percent}
+                            max={100}
+                            aria-label={`Tiến trình tải ${entry.file.name}`}
+                            className="sp-upload-progress pointer-events-none absolute inset-x-0 bottom-0 block w-full"
+                          />
+                        )}
                       </li>
                     );
                   })}
@@ -647,25 +715,40 @@ export function UploadWorkspaceDialog({
             </div>
           </div>
 
-          {/* Clean fixed summary footer */}
-          <div className="flex items-center justify-between gap-3 border-t border-subtle-border bg-surface-subtle px-5 py-3">
-            <span
+          {/* Clean fixed summary footer with 2px indeterminate shimmer when DuckDB builds */}
+          <div className="relative flex items-center justify-between gap-3 border-t border-subtle-border bg-surface-subtle px-5 py-3">
+            {uploadPhase === "processing" && (
+              <progress
+                aria-label="Đang tạo sổ dữ liệu"
+                className="sp-upload-progress sp-upload-progress-indeterminate pointer-events-none absolute inset-x-0 top-0 block w-full"
+              />
+            )}
+
+            <output
+              aria-live="polite"
               className={`text-xs tabular-nums ${
-                exceedsSizeLimit ? "font-medium text-danger" : "text-ink-muted"
+                exceedsSizeLimit && !submitting
+                  ? "font-medium text-danger"
+                  : submitting
+                    ? "font-medium text-verified"
+                    : "text-ink-muted"
               }`}
             >
-              {totalFileCount === 0
-                ? "0 file"
-                : `${totalFileCount} file · ${formatBytes(totalBytes)}`}
-            </span>
+              {uploadPhase === "processing"
+                ? "Đang tạo sổ…"
+                : uploadPhase === "uploading"
+                  ? `Đang tải lên · ${progressSnapshot.overallPercent}%`
+                  : totalFileCount === 0
+                    ? "0 file"
+                    : `${totalFileCount} file · ${formatBytes(totalBytes)}`}
+            </output>
 
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={submitting}
-                onClick={() => onOpenChange(false)}
+                onClick={() => handleCancelOrClose(false)}
                 className="h-8 cursor-pointer text-xs text-ink-muted hover:bg-recessed hover:text-ink"
               >
                 Hủy

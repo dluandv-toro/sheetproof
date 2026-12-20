@@ -333,3 +333,55 @@
     scroll-behavior: auto;
   }
 }
+
+/* Native <progress> hairline 2px upload bar (Modern Web Guidance) */
+.sp-upload-progress {
+  appearance: none;
+  border: 0 solid;
+  height: 2px;
+  overflow: clip;
+  background: transparent;
+  container-type: inline-size;
+  --progress-bar-indeterminate-size: 32%;
+  --progress-bar-indeterminate-animation-duration: 1.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-upload-progress {
+    --progress-bar-indeterminate-animation-duration: 10s;
+  }
+}
+
+.sp-upload-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.sp-upload-progress::-webkit-progress-value {
+  background: var(--status-verified);
+  transition: inline-size 160ms ease-out;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+.sp-upload-progress::-moz-progress-bar {
+  background: var(--status-verified);
+  transition: inline-size 160ms ease-out;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+.sp-upload-progress-indeterminate:indeterminate {
+  --progress-bar-animation: sp-progress-indeterminate
+    var(--progress-bar-indeterminate-animation-duration) infinite linear;
+}
+
+@keyframes sp-progress-indeterminate {
+  from {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+    translate: -100%;
+  }
+  to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+    translate: 100cqi;
+  }
+}

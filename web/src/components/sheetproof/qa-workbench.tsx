@@ -28,7 +28,11 @@ import {
   useState,
 } from "react";
 import { ChatMiniTable } from "@/components/sheetproof/chat-mini-table";
-import { DictateButton } from "@/components/sheetproof/dictate-button";
+import {
+  DictateMicTrigger,
+  DictateWaveformBar,
+  useDictate,
+} from "@/components/sheetproof/dictate-button";
 import { ProofInspector } from "@/components/sheetproof/proof-inspector";
 import { ResponseStatusBadge } from "@/components/sheetproof/status-badge";
 import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
@@ -303,6 +307,27 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   const [question, setQuestion] = useState("");
   const [dictateError, setDictateError] = useState<string | null>(null);
   const [mode, setMode] = useState<InferenceMode>("fast");
+
+  const handleAskTranscript = useCallback(
+    (text: string) => {
+      setDictateError(null);
+      setQuestion((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+      requestAnimationFrame(() => {
+        const suffix =
+          typeof window !== "undefined" && window.innerWidth < 1024
+            ? "mobile"
+            : "desktop";
+        document.getElementById(`${baseId}-${suffix}-question`)?.focus();
+      });
+    },
+    [baseId],
+  );
+
+  const dictate = useDictate({
+    workspaceId: ws?.workspace_id ?? workspaceId,
+    onError: setDictateError,
+    onTranscript: handleAskTranscript,
+  });
   const [asOfDate, setAsOfDate] = useState("");
   const [latestDate, setLatestDate] = useState("");
   const [asking, setAsking] = useState(false);
@@ -897,206 +922,209 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 pt-1 pb-2">
-          {/* Left: + Upload + workspace selector + compact calendar popover */}
-          <div className="flex min-w-0 items-center gap-1.5">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    aria-label="Tải sổ mới"
-                    onClick={openUpload}
-                    className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                }
-              >
-                <Plus
-                  className="size-3.5"
-                  strokeWidth={1.85}
-                  aria-hidden="true"
-                />
-              </TooltipTrigger>
-              <TooltipContent side="top">Tải sổ mới</TooltipContent>
-            </Tooltip>
-
-            <div className="flex min-w-0 items-center gap-1 text-xs text-ink-muted">
-              <Database
-                className="size-3.5 shrink-0 text-verified"
-                strokeWidth={1.6}
-                aria-hidden="true"
-              />
-              <label htmlFor={`${baseId}-${idSuffix}-ws`} className="sr-only">
-                Chọn sổ dữ liệu
-              </label>
-              <select
-                id={`${baseId}-${idSuffix}-ws`}
-                value={ws.workspace_id}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  if (nextId && nextId !== ws.workspace_id) {
-                    router.push(
-                      `/workspaces/${encodeURIComponent(nextId)}/ask`,
-                    );
-                  }
-                }}
-                className="max-w-[130px] cursor-pointer truncate bg-transparent pr-0.5 font-mono text-xs font-medium text-ink focus:outline-none"
-              >
-                {(workspaces.length > 0
-                  ? workspaces
-                  : [{ workspace_id: ws.workspace_id }]
-                ).map((item) => (
-                  <option key={item.workspace_id} value={item.workspace_id}>
-                    {item.workspace_id}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <Popover>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <PopoverTrigger
-                      render={
-                        <button
-                          type="button"
-                          aria-label={
-                            asOfDate
-                              ? `Ngày chốt số liệu: ${formatShortIsoDate(asOfDate)}`
-                              : "Chọn ngày chốt số liệu"
-                          }
-                          className={`relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                            asOfDate ? "text-ink-muted" : "text-ink-muted/80"
-                          }`}
-                        />
-                      }
+          {dictate.state !== "idle" ? (
+            <DictateWaveformBar dictate={dictate} />
+          ) : (
+            <>
+              {/* Left: + Upload + workspace selector + compact calendar popover */}
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label="Tải sổ mới"
+                        onClick={openUpload}
+                        className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      />
+                    }
+                  >
+                    <Plus
+                      className="size-3.5"
+                      strokeWidth={1.85}
+                      aria-hidden="true"
                     />
-                  }
-                >
-                  <Calendar
-                    className="size-3.5 shrink-0"
-                    strokeWidth={1.7}
+                  </TooltipTrigger>
+                  <TooltipContent side="top">Tải sổ mới</TooltipContent>
+                </Tooltip>
+
+                <div className="flex min-w-0 items-center gap-1 text-xs text-ink-muted">
+                  <Database
+                    className="size-3.5 shrink-0 text-verified"
+                    strokeWidth={1.6}
                     aria-hidden="true"
                   />
-                  {asOfDate && (
-                    <span className="font-mono text-[11px] leading-none text-ink-muted tabular-nums">
-                      {formatShortIsoDate(asOfDate)}
-                    </span>
-                  )}
-                </TooltipTrigger>
-                <TooltipContent side="top">
-                  {asOfDate
-                    ? `Chốt ${formatShortIsoDate(asOfDate)} (bấm để đổi)`
-                    : "Ngày chốt số liệu"}
-                </TooltipContent>
-              </Tooltip>
-
-              <PopoverContent side="top" align="start" sideOffset={8}>
-                <div className="space-y-2.5">
                   <label
-                    htmlFor={`${baseId}-${idSuffix}-date`}
-                    className="block text-xs font-medium text-ink"
+                    htmlFor={`${baseId}-${idSuffix}-ws`}
+                    className="sr-only"
                   >
-                    Ngày chốt số liệu (<code>as_of_date</code>)
+                    Chọn sổ dữ liệu
                   </label>
-                  <input
-                    id={`${baseId}-${idSuffix}-date`}
-                    type="date"
-                    value={asOfDate}
-                    onChange={(e) => setAsOfDate(e.target.value)}
-                    className="h-8 w-full rounded-md border border-hairline bg-surface-subtle px-2 font-mono text-xs text-ink focus:border-verified focus:outline-none"
-                  />
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    {latestDate ? (
-                      <button
-                        type="button"
-                        onClick={() => setAsOfDate(latestDate)}
-                        className="cursor-pointer font-medium text-verified hover:underline"
-                      >
-                        Mới nhất ({latestDate})
-                      </button>
-                    ) : (
-                      <span />
-                    )}
-                    {asOfDate && (
-                      <button
-                        type="button"
-                        onClick={() => setAsOfDate("")}
-                        className="cursor-pointer text-ink-muted hover:text-ink"
-                      >
-                        Xóa lọc ngày
-                      </button>
-                    )}
-                  </div>
+                  <select
+                    id={`${baseId}-${idSuffix}-ws`}
+                    value={ws.workspace_id}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      if (nextId && nextId !== ws.workspace_id) {
+                        router.push(
+                          `/workspaces/${encodeURIComponent(nextId)}/ask`,
+                        );
+                      }
+                    }}
+                    className="max-w-[130px] cursor-pointer truncate bg-transparent pr-0.5 font-mono text-xs font-medium text-ink focus:outline-none"
+                  >
+                    {(workspaces.length > 0
+                      ? workspaces
+                      : [{ workspace_id: ws.workspace_id }]
+                    ).map((item) => (
+                      <option key={item.workspace_id} value={item.workspace_id}>
+                        {item.workspace_id}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              </PopoverContent>
-            </Popover>
-          </div>
 
-          {/* Right: Nhanh | Sâu toggle + send arrow */}
-          <div className="flex shrink-0 items-center gap-2">
-            <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
-              <legend className="sr-only">Chế độ suy luận</legend>
-              <button
-                type="button"
-                aria-pressed={mode === "fast"}
-                onClick={() => setMode("fast")}
-                className={`cursor-pointer rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
-                  mode === "fast"
-                    ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                Nhanh
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === "thorough"}
-                onClick={() => setMode("thorough")}
-                className={`cursor-pointer rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
-                  mode === "thorough"
-                    ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                Sâu
-              </button>
-            </fieldset>
+                <Popover>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <PopoverTrigger
+                          render={
+                            <button
+                              type="button"
+                              aria-label={
+                                asOfDate
+                                  ? `Ngày chốt số liệu: ${formatShortIsoDate(asOfDate)}`
+                                  : "Chọn ngày chốt số liệu"
+                              }
+                              className={`relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                asOfDate
+                                  ? "text-ink-muted"
+                                  : "text-ink-muted/80"
+                              }`}
+                            />
+                          }
+                        />
+                      }
+                    >
+                      <Calendar
+                        className="size-3.5 shrink-0"
+                        strokeWidth={1.7}
+                        aria-hidden="true"
+                      />
+                      {asOfDate && (
+                        <span className="font-mono text-[11px] leading-none text-ink-muted tabular-nums">
+                          {formatShortIsoDate(asOfDate)}
+                        </span>
+                      )}
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                      {asOfDate
+                        ? `Chốt ${formatShortIsoDate(asOfDate)} (bấm để đổi)`
+                        : "Ngày chốt số liệu"}
+                    </TooltipContent>
+                  </Tooltip>
 
-            <DictateButton
-              workspaceId={ws.workspace_id}
-              disabled={asking}
-              onError={setDictateError}
-              onTranscript={(text) => {
-                setDictateError(null);
-                setQuestion((prev) =>
-                  prev.trim() ? `${prev.trim()} ${text}` : text,
-                );
-                requestAnimationFrame(() => {
-                  document
-                    .getElementById(`${baseId}-${idSuffix}-question`)
-                    ?.focus();
-                });
-              }}
-            />
+                  <PopoverContent side="top" align="start" sideOffset={8}>
+                    <div className="space-y-2.5">
+                      <label
+                        htmlFor={`${baseId}-${idSuffix}-date`}
+                        className="block text-xs font-medium text-ink"
+                      >
+                        Ngày chốt số liệu (<code>as_of_date</code>)
+                      </label>
+                      <input
+                        id={`${baseId}-${idSuffix}-date`}
+                        type="date"
+                        value={asOfDate}
+                        onChange={(e) => setAsOfDate(e.target.value)}
+                        className="h-8 w-full rounded-md border border-hairline bg-surface-subtle px-2 font-mono text-xs text-ink focus:border-verified focus:outline-none"
+                      />
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        {latestDate ? (
+                          <button
+                            type="button"
+                            onClick={() => setAsOfDate(latestDate)}
+                            className="cursor-pointer font-medium text-verified hover:underline"
+                          >
+                            Mới nhất ({latestDate})
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                        {asOfDate && (
+                          <button
+                            type="button"
+                            onClick={() => setAsOfDate("")}
+                            className="cursor-pointer text-ink-muted hover:text-ink"
+                          >
+                            Xóa lọc ngày
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </div>
 
-            <button
-              type="submit"
-              aria-label="Gửi câu hỏi"
-              disabled={asking || !question.trim()}
-              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {asking ? (
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <CornerDownLeft
-                  className="size-3.5"
-                  strokeWidth={1.9}
-                  aria-hidden="true"
+              {/* Right: Nhanh | Sâu toggle + Mic trigger + send arrow */}
+              <div className="flex shrink-0 items-center gap-2">
+                <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
+                  <legend className="sr-only">Chế độ suy luận</legend>
+                  <button
+                    type="button"
+                    aria-pressed={mode === "fast"}
+                    onClick={() => setMode("fast")}
+                    className={`cursor-pointer rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
+                      mode === "fast"
+                        ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    Nhanh
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={mode === "thorough"}
+                    onClick={() => setMode("thorough")}
+                    className={`cursor-pointer rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
+                      mode === "thorough"
+                        ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    Sâu
+                  </button>
+                </fieldset>
+
+                <DictateMicTrigger
+                  dictate={dictate}
+                  workspaceId={ws.workspace_id}
+                  disabled={asking}
                 />
-              )}
-            </button>
-          </div>
+
+                <button
+                  type="submit"
+                  aria-label="Gửi câu hỏi"
+                  disabled={asking || !question.trim()}
+                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {asking ? (
+                    <Loader2
+                      className="size-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <CornerDownLeft
+                      className="size-3.5"
+                      strokeWidth={1.9}
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </form>
 

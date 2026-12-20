@@ -102,10 +102,80 @@ export function getWorkspace(workspaceId: string): Promise<WorkspaceDetail> {
   );
 }
 
-export function createWorkspace(formData: FormData): Promise<WorkspaceDetail> {
-  return requestJson<WorkspaceDetail>("/api/workspaces", {
-    method: "POST",
-    body: formData,
+export class UploadAbortedError extends Error {
+  constructor() {
+    super("Đã hủy tải lên.");
+    this.name = "UploadAbortedError";
+  }
+}
+
+export interface UploadProgressOptions {
+  onProgress?: (loaded: number, total: number) => void;
+  signal?: AbortSignal;
+}
+
+export function createWorkspace(
+  formData: FormData,
+  options?: UploadProgressOptions,
+): Promise<WorkspaceDetail> {
+  return new Promise((resolve, reject) => {
+    if (options?.signal?.aborted) {
+      reject(new UploadAbortedError());
+      return;
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/workspaces", true);
+
+    const onAbortSignal = () => {
+      xhr.abort();
+    };
+    const cleanupSignal = () => {
+      options?.signal?.removeEventListener("abort", onAbortSignal);
+    };
+
+    options?.signal?.addEventListener("abort", onAbortSignal, { once: true });
+
+    xhr.upload.onprogress = (event: ProgressEvent) => {
+      if (event.lengthComputable && event.total > 0) {
+        options?.onProgress?.(event.loaded, event.total);
+      }
+    };
+
+    xhr.onabort = () => {
+      cleanupSignal();
+      reject(new UploadAbortedError());
+    };
+
+    xhr.onerror = () => {
+      cleanupSignal();
+      reject(
+        new ApiError(
+          0,
+          "Không thể kết nối tới backend API. Kiểm tra FastAPI đang chạy ở cổng 8000.",
+        ),
+      );
+    };
+
+    xhr.onload = () => {
+      cleanupSignal();
+      let payload: unknown = null;
+      const text = xhr.responseText ?? "";
+      if (text) {
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          payload = null;
+        }
+      }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(new ApiError(xhr.status, extractDetail(payload, xhr.status)));
+        return;
+      }
+      resolve(payload as WorkspaceDetail);
+    };
+
+    xhr.send(formData);
   });
 }
 

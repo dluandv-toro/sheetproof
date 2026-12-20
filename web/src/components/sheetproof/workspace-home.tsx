@@ -26,7 +26,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { DictateButton } from "@/components/sheetproof/dictate-button";
+import {
+  DictateMicTrigger,
+  DictateWaveformBar,
+  useDictate,
+} from "@/components/sheetproof/dictate-button";
 import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
 import {
   Tooltip,
@@ -380,6 +384,20 @@ export function WorkspaceHome() {
 
   const activeWsId = selectedWs || workspaces[0]?.workspace_id || "";
 
+  const handleHomeTranscript = useCallback((text: string) => {
+    setDictateError(null);
+    setQuestion((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+    requestAnimationFrame(() => {
+      document.getElementById("home-ask-input")?.focus();
+    });
+  }, []);
+
+  const dictate = useDictate({
+    workspaceId: activeWsId,
+    onError: setDictateError,
+    onTranscript: handleHomeTranscript,
+  });
+
   // Load schema-grounded suggestion cards for the selected workspace (zero hardcoded dev_001).
   useEffect(() => {
     if (!activeWsId) {
@@ -502,114 +520,113 @@ export function WorkspaceHome() {
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
-                  {/* Left: + Upload + workspace selector */}
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
+                  {dictate.state !== "idle" ? (
+                    <DictateWaveformBar dictate={dictate} />
+                  ) : (
+                    <>
+                      {/* Left: + Upload + workspace selector */}
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <button
+                                type="button"
+                                aria-label="Tải sổ mới"
+                                onClick={openUpload}
+                                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              />
+                            }
+                          >
+                            <Plus
+                              className="size-3.5"
+                              strokeWidth={1.85}
+                              aria-hidden="true"
+                            />
+                          </TooltipTrigger>
+                          <TooltipContent side="bottom">
+                            Tải sổ mới
+                          </TooltipContent>
+                        </Tooltip>
+
+                        {workspaces.length > 0 && (
+                          <div className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+                            <Database
+                              className="size-3.5 shrink-0 text-verified"
+                              strokeWidth={1.6}
+                              aria-hidden="true"
+                            />
+                            <label htmlFor="home-ws-select" className="sr-only">
+                              Chọn sổ dữ liệu
+                            </label>
+                            <select
+                              id="home-ws-select"
+                              value={activeWsId}
+                              onChange={(e) => setSelectedWs(e.target.value)}
+                              className="max-w-[160px] cursor-pointer truncate bg-transparent pr-1 font-mono text-xs font-medium text-ink focus:outline-none"
+                            >
+                              {workspaces.map((ws) => (
+                                <option
+                                  key={ws.workspace_id}
+                                  value={ws.workspace_id}
+                                >
+                                  {ws.workspace_id}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Right: Nhanh | Sâu toggle + Dictate mic + send arrow */}
+                      <div className="flex shrink-0 items-center gap-2">
+                        <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
+                          <legend className="sr-only">Chế độ suy luận</legend>
                           <button
                             type="button"
-                            aria-label="Tải sổ mới"
-                            onClick={openUpload}
-                            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          />
-                        }
-                      >
-                        <Plus
-                          className="size-3.5"
-                          strokeWidth={1.85}
-                          aria-hidden="true"
-                        />
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom">Tải sổ mới</TooltipContent>
-                    </Tooltip>
+                            aria-pressed={mode === "fast"}
+                            onClick={() => setMode("fast")}
+                            className={`cursor-pointer rounded px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
+                              mode === "fast"
+                                ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
+                                : "text-ink-muted hover:text-ink"
+                            }`}
+                          >
+                            Nhanh
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={mode === "thorough"}
+                            onClick={() => setMode("thorough")}
+                            className={`cursor-pointer rounded px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
+                              mode === "thorough"
+                                ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
+                                : "text-ink-muted hover:text-ink"
+                            }`}
+                          >
+                            Sâu
+                          </button>
+                        </fieldset>
 
-                    {workspaces.length > 0 && (
-                      <div className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
-                        <Database
-                          className="size-3.5 shrink-0 text-verified"
-                          strokeWidth={1.6}
-                          aria-hidden="true"
+                        <DictateMicTrigger
+                          dictate={dictate}
+                          workspaceId={activeWsId}
                         />
-                        <label htmlFor="home-ws-select" className="sr-only">
-                          Chọn sổ dữ liệu
-                        </label>
-                        <select
-                          id="home-ws-select"
-                          value={activeWsId}
-                          onChange={(e) => setSelectedWs(e.target.value)}
-                          className="max-w-[160px] cursor-pointer truncate bg-transparent pr-1 font-mono text-xs font-medium text-ink focus:outline-none"
+
+                        <button
+                          type="submit"
+                          aria-label="Gửi câu hỏi"
+                          disabled={workspaces.length > 0 && !question.trim()}
+                          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          {workspaces.map((ws) => (
-                            <option
-                              key={ws.workspace_id}
-                              value={ws.workspace_id}
-                            >
-                              {ws.workspace_id}
-                            </option>
-                          ))}
-                        </select>
+                          <CornerDownLeft
+                            className="size-3.5"
+                            strokeWidth={1.9}
+                            aria-hidden="true"
+                          />
+                        </button>
                       </div>
-                    )}
-                  </div>
-
-                  {/* Right: Nhanh | Sâu toggle + Dictate mic + send arrow */}
-                  <div className="flex shrink-0 items-center gap-2">
-                    <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
-                      <legend className="sr-only">Chế độ suy luận</legend>
-                      <button
-                        type="button"
-                        aria-pressed={mode === "fast"}
-                        onClick={() => setMode("fast")}
-                        className={`cursor-pointer rounded px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
-                          mode === "fast"
-                            ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
-                            : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        Nhanh
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={mode === "thorough"}
-                        onClick={() => setMode("thorough")}
-                        className={`cursor-pointer rounded px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
-                          mode === "thorough"
-                            ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
-                            : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        Sâu
-                      </button>
-                    </fieldset>
-
-                    <DictateButton
-                      workspaceId={activeWsId}
-                      onError={setDictateError}
-                      onTranscript={(text) => {
-                        setDictateError(null);
-                        setQuestion((prev) =>
-                          prev.trim() ? `${prev.trim()} ${text}` : text,
-                        );
-                        requestAnimationFrame(() => {
-                          document.getElementById("home-ask-input")?.focus();
-                        });
-                      }}
-                    />
-
-                    <button
-                      type="submit"
-                      aria-label="Gửi câu hỏi"
-                      disabled={workspaces.length > 0 && !question.trim()}
-                      className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <CornerDownLeft
-                        className="size-3.5"
-                        strokeWidth={1.9}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </div>
+                    </>
+                  )}
                 </div>
               </form>
 
@@ -804,17 +821,17 @@ export function WorkspaceHome() {
                   Số liệu kiểm chứng thực tế
                 </p>
                 <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
-                  Minh bạch cả điểm số lẫn độ an toàn định dạng
+                  Minh bạch tốc độ thực thi lẫn độ an toàn dữ liệu
                 </h2>
               </div>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-lg border border-hairline bg-surface p-4">
                   <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
-                    0,853
+                    &lt;10ms
                   </p>
                   <p className="mt-1 text-xs text-ink-muted">
-                    Điểm tiền thân DataMate (Qwen3.5-9B v8)
+                    Thực thi truy vấn DuckDB trên sổ 90K dòng
                   </p>
                 </div>
                 <div className="rounded-lg border border-hairline bg-surface p-4">
@@ -885,17 +902,6 @@ export function WorkspaceHome() {
                     file hệ thống.
                   </p>
                 </div>
-              </div>
-
-              <div className="flex justify-center pt-2 pb-4">
-                <button
-                  type="button"
-                  onClick={() => switchScene("chat")}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-2 text-xs font-medium text-ink shadow-xs transition-colors hover:border-verified/60 hover:text-verified focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <ArrowUp className="size-3.5" aria-hidden="true" />
-                  <span>Quay lại đặt câu hỏi</span>
-                </button>
               </div>
             </section>
           </div>

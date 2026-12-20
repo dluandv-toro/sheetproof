@@ -181,57 +181,59 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
     setMobileSchemaOpen(false);
   }
 
-  const schemaToggleBtn = (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            type="button"
-            aria-pressed={schemaOpen}
-            aria-label={
-              schemaOpen
-                ? "Ẩn danh sách bảng Schema"
-                : "Hiện danh sách bảng Schema"
-            }
-            onClick={() => {
-              if (window.innerWidth < 1024) {
-                setMobileSchemaOpen((prev) => !prev);
-              } else {
-                setSchemaOpen((prev) => !prev);
-              }
-            }}
-            className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              schemaOpen
-                ? "bg-recessed text-ink"
-                : "text-ink-muted hover:bg-recessed/70 hover:text-ink"
-            }`}
-          />
-        }
+  const mobileSchemaToggleBtn = (
+    <div className="lg:hidden">
+      <button
+        type="button"
+        aria-pressed={mobileSchemaOpen}
+        aria-label="Mở cấu trúc bảng"
+        onClick={() => setMobileSchemaOpen((prev) => !prev)}
+        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-ink-muted transition-colors hover:bg-recessed/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <PanelLeft className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
-        <span className="hidden sm:inline">Schema</span>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">
-        {schemaOpen ? "Ẩn danh sách Schema" : "Hiện danh sách Schema"}
-      </TooltipContent>
-    </Tooltip>
+        <span className="hidden sm:inline">Cấu trúc bảng</span>
+      </button>
+    </div>
   );
 
   const renderSchemaSidebar = (showClose = false) => (
     <div className="flex h-full min-h-0 flex-col bg-surface-subtle">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-subtle-border px-3 py-2">
-        <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-          Schema
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-subtle-border px-3">
+        <span className="truncate text-xs font-semibold text-ink">
+          Cấu trúc bảng
         </span>
-        {showClose && (
+        {showClose ? (
           <button
             type="button"
-            aria-label="Đóng bảng Schema"
+            aria-label="Đóng cấu trúc bảng"
             onClick={() => setMobileSchemaOpen(false)}
             className="cursor-pointer rounded p-0.5 text-ink-muted hover:bg-recessed hover:text-ink"
           >
             <X className="size-3.5" aria-hidden="true" />
           </button>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Thu gọn cấu trúc bảng"
+                  aria-pressed={schemaOpen}
+                  onClick={() => setSchemaOpen(false)}
+                  className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              }
+            >
+              <PanelLeft
+                className="size-3.5"
+                strokeWidth={1.7}
+                aria-hidden="true"
+              />
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={8}>
+              Thu gọn cấu trúc bảng
+            </TooltipContent>
+          </Tooltip>
         )}
       </div>
 
@@ -257,7 +259,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-2 text-xs">
         {/* Main tables group */}
         <div className="space-y-0.5">
-          <div className="flex items-center justify-between px-1.5 py-1 text-[10px] font-medium tracking-wider text-ink-muted uppercase">
+          <div className="flex items-center justify-between px-1.5 py-1 text-[11px] font-medium text-ink-muted">
             <span>Bảng chính</span>
             <span className="font-mono tabular-nums">
               {formatNumber(filteredMain.length)}
@@ -361,7 +363,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
               type="button"
               aria-expanded={excludedGroupOpen || Boolean(filterLower)}
               onClick={() => setExcludedGroupOpen((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between rounded px-1.5 py-1 text-[10px] font-medium tracking-wider text-ink-muted uppercase hover:bg-recessed/50 hover:text-ink"
+              className="flex w-full cursor-pointer items-center justify-between rounded px-1.5 py-1 text-[11px] font-medium text-ink-muted hover:bg-recessed/50 hover:text-ink"
             >
               <span className="flex items-center gap-1">
                 <ChevronRight
@@ -412,7 +414,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
         activeView="sql"
         subtitle={ws ? `${formatNumber(totalRows)} dòng` : null}
         semantic={ws?.semantic_layer}
-        rightSlot={schemaToggleBtn}
+        rightSlot={mobileSchemaToggleBtn}
       />
 
       {loadingWs && !ws ? (
@@ -443,14 +445,39 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
         </div>
       ) : (
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          {/* Desktop collapsible Schema Sidebar */}
-          {schemaOpen && (
+          {/* Desktop collapsible Schema Sidebar aligned with its own left toggle */}
+          {schemaOpen ? (
             <aside
-              aria-label="Cây Schema dữ liệu"
+              aria-label="Cấu trúc bảng dữ liệu"
               className="hidden w-56 shrink-0 border-r border-hairline lg:block"
             >
               {renderSchemaSidebar(false)}
             </aside>
+          ) : (
+            <div className="hidden w-10 shrink-0 flex-col items-center border-r border-hairline bg-surface-subtle pt-2 lg:flex">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      aria-label="Hiện cấu trúc bảng"
+                      aria-pressed={schemaOpen}
+                      onClick={() => setSchemaOpen(true)}
+                      className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  }
+                >
+                  <PanelLeft
+                    className="size-3.5"
+                    strokeWidth={1.7}
+                    aria-hidden="true"
+                  />
+                </TooltipTrigger>
+                <TooltipContent side="right" sideOffset={8}>
+                  Hiện cấu trúc bảng
+                </TooltipContent>
+              </Tooltip>
+            </div>
           )}
 
           {/* Mobile overlay Schema drawer */}

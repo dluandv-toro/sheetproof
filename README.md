@@ -2,7 +2,7 @@
 
 **Hỏi đáp dữ liệu bán lẻ Việt Nam có bằng chứng SQL, bảng đối chiếu và cảnh báo bẫy dữ liệu.**
 
-SheetProof là ứng dụng web nội bộ phát triển từ lõi **DataMate** (bài thi Zalo AI Challenge 2026), thiết kế để kế toán, chủ cửa hàng và đội vận hành kiểm tra file Excel/CSV/SQLite bán lẻ lộn xộn mà **không bao giờ đoán mò con số**: mọi câu trả lời đều kèm câu SQL gốc, bảng kết quả kiểm chứng (xuất được CSV UTF-8 BOM), lịch sử hội thoại theo từng sổ và cảnh báo các bẫy dữ liệu thực tế.
+SheetProof là ứng dụng web hỏi đáp dữ liệu bán lẻ Việt Nam, thiết kế để kế toán, chủ cửa hàng và đội vận hành kiểm tra file Excel/CSV/SQLite bán lẻ lộn xộn mà **không bao giờ đoán mò con số**: mọi câu trả lời đều kèm câu SQL gốc, bảng kết quả kiểm chứng (xuất được CSV UTF-8 BOM), lịch sử hội thoại theo từng sổ và cảnh báo các bẫy dữ liệu thực tế.
 
 ---
 
@@ -63,22 +63,14 @@ FastAPI Backend (src/api.py — stateless)
 
 ## Đánh giá & Số liệu kiểm chứng
 
-Hai số liệu dưới đây được tách bạch rõ để minh bạch về mô hình và điều kiện đo:
-
-### 1. Lõi tiền thân — DataMate (`Qwen/Qwen3.5-9B v8`, Zalo AI Challenge 2026)
-
-| Hệ thống | Mô hình | Chế độ | Điểm leaderboard (Penalized Accuracy) |
-| --- | --- | --- | ---: |
-| DataMate `v8` (tiền thân) | `Qwen/Qwen3.5-9B` (BF16, offline 2× RTX 5090) | `k=8` + `think_k=4`, có `views` + `debts` | **0.853** |
-
-*(Code chạy offline Docker/vLLM và manifest cũ vẫn được giữ tương thích trong `src/pipeline.py`, `predict.sh`, `Dockerfile`, `model_manifest.json`.)*
-
-### 2. SheetProof Web — Đánh giá tương tác (`data/train/`)
-
 | Hạng mục kiểm thử | Cấu hình | Kết quả |
 | --- | --- | --- |
-| Audit parser & formatter UI (`web/src/lib/answer.ts`) | 0-LLM, toàn bộ **3.000** đáp án `data/train/answers.jsonl` + 8 edge cases | **3.000 / 3.000** (`0` crash, `0` `[object Object]`, `0` `NaN`/`undefined`) |
-| Hỏi đáp end-to-end (8 kiểu đáp án × 2 shop: `biz_109` Excel, `biz_123` SQLite) | `models/gemini-3.5-flash-lite`, `mode="fast"`, **`build_views=false`**, **`build_debts=false`** | **13 / 16 (81,25%)** — `biz_109` đạt **8/8 (100%)**, `biz_123` đạt **5/8** *(3 câu lệch đều thuộc nghiệp vụ công nợ khi chưa bật `build_debts`)* |
+| Kiểm thử tự động Backend (`pytest`) | `tests/` (contracts, context rewrite, traps, scoring, API, sandbox) | **`172` passed** |
+| Audit parser & formatter UI (`web/src/lib/answer.ts`) | 0-LLM, toàn bộ **3.000** mẫu đáp án bán lẻ + 8 edge cases | **3.000 / 3.000** (`0` crash, `0` `[object Object]`, `0` `NaN`/`undefined`) |
+| Hỏi đáp end-to-end (8 kiểu đáp án × 2 shop: `biz_109` Excel, `biz_123` SQLite) | `models/gemini-3.5-flash-lite`, `mode="fast"`, **`build_views=false`**, **`build_debts=false`** | **13 / 16 (81,25%)** — `biz_109` đạt **8/8 (100%)**, `biz_123` đạt **5/8** *(3 câu lệch thuộc nghiệp vụ công nợ khi chưa bật `build_debts`)* |
+| Tốc độ thực thi DuckDB chỉ đọc | Bảng bán lẻ ~90K dòng (`shop_test`) | **`< 10 ms`** / truy vấn |
+
+*(Chế độ chạy offline bằng vLLM / Docker vẫn được giữ tương thích tùy chọn qua `src/pipeline.py`, `predict.sh`, `Dockerfile`, `model_manifest.json`.)*
 
 ---
 
