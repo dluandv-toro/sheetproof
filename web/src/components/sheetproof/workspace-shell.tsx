@@ -63,6 +63,8 @@ interface WorkspaceShellContextValue {
   healthError: string | null;
   modelDisplayName: string | null;
   sidebarCollapsed: boolean;
+  sidebarHidden: boolean;
+  setSidebarHidden: (hidden: boolean) => void;
   toggleSidebar: () => void;
   openUpload: () => void;
   requestDelete: (workspaceId: string) => void;
@@ -558,7 +560,14 @@ export function WorkspaceShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [liveMessage, setLiveMessage] = useState("");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = useState(false);
   const [sidebarReady, setSidebarReady] = useState(false);
+
+  // Restore sidebar visibility whenever route changes (avoid getting stuck hidden).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset intentionally keys off pathname changes.
+  useEffect(() => {
+    setSidebarHidden(false);
+  }, [pathname]);
 
   // Hydration-safe read of sidebar collapse state after mount.
   useEffect(() => {
@@ -653,6 +662,8 @@ export function WorkspaceShell({
     healthError,
     modelDisplayName,
     sidebarCollapsed,
+    sidebarHidden,
+    setSidebarHidden,
     toggleSidebar,
     openUpload: () => setUploadOpen(true),
     requestDelete: (id) => setDeleteTarget(id),
@@ -672,11 +683,31 @@ export function WorkspaceShell({
 
         {/* Collapsible desktop sidebar */}
         <aside
-          className={`hidden shrink-0 border-r border-hairline bg-surface lg:block ${
-            sidebarCollapsed ? "w-14" : "w-60"
-          } ${sidebarReady ? "transition-[width] duration-200 ease-out" : ""}`}
+          aria-hidden={sidebarHidden || undefined}
+          inert={sidebarHidden || undefined}
+          className={`hidden shrink-0 overflow-hidden bg-surface lg:block ${
+            sidebarHidden
+              ? "pointer-events-none w-0 border-r-0"
+              : `${sidebarCollapsed ? "w-14" : "w-60"} border-r border-hairline`
+          } ${
+            sidebarReady
+              ? "transition-[width,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+              : ""
+          }`}
         >
-          <div className="sticky top-0 h-dvh">
+          <div
+            className={`sticky top-0 h-dvh ${
+              sidebarCollapsed ? "w-14" : "w-60"
+            } ${
+              sidebarHidden
+                ? "-translate-x-full opacity-0"
+                : "translate-x-0 opacity-100"
+            } ${
+              sidebarReady
+                ? "transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                : ""
+            }`}
+          >
             <SidebarList
               workspaces={workspaces}
               loading={loadingWorkspaces}
