@@ -237,39 +237,53 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
           </Alert>
         ) : (
           <>
-            {/* Compact summary strip */}
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted tabular-nums">
-              <span>
-                {formatNumber(stats.tableCount)}{" "}
-                {stats.tableCount === 1 ? "main table" : "main tables"}
-              </span>
-              <span className="text-ink-muted/45">·</span>
-              <span>{formatNumber(stats.totalRows)} rows</span>
-              {stats.excludedCount > 0 && (
-                <>
-                  <span className="text-ink-muted/45">·</span>
-                  <span>
-                    {formatNumber(stats.excludedCount)} excluded (
-                    <code className="font-mono text-[11px] text-ink">
-                      __excluded
-                    </code>
-                    )
-                  </span>
-                </>
-              )}
-              <span className="text-ink-muted/45">·</span>
-              <span>
-                {formatNumber(ws.traps.length)}{" "}
-                {ws.traps.length === 1 ? "warning" : "warnings"}
-                {stats.highCount > 0
-                  ? ` (${formatNumber(stats.highCount)} high)`
-                  : ""}
-              </span>
-              <span className="text-ink-muted/45">·</span>
-              <span className="font-mono">
-                {formatDurationMs(ws.opened_ms)}
-              </span>
-            </p>
+            {/* Editorial Stat Strip — unboxed border-y with thin vertical dividers */}
+            <dl className="grid grid-cols-2 gap-y-3 border-y border-hairline py-3 sm:grid-cols-5 sm:divide-x sm:divide-hairline">
+              <div className="pr-4">
+                <dd className="font-mono text-base font-semibold tracking-tight text-ink tabular-nums">
+                  {formatNumber(stats.tableCount)}
+                </dd>
+                <dt className="mt-0.5 text-[11px] text-ink-muted">
+                  {stats.tableCount === 1 ? "Main table" : "Main tables"}
+                </dt>
+              </div>
+              <div className="sm:px-4">
+                <dd className="font-mono text-base font-semibold tracking-tight text-ink tabular-nums">
+                  {formatNumber(stats.totalRows)}
+                </dd>
+                <dt className="mt-0.5 text-[11px] text-ink-muted">Rows</dt>
+              </div>
+              <div className="pr-4 sm:px-4">
+                <dd className="font-mono text-base font-semibold tracking-tight text-ink tabular-nums">
+                  {formatNumber(stats.excludedCount)}
+                </dd>
+                <dt className="mt-0.5 text-[11px] text-ink-muted">
+                  Excluded{" "}
+                  <code className="font-mono text-[10px] text-ink-muted/85">
+                    (__excluded)
+                  </code>
+                </dt>
+              </div>
+              <div className="sm:px-4">
+                <dd className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-base font-semibold tracking-tight text-ink tabular-nums">
+                  <span>{formatNumber(ws.traps.length)}</span>
+                  {stats.highCount > 0 && (
+                    <span className="font-sans text-xs font-medium text-danger">
+                      {formatNumber(stats.highCount)} high
+                    </span>
+                  )}
+                </dd>
+                <dt className="mt-0.5 text-[11px] text-ink-muted">
+                  {ws.traps.length === 1 ? "Warning" : "Warnings"}
+                </dt>
+              </div>
+              <div className="col-span-2 sm:col-span-1 sm:pl-4">
+                <dd className="font-mono text-base font-semibold tracking-tight text-ink tabular-nums">
+                  {formatDurationMs(ws.opened_ms)}
+                </dd>
+                <dt className="mt-0.5 text-[11px] text-ink-muted">Load time</dt>
+              </div>
+            </dl>
 
             {/* Shared layoutId underline tabs */}
             <Tabs

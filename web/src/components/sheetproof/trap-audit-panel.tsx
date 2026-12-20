@@ -2,7 +2,7 @@
 
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { StatusClassificationBadge } from "@/components/sheetproof/status-badge";
 import { formatCellValue, formatDateSpan, formatNumber } from "@/lib/format";
 import { EDITORIAL_EASE } from "@/lib/motion";
@@ -18,23 +18,32 @@ const SEVERITY_ORDER: TrapSeverity[] = ["high", "warning", "info"];
 
 const GROUP_META: Record<
   TrapSeverity,
-  { label: string; dotClass: string; textClass: string }
+  { label: string; barClass: string; textClass: string }
 > = {
   high: {
     label: "Action required",
-    dotClass: "bg-danger",
+    barClass: "bg-danger",
     textClass: "text-danger",
   },
   warning: {
     label: "Attention",
-    dotClass: "bg-warning",
+    barClass: "bg-warning",
     textClass: "text-warning",
   },
   info: {
     label: "Info",
-    dotClass: "bg-info",
+    barClass: "bg-info",
     textClass: "text-info",
   },
+};
+
+const COMPACT_GROUP_LIMIT = 6;
+
+const GROUP_SUMMARY_EN: Record<string, string> = {
+  DUPLICATE_EXPORT_ROWS:
+    "Exact duplicate export rows were isolated into each table's __excluded companion table with file, sheet, and row provenance preserved.",
+  EXCLUDED_SUMMARY_ROWS:
+    "Non-data title, subtotal, and footer rows were isolated into each table's __excluded companion table with original provenance preserved.",
 };
 
 const PROVENANCE_COLS = new Set([
@@ -134,9 +143,11 @@ function StatusFingerprintsTable({
 function ExcludedRowsTable({
   rows,
   label,
+  borderlessTop = false,
 }: {
   rows: Array<Record<string, unknown>>;
   label: string;
+  borderlessTop?: boolean;
 }) {
   const extraCols = useMemo(() => {
     const seen = new Set<string>();
@@ -157,7 +168,9 @@ function ExcludedRowsTable({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide/tall tables
       tabIndex={0}
       aria-label={label}
-      className="max-h-[340px] overflow-auto border-t border-subtle-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className={`max-h-[340px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+        borderlessTop ? "border-t-0" : "border-t border-subtle-border"
+      }`}
     >
       <table className="w-full border-separate border-spacing-0 text-xs">
         <thead className="sticky top-0 z-10 bg-surface-subtle">
@@ -332,7 +345,6 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
     trap.code === "EXCLUDED_SUMMARY_ROWS" ||
     trap.code === "DUPLICATE_EXPORT_ROWS";
   const hasSamples = trap.sample_rows && trap.sample_rows.length > 0;
-  const meta = GROUP_META[trap.severity] ?? GROUP_META.info;
   const copy = formatTrapCopy(trap);
 
   const [samplesOpen, setSamplesOpen] = useState(
@@ -344,10 +356,6 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
       <div className="px-4 py-3 transition-colors hover:bg-recessed/25">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span
-              className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
-              aria-hidden="true"
-            />
             <h3 className="text-sm font-medium text-ink">{copy.title}</h3>
             <code className="font-mono text-[10px] text-ink-muted/60">
               {trap.code}
@@ -368,7 +376,7 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
           )}
         </div>
 
-        <p className="mt-1 pl-4 text-xs leading-relaxed text-ink-muted">
+        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
           {copy.detail}
         </p>
       </div>
@@ -433,21 +441,35 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
 /** Collapsed flat row grouping >= 2 identical trap codes across tables with AnimatePresence. */
 function GroupedTrapRow({
   code,
-  severity,
   items,
 }: {
   code: string;
-  severity: TrapSeverity;
   items: TrapWarning[];
 }) {
   const [open, setOpen] = useState(false);
-  const meta = GROUP_META[severity] ?? GROUP_META.info;
+  const [showAll, setShowAll] = useState(false);
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  const isCompactExcluded =
+    code === "DUPLICATE_EXPORT_ROWS" || code === "EXCLUDED_SUMMARY_ROWS";
   const totalAffected = items.reduce(
     (sum, t) => sum + (t.affected_rows ?? 0),
     0,
   );
   const title =
     GROUP_TITLE_EN[code] ?? (items[0] ? formatTrapCopy(items[0]).title : code);
+  const visibleItems = showAll ? items : items.slice(0, COMPACT_GROUP_LIMIT);
+
+  function toggleSampleRow(rowKey: string) {
+    setExpandedRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowKey)) next.delete(rowKey);
+      else next.add(rowKey);
+      return next;
+    });
+  }
 
   return (
     <div className="bg-surface">
@@ -458,10 +480,6 @@ function GroupedTrapRow({
         className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-recessed/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span
-            className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
-            aria-hidden="true"
-          />
           <span className="text-sm font-medium text-ink">{title}</span>
           <code className="font-mono text-[10px] text-ink-muted/60">
             {code}
@@ -497,14 +515,112 @@ function GroupedTrapRow({
             transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
             className="overflow-hidden"
           >
-            <div className="divide-y divide-subtle-border border-t border-subtle-border bg-surface-subtle/50 pl-4">
-              {items.map((trap, idx) => (
-                <TrapRow
-                  key={`${trap.code}-${trap.table ?? ""}-${trap.column ?? ""}-${idx}`}
-                  trap={trap}
-                />
-              ))}
-            </div>
+            {isCompactExcluded ? (
+              <div>
+                <p className="border-t border-subtle-border bg-surface-subtle/40 px-4 py-2 text-xs text-ink-muted">
+                  {GROUP_SUMMARY_EN[code]}
+                </p>
+
+                <div className="overflow-x-auto border-t border-subtle-border">
+                  <table className="w-full border-separate border-spacing-0 text-xs">
+                    <thead className="bg-surface-subtle">
+                      <tr>
+                        <th className="border-b border-subtle-border px-4 py-2 text-left text-[10px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
+                          Source table
+                        </th>
+                        <th className="border-b border-subtle-border px-3 py-2 text-right text-[10px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
+                          Excluded
+                        </th>
+                        <th className="border-b border-subtle-border px-4 py-2 text-right text-[10px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
+                          Sample
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleItems.map((trap, idx) => {
+                        const rowKey = `${trap.table ?? "table"}-${idx}`;
+                        const hasSamples = trap.sample_rows.length > 0;
+                        const rowExpanded = expandedRows.has(rowKey);
+                        return (
+                          <Fragment key={rowKey}>
+                            <tr className="hover:bg-recessed/25">
+                              <td className="border-b border-subtle-border px-4 py-2 font-mono text-xs text-ink whitespace-nowrap">
+                                {trap.table ?? "—"}
+                              </td>
+                              <td className="border-b border-subtle-border px-3 py-2 text-right font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">
+                                {formatNumber(trap.affected_rows)}{" "}
+                                {trap.affected_rows === 1 ? "row" : "rows"}
+                              </td>
+                              <td className="border-b border-subtle-border px-4 py-2 text-right whitespace-nowrap">
+                                {hasSamples ? (
+                                  <button
+                                    type="button"
+                                    aria-expanded={rowExpanded}
+                                    onClick={() => toggleSampleRow(rowKey)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  >
+                                    <span>
+                                      View{" "}
+                                      {formatNumber(trap.sample_rows.length)}{" "}
+                                      {trap.sample_rows.length === 1
+                                        ? "row"
+                                        : "rows"}
+                                    </span>
+                                    <ChevronDown
+                                      className={`size-3 shrink-0 transition-transform duration-150 ${
+                                        rowExpanded ? "rotate-180" : ""
+                                      }`}
+                                      aria-hidden="true"
+                                    />
+                                  </button>
+                                ) : (
+                                  <span className="text-ink-muted">—</span>
+                                )}
+                              </td>
+                            </tr>
+                            {rowExpanded && hasSamples && (
+                              <tr className="bg-surface-subtle/50">
+                                <td
+                                  colSpan={3}
+                                  className="border-b border-subtle-border p-0"
+                                >
+                                  <ExcludedRowsTable
+                                    rows={trap.sample_rows}
+                                    label={`Excluded sample rows for ${trap.table ?? ""}`}
+                                    borderlessTop
+                                  />
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {items.length > COMPACT_GROUP_LIMIT && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAll((prev) => !prev)}
+                    className="flex w-full cursor-pointer items-center justify-center border-t border-subtle-border bg-surface-subtle/60 px-4 py-2 text-xs font-medium text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  >
+                    {showAll
+                      ? `Show top ${COMPACT_GROUP_LIMIT} tables`
+                      : `Show all ${formatNumber(items.length)} tables`}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="divide-y divide-subtle-border border-t border-subtle-border bg-surface-subtle/50 pl-4">
+                {items.map((trap, idx) => (
+                  <TrapRow
+                    key={`${trap.code}-${trap.table ?? ""}-${trap.column ?? ""}-${idx}`}
+                    trap={trap}
+                  />
+                ))}
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -620,7 +736,6 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
     key: "all" | TrapSeverity;
     label: string;
     count: number;
-    dotClass?: string;
     activeClass: string;
   }> = [
     {
@@ -633,23 +748,21 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
       key: "high",
       label: "Action required",
       count: counts.high,
-      dotClass: "bg-danger",
-      activeClass: "border-danger-border bg-danger-bg/75 font-medium text-ink",
+      activeClass:
+        "border-danger-border bg-danger-bg/75 font-medium text-danger",
     },
     {
       key: "warning",
       label: "Attention",
       count: counts.warning,
-      dotClass: "bg-warning",
       activeClass:
-        "border-warning-border bg-warning-bg/75 font-medium text-ink",
+        "border-warning-border bg-warning-bg/75 font-medium text-warning",
     },
     {
       key: "info",
       label: "Info",
       count: counts.info,
-      dotClass: "bg-info",
-      activeClass: "border-info-border bg-info-bg/75 font-medium text-ink",
+      activeClass: "border-info-border bg-info-bg/75 font-medium text-info",
     },
   ];
 
@@ -670,12 +783,6 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
                   : "border-hairline bg-surface-subtle/60 text-ink-muted hover:border-brand-accent/30 hover:text-ink"
               }`}
             >
-              {item.dotClass && (
-                <span
-                  className={`size-1.5 shrink-0 rounded-full ${item.dotClass}`}
-                  aria-hidden="true"
-                />
-              )}
               <span>{item.label}</span>
               <span className="font-mono text-[11px] text-ink-muted tabular-nums">
                 {formatNumber(item.count)}
@@ -695,9 +802,9 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
             const meta = GROUP_META[group.severity];
             return (
               <section key={group.severity} className="space-y-2">
-                <div className="flex items-center gap-2 px-1 text-xs font-medium text-ink">
+                <div className="flex items-center gap-2 px-0.5 text-xs font-medium text-ink">
                   <span
-                    className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
+                    className={`h-3.5 w-0.5 shrink-0 rounded-full ${meta.barClass}`}
                     aria-hidden="true"
                   />
                   <span>{meta.label}</span>
@@ -712,7 +819,6 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
                       <GroupedTrapRow
                         key={`group-${group.severity}-${entry.code}`}
                         code={entry.code}
-                        severity={group.severity}
                         items={entry.items}
                       />
                     ) : (

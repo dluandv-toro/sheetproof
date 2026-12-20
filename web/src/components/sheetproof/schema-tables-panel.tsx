@@ -5,11 +5,14 @@ import {
   ArchiveX,
   Calendar,
   ChevronDown,
+  LayoutGrid,
+  Minus,
   Plus,
+  Rows3,
   Search,
   Table2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Collapsible,
   CollapsibleContent,
@@ -25,6 +28,7 @@ import { EXCLUDED_REASON_EN } from "@/lib/traps";
 import type { ColumnProfileTuple, WorkspaceMeta } from "@/lib/types";
 
 const UNION_SOURCE_RE = /^UNION of \d+ tables?:\s*(.+)$/i;
+const SCHEMA_LAYOUT_STORAGE_KEY = "sheetproof:schema-layout";
 
 function parseUnionSources(source: string): string[] | null {
   const match = UNION_SOURCE_RE.exec(source.trim());
@@ -63,10 +67,12 @@ function ColumnRowsTable({
   columns,
   ariaLabel,
   muted = false,
+  wideSamples = false,
 }: {
   columns: ColumnProfileTuple[];
   ariaLabel: string;
   muted?: boolean;
+  wideSamples?: boolean;
 }) {
   return (
     <section
@@ -108,7 +114,11 @@ function ColumnRowsTable({
               <td className="border-b border-subtle-border px-2.5 py-2 text-right font-mono text-[11px] text-ink-muted tabular-nums whitespace-nowrap">
                 {distinct !== null ? formatNumber(distinct) : "—"}
               </td>
-              <td className="max-w-[230px] truncate border-b border-subtle-border px-3 py-2 font-mono text-[11px] text-ink-muted/90">
+              <td
+                className={`truncate border-b border-subtle-border px-3 py-2 font-mono text-[11px] text-ink-muted/90 ${
+                  wideSamples ? "max-w-[520px]" : "max-w-[230px]"
+                }`}
+              >
                 {Array.isArray(samples) && samples.length > 0
                   ? samples.slice(0, 4).join(" · ")
                   : "—"}
@@ -124,6 +134,27 @@ function ColumnRowsTable({
 export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"main" | "excluded">("main");
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SCHEMA_LAYOUT_STORAGE_KEY);
+      if (saved === "list" || saved === "grid") {
+        setLayout(saved);
+      }
+    } catch {
+      // Ignore storage access errors in private contexts.
+    }
+  }, []);
+
+  function handleLayoutChange(next: "grid" | "list") {
+    setLayout(next);
+    try {
+      localStorage.setItem(SCHEMA_LAYOUT_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage access errors in private contexts.
+    }
+  }
 
   const tables = meta.tables ?? [];
   const excludedEntries = useMemo(
@@ -178,41 +209,86 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
           />
         </div>
 
-        <fieldset className="inline-flex items-center gap-1 rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
-          <legend className="sr-only">Schema view</legend>
-          <button
-            type="button"
-            aria-pressed={view === "main"}
-            onClick={() => setView("main")}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              view === "main"
-                ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
-                : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            <span>Main tables</span>
-            <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-              {formatNumber(filteredTables.length)}
-            </span>
-          </button>
+        <div className="flex items-center gap-2">
+          <fieldset className="inline-flex items-center gap-1 rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
+            <legend className="sr-only">Schema view</legend>
+            <button
+              type="button"
+              aria-pressed={view === "main"}
+              onClick={() => setView("main")}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                view === "main"
+                  ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <span>Main tables</span>
+              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                {formatNumber(filteredTables.length)}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            aria-pressed={view === "excluded"}
-            disabled={excludedEntries.length === 0}
-            onClick={() => setView("excluded")}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              view === "excluded"
-                ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
-                : "text-ink-muted hover:text-ink"
-            }`}
+            <button
+              type="button"
+              aria-pressed={view === "excluded"}
+              disabled={excludedEntries.length === 0}
+              onClick={() => setView("excluded")}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                view === "excluded"
+                  ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <span>Excluded rows</span>
+              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                {formatNumber(filteredExcluded.length)}
+              </span>
+            </button>
+          </fieldset>
+
+          <fieldset
+            className="hidden items-center gap-0.5 rounded-md border border-subtle-border bg-recessed/70 p-0.5 lg:inline-flex"
+            disabled={view === "excluded"}
           >
-            <span>Excluded rows</span>
-            <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-              {formatNumber(filteredExcluded.length)}
-            </span>
-          </button>
-        </fieldset>
+            <legend className="sr-only">Schema column layout</legend>
+            <button
+              type="button"
+              aria-pressed={layout === "grid"}
+              aria-label="Two-column grid view"
+              title="2-column grid"
+              onClick={() => handleLayoutChange("grid")}
+              className={`inline-flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                layout === "grid"
+                  ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <LayoutGrid
+                className="size-3.5"
+                strokeWidth={1.7}
+                aria-hidden="true"
+              />
+            </button>
+            <button
+              type="button"
+              aria-pressed={layout === "list"}
+              aria-label="Single-column list view"
+              title="1-column list"
+              onClick={() => handleLayoutChange("list")}
+              className={`inline-flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                layout === "list"
+                  ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <Rows3
+                className="size-3.5"
+                strokeWidth={1.7}
+                aria-hidden="true"
+              />
+            </button>
+          </fieldset>
+        </div>
       </div>
 
       {view === "main" ? (
@@ -222,8 +298,14 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
             <span className="font-mono text-ink">{query.trim()}</span>.
           </div>
         ) : (
-          /* 2-column responsive schema grid — zero cell animation */
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          /* Responsive 2-column / 1-column schema layout — zero cell animation */
+          <div
+            className={
+              layout === "grid"
+                ? "grid grid-cols-1 items-start gap-4 lg:grid-cols-2"
+                : "grid grid-cols-1 gap-4"
+            }
+          >
             {filteredTables.map((tbl) => {
               const userCols = (tbl.columns ?? []).filter(
                 ([colName]) => !colName.startsWith("_"),
@@ -328,6 +410,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                   <ColumnRowsTable
                     columns={userCols}
                     ariaLabel={`Columns of table ${tbl.name}`}
+                    wideSamples={layout === "list"}
                   />
 
                   {systemCols.length > 0 && (
@@ -335,11 +418,21 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                       <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between bg-surface-subtle px-3.5 py-2 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
                         <span className="inline-flex items-center gap-1.5">
                           <Plus
-                            className="size-3 shrink-0 text-ink-muted"
+                            className="size-3 shrink-0 text-ink-muted group-data-[panel-open]:hidden"
                             aria-hidden="true"
                           />
-                          Show {formatNumber(systemCols.length)} system{" "}
-                          {systemCols.length === 1 ? "column" : "columns"}
+                          <Minus
+                            className="hidden size-3 shrink-0 text-ink-muted group-data-[panel-open]:inline"
+                            aria-hidden="true"
+                          />
+                          <span className="group-data-[panel-open]:hidden">
+                            Show {formatNumber(systemCols.length)} system{" "}
+                            {systemCols.length === 1 ? "column" : "columns"}
+                          </span>
+                          <span className="hidden group-data-[panel-open]:inline">
+                            Hide {formatNumber(systemCols.length)} system{" "}
+                            {systemCols.length === 1 ? "column" : "columns"}
+                          </span>
                         </span>
                         <ChevronDown
                           className="size-3.5 shrink-0 transition-transform group-data-[panel-open]:rotate-180"
@@ -351,6 +444,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                           columns={systemCols}
                           ariaLabel={`System columns of table ${tbl.name}`}
                           muted
+                          wideSamples={layout === "list"}
                         />
                       </CollapsibleContent>
                     </Collapsible>

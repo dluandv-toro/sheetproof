@@ -851,7 +851,7 @@ export function WorkspaceShell({
         <aside
           aria-hidden={sidebarHidden || undefined}
           inert={sidebarHidden || undefined}
-          className={`hidden shrink-0 overflow-hidden bg-sidebar lg:block ${
+          className={`sticky top-0 hidden h-dvh shrink-0 self-start overflow-hidden bg-sidebar lg:block ${
             sidebarHidden
               ? "pointer-events-none w-0 border-r-0"
               : `${sidebarCollapsed ? "w-14" : "w-60"} border-r border-hairline`
@@ -862,9 +862,7 @@ export function WorkspaceShell({
           }`}
         >
           <div
-            className={`sticky top-0 h-dvh ${
-              sidebarCollapsed ? "w-14" : "w-60"
-            } ${
+            className={`h-full ${sidebarCollapsed ? "w-14" : "w-60"} ${
               sidebarHidden
                 ? "-translate-x-full opacity-0"
                 : "translate-x-0 opacity-100"

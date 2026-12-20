@@ -144,11 +144,7 @@ const CONTOUR_PATHS = [
 
 function EditorialEyebrow({ label }: { label: string }) {
   return (
-    <span className="inline-flex items-center gap-2 text-[11px] font-medium tracking-[0.04em] text-brand-accent/90">
-      <span
-        className="size-1.5 rounded-full bg-brand-accent/80"
-        aria-hidden="true"
-      />
+    <span className="inline-block text-[11px] font-medium tracking-[0.06em] text-brand-accent/90">
       {label}
     </span>
   );
