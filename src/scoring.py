@@ -89,6 +89,45 @@ def _table_eq(a: dict, b: dict, rtol: float = 1e-9) -> bool:
     return all(len(ra) == len(rb) and all(_val_eq(x, y, rtol=rtol) for x, y in zip(ra, rb)) for ra, rb in zip(sa, sb))
 
 
+def _table_eq_with_row_aliases(
+    a: dict,
+    b: dict,
+    row_aliases: list,
+    rtol: float = 1e-9,
+) -> bool:
+    """Match tables when `row_aliases[i]` lists alternate identifiers for row `i` col 0."""
+    ac, bc = a.get("columns", []), b.get("columns", [])
+    if not (isinstance(ac, list) and isinstance(bc, list)) or len(ac) != len(bc) or len(ac) == 0:
+        return False
+    ar, br = a.get("rows", []), b.get("rows", [])
+    if not (isinstance(ar, list) and isinstance(br, list)) or len(ar) != len(br) or len(row_aliases) != len(br):
+        return False
+    if any(not isinstance(r, list) or len(r) != len(ac) for r in ar + br):
+        return False
+    an = [_fold(c) for c in ac]
+    bn = [_fold(c) for c in bc]
+    indices = [an.index(c) for c in bn] if len(set(an)) == len(an) and set(an) == set(bn) else list(range(len(bc)))
+    aligned_a = [[r[i] for i in indices] for r in ar]
+    used: set[int] = set()
+    for gb, aliases in zip(br, row_aliases):
+        cands = [gb[0]] + [al for al in (aliases if isinstance(aliases, list) else [])]
+        matched_idx = None
+        for idx, ra in enumerate(aligned_a):
+            if idx in used:
+                continue
+            col0_ok = any(
+                _str_eq(ra[0], c) if isinstance(ra[0], str) and isinstance(c, str) else _val_eq(ra[0], c, rtol=rtol)
+                for c in cands
+            )
+            if col0_ok and all(_val_eq(x, y, rtol=rtol) for x, y in zip(ra[1:], gb[1:])):
+                matched_idx = idx
+                break
+        if matched_idx is None:
+            return False
+        used.add(matched_idx)
+    return True
+
+
 def _val_eq(a: Any, b: Any, rtol: float = 1e-9) -> bool:
     if isinstance(a, bool) and isinstance(b, bool):
         return a == b
@@ -133,8 +172,17 @@ def answers_match(pred: dict, gold: dict, rtol: float = 1e-9) -> bool:
     if pt == "table":
         if not (isinstance(pa, dict) and isinstance(ga, dict)):
             return False
-        aliases_gold = [ga] + gold.get("alias", [])
-        return any(_table_eq(pa, ag, rtol=rtol) for ag in aliases_gold)
+        if _table_eq(pa, ga, rtol=rtol):
+            return True
+        raw_aliases = gold.get("alias") or []
+        if not isinstance(raw_aliases, list):
+            return False
+        for ag in raw_aliases:
+            if isinstance(ag, dict) and _table_eq(pa, ag, rtol=rtol):
+                return True
+        if raw_aliases and all(isinstance(ag, list) for ag in raw_aliases):
+            return _table_eq_with_row_aliases(pa, ga, raw_aliases, rtol=rtol)
+        return False
     return False
 
 

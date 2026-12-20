@@ -87,7 +87,7 @@ export function SqlPlayground({
       </div>
 
       {/* Supabase-style thin single toolbar */}
-      <div className="flex h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-y border-hairline bg-[#fafaf8] px-4">
+      <div className="flex h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-y border-hairline bg-surface-subtle px-4">
         <div className="flex h-full items-center gap-4">
           <span className="flex h-full items-center border-b-2 border-ink text-xs font-medium text-ink">
             Kết quả
@@ -113,7 +113,7 @@ export function SqlPlayground({
             type="button"
             disabled={running || !sqlValue.trim()}
             onClick={() => void handleRun()}
-            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-verified px-3 text-xs font-medium text-white whitespace-nowrap transition-colors hover:bg-[#0d665f] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-verified px-3 text-xs font-medium text-verified-fg whitespace-nowrap transition-colors hover:bg-verified/90 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {running ? (
               <>

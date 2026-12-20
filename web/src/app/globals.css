@@ -2,10 +2,22 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
   /* SheetProof Paper-Ledger Light Mode tokens (docs/sheetproof/04_DESIGN_SYSTEM.md) */
   --bg-canvas: #f7f7f5;
   --bg-surface: #ffffff;
+  --bg-surface-subtle: #fafaf8;
   --bg-recessed: #f0efea;
   --ink-primary: #132a2e;
   --ink-muted: #525b60;
@@ -13,6 +25,7 @@
   --border-subtle: #ecebe6;
 
   --status-verified: #0f766e;
+  --status-verified-fg: #ffffff;
   --status-verified-bg: #ecfdf5;
   --status-verified-border: #a7f3d0;
 
@@ -21,12 +34,31 @@
   --status-warning-border: #fde68a;
 
   --status-danger: #b91c1c;
+  --status-danger-fg: #ffffff;
   --status-danger-bg: #fef2f2;
   --status-danger-border: #fecaca;
 
   --status-info: #1d4ed8;
   --status-info-bg: #eff6ff;
   --status-info-border: #bfdbfe;
+
+  /* Surface textures & shadows */
+  --ledger-grid-line: rgb(19 42 46 / 0.038);
+  --scroll-shadow: rgb(19 42 46 / 0.12);
+  --shadow-pill: 0 1px 2px rgb(19 42 46 / 0.08);
+  --shadow-composer: 0 2px 18px rgb(19 42 46 / 0.06);
+
+  /* CodeMirror 6 syntax tokens (Light) */
+  --cm-keyword: #1d4ed8;
+  --cm-string: #0f766e;
+  --cm-number: #b45309;
+  --cm-comment: #6c767c;
+  --cm-fn: #132a2e;
+  --cm-operator: #525b60;
+  --cm-gutter-text: #8a9398;
+  --cm-active-line: rgb(240 239 234 / 0.38);
+  --cm-active-gutter: rgb(240 239 234 / 0.75);
+  --cm-selection: #bfdbfe;
 
   /* Map shadcn/ui semantic variables to Paper-Ledger palette */
   --background: var(--bg-canvas);
@@ -48,6 +80,59 @@
   --input: var(--border-hairline);
   --ring: var(--status-verified);
   --radius: 0.5rem;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* SheetProof Warm Ink / Slate-Teal Dark Mode tokens */
+  --bg-canvas: #111516;
+  --bg-surface: #181e20;
+  --bg-surface-subtle: #141a1c;
+  --bg-recessed: #1f272a;
+  --ink-primary: #edf1f1;
+  --ink-muted: #9aa5a8;
+  --border-hairline: #2a3438;
+  --border-subtle: #232b2e;
+
+  --status-verified: #2dd4bf;
+  --status-verified-fg: #0b1a18;
+  --status-verified-bg: #112b29;
+  --status-verified-border: #1e4d48;
+
+  --status-warning: #fbbf24;
+  --status-warning-bg: #2a2112;
+  --status-warning-border: #594318;
+
+  --status-danger: #f87171;
+  --status-danger-fg: #24090a;
+  --status-danger-bg: #2c1618;
+  --status-danger-border: #5c262a;
+
+  --status-info: #60a5fa;
+  --status-info-bg: #152336;
+  --status-info-border: #254166;
+
+  /* Surface textures & shadows */
+  --ledger-grid-line: rgb(237 241 241 / 0.045);
+  --scroll-shadow: rgb(0 0 0 / 0.42);
+  --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-composer: 0 2px 18px rgb(0 0 0 / 0.32);
+
+  /* CodeMirror 6 syntax tokens (Dark) */
+  --cm-keyword: #60a5fa;
+  --cm-string: #2dd4bf;
+  --cm-number: #fbbf24;
+  --cm-comment: #7f8c90;
+  --cm-fn: #edf1f1;
+  --cm-operator: #9aa5a8;
+  --cm-gutter-text: #6e7b7f;
+  --cm-active-line: rgb(31 39 42 / 0.55);
+  --cm-active-gutter: rgb(31 39 42 / 0.9);
+  --cm-selection: #1e3a5f;
+
+  --primary: var(--ink-primary);
+  --primary-foreground: #111516;
 }
 
 @theme inline {
@@ -72,6 +157,7 @@
 
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
+  --color-surface-subtle: var(--bg-surface-subtle);
   --color-recessed: var(--bg-recessed);
   --color-ink: var(--ink-primary);
   --color-ink-muted: var(--ink-muted);
@@ -79,12 +165,14 @@
   --color-subtle-border: var(--border-subtle);
 
   --color-verified: var(--status-verified);
+  --color-verified-fg: var(--status-verified-fg);
   --color-verified-bg: var(--status-verified-bg);
   --color-verified-border: var(--status-verified-border);
   --color-warning: var(--status-warning);
   --color-warning-bg: var(--status-warning-bg);
   --color-warning-border: var(--status-warning-border);
   --color-danger: var(--status-danger);
+  --color-danger-fg: var(--status-danger-fg);
   --color-danger-bg: var(--status-danger-bg);
   --color-danger-border: var(--status-danger-border);
   --color-info: var(--status-info);
@@ -108,7 +196,6 @@
 
   body {
     @apply bg-background text-foreground;
-    color-scheme: light;
   }
 
   html {
@@ -123,8 +210,8 @@
 .bg-ledger-grid {
   background-color: var(--bg-canvas);
   background-image:
-    linear-gradient(to right, rgb(19 42 46 / 0.038) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(19 42 46 / 0.038) 1px, transparent 1px);
+    linear-gradient(to right, var(--ledger-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ledger-grid-line) 1px, transparent 1px);
   background-size: 28px 28px;
 }
 
@@ -134,11 +221,11 @@
     no-repeat local,
     linear-gradient(transparent, var(--bg-surface) 70%) bottom / 100% 1.75rem
     no-repeat local,
-    radial-gradient(farthest-side at 50% 0, rgb(19 42 46 / 0.12), transparent)
+    radial-gradient(farthest-side at 50% 0, var(--scroll-shadow), transparent)
     top / 100% 0.6rem no-repeat scroll,
     radial-gradient(
       farthest-side at 50% 100%,
-      rgb(19 42 46 / 0.12),
+      var(--scroll-shadow),
       transparent
     )
     bottom / 100% 0.6rem no-repeat scroll,

@@ -84,6 +84,55 @@ def test_table_mismatch_different_cells():
     assert not answers_match({"type": "table", "answer": t1}, {"type": "table", "answer": t2})
 
 
+def test_table_per_row_alias_mismatch_no_crash():
+    """Reproduces q_0a76d3680594: gold table alias holds per-row IDs/names, not table dicts."""
+    gold = {
+        "type": "table",
+        "answer": {
+            "columns": ["khach_hang", "so_tien_no"],
+            "rows": [["Đỗ Đức An", 404500], ["Dương Tâm Bích", 158600]],
+        },
+        "alias": [["KH0124"], ["KH0233"]],
+    }
+    pred = {
+        "type": "table",
+        "answer": {
+            "columns": ["TenGoi", "remaining_debt"],
+            "rows": [["Đỗ Đức An", 1325900], ["Dương Tâm Bích", 158600]],
+        },
+    }
+    assert not answers_match(pred, gold)
+
+
+def test_table_per_row_alias_matches_code():
+    gold = {
+        "type": "table",
+        "answer": {
+            "columns": ["khach_hang", "so_tien_no"],
+            "rows": [["Đỗ Đức An", 404500], ["Tạ Hiếu Thu", 1025500]],
+        },
+        "alias": [["KH0124"], ["KH0203", "Ta Hieu Thu"]],
+    }
+    pred = {
+        "type": "table",
+        "answer": {
+            "columns": ["khach_hang", "so_tien_no"],
+            "rows": [["Ta Hieu Thu", 1025500], ["KH0124", 404500]],
+        },
+    }
+    assert answers_match(pred, gold)
+
+
+def test_table_dict_alias_still_supported():
+    gold = {
+        "type": "table",
+        "answer": {"columns": ["khach_hang", "so_tien_no"], "rows": [["Đỗ Đức An", 404500]]},
+        "alias": [{"columns": ["ma_kh", "no"], "rows": [["KH0124", 404500]]}],
+    }
+    pred = {"type": "table", "answer": {"columns": ["ma_kh", "no"], "rows": [["KH0124", 404500]]}}
+    assert answers_match(pred, gold)
+
+
 
 
 # ---------------------------------------------------------------------------

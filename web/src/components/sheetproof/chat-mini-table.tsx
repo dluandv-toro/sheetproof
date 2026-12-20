@@ -87,7 +87,7 @@ export function ChatMiniTable({
                 return (
                   <th
                     key={`${idx}-${col}`}
-                    className={`border-b border-subtle-border bg-[#fafaf8] px-3 py-2 text-[11px] font-medium whitespace-nowrap text-ink-muted ${
+                    className={`border-b border-subtle-border bg-surface-subtle px-3 py-2 text-[11px] font-medium whitespace-nowrap text-ink-muted ${
                       isNum ? "text-right" : "text-left"
                     }`}
                   >
@@ -140,7 +140,7 @@ export function ChatMiniTable({
       </section>
 
       {isTruncated && (
-        <div className="border-t border-subtle-border bg-[#fafaf8] px-3 py-1.5 text-[11px] text-ink-muted tabular-nums">
+        <div className="border-t border-subtle-border bg-surface-subtle px-3 py-1.5 text-[11px] text-ink-muted tabular-nums">
           {onOpenProof ? (
             <button
               type="button"

@@ -57,7 +57,7 @@ const ROLE_META: Record<
   },
   readme: {
     label: "Tài liệu sổ",
-    badgeClass: "bg-[#fafaf8] text-ink-muted border-subtle-border",
+    badgeClass: "bg-surface-subtle text-ink-muted border-subtle-border",
     order: 3,
   },
 };
@@ -393,7 +393,7 @@ export function UploadWorkspaceDialog({
                     ? "border-danger bg-danger-bg/40"
                     : isDragging
                       ? "border-verified bg-verified-bg/60"
-                      : "border-hairline bg-[#fafaf8] hover:border-ink/25 hover:bg-recessed/40"
+                      : "border-hairline bg-surface-subtle hover:border-ink/25 hover:bg-recessed/40"
                 }`}
               >
                 <Upload
@@ -648,7 +648,7 @@ export function UploadWorkspaceDialog({
           </div>
 
           {/* Clean fixed summary footer */}
-          <div className="flex items-center justify-between gap-3 border-t border-subtle-border bg-[#fafaf8] px-5 py-3">
+          <div className="flex items-center justify-between gap-3 border-t border-subtle-border bg-surface-subtle px-5 py-3">
             <span
               className={`text-xs tabular-nums ${
                 exceedsSizeLimit ? "font-medium text-danger" : "text-ink-muted"

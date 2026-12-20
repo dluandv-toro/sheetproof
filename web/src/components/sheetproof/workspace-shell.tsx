@@ -6,10 +6,13 @@ import {
   Home,
   Lock,
   Menu,
+  Monitor,
+  Moon,
   PanelLeft,
   Plus,
   RefreshCw,
   ShieldCheck,
+  Sun,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -43,6 +46,7 @@ import {
 } from "@/components/ui/tooltip";
 import { ApiError, getHealth, listWorkspaces } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
+import { type ThemePreference, useThemePreference } from "@/lib/theme";
 import type {
   HealthResponse,
   WorkspaceDetail,
@@ -108,6 +112,18 @@ function SidebarList({
   onRequestDelete: (workspaceId: string) => void;
   onRefresh: () => void;
 }) {
+  const { preference, setPreference } = useThemePreference();
+
+  const themeOptions: Array<{
+    value: ThemePreference;
+    label: string;
+    Icon: typeof Sun;
+  }> = [
+    { value: "light", label: "Sáng", Icon: Sun },
+    { value: "dark", label: "Tối", Icon: Moon },
+    { value: "system", label: "Hệ thống", Icon: Monitor },
+  ];
+
   const statusDotClass = healthError
     ? "bg-danger"
     : health?.llm_configured
@@ -476,6 +492,37 @@ function SidebarList({
                     DuckDB 2.0
                   </span>
                   <span className="text-verified">Chỉ đọc (Guard 2)</span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 border-t border-subtle-border pt-2">
+                <span className="block text-[11px] text-ink-muted">
+                  Giao diện
+                </span>
+                <div className="grid grid-cols-3 gap-0.5 rounded-md border border-subtle-border bg-recessed/70 p-0.5">
+                  {themeOptions.map(({ value, label, Icon }) => {
+                    const active = preference === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setPreference(value)}
+                        className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded px-1.5 py-1 text-[11px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                          active
+                            ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
+                            : "text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        <Icon
+                          className="size-3 shrink-0"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>

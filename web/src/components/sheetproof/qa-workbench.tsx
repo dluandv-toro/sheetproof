@@ -18,6 +18,7 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useId,
@@ -238,6 +239,25 @@ function AssistantTimeline({ turn }: { turn: ChatTurn }) {
   );
 }
 
+const SPLIT_STORAGE_KEY = "sheetproof:ask-split-pct";
+const DEFAULT_SPLIT_PCT = 44;
+const MIN_PANE_PX = 340;
+const MIN_SPLIT_PCT = 30;
+const MAX_SPLIT_PCT = 65;
+
+function clampSplitPct(pct: number, containerWidth: number): number {
+  let minPct = MIN_SPLIT_PCT;
+  let maxPct = MAX_SPLIT_PCT;
+  if (containerWidth > MIN_PANE_PX * 2) {
+    minPct = Math.max(MIN_SPLIT_PCT, (MIN_PANE_PX / containerWidth) * 100);
+    maxPct = Math.min(
+      MAX_SPLIT_PCT,
+      ((containerWidth - MIN_PANE_PX) / containerWidth) * 100,
+    );
+  }
+  return Math.round(Math.min(maxPct, Math.max(minPct, pct)) * 10) / 10;
+}
+
 export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -247,6 +267,12 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   const didAutoAskRef = useRef(false);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const mobileChatScrollRef = useRef<HTMLDivElement | null>(null);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startPct: number;
+  }>({ active: false, startX: 0, startPct: DEFAULT_SPLIT_PCT });
 
   const [ws, setWs] = useState<WorkspaceDetail | null>(null);
   const [loadingWs, setLoadingWs] = useState(true);
@@ -266,6 +292,106 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   const [inspectorTab, setInspectorTab] = useState("proof");
   const [mobilePane, setMobilePane] = useState("chat");
   const [liveStatus, setLiveStatus] = useState("");
+  const [chatWidthPct, setChatWidthPct] = useState(DEFAULT_SPLIT_PCT);
+  const [isResizing, setIsResizing] = useState(false);
+
+  // Hydration-safe read of saved split ratio after mount
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(SPLIT_STORAGE_KEY));
+      if (
+        Number.isFinite(saved) &&
+        saved >= MIN_SPLIT_PCT &&
+        saved <= MAX_SPLIT_PCT
+      ) {
+        setChatWidthPct(saved);
+      }
+    } catch {
+      // Ignore storage access errors.
+    }
+  }, []);
+
+  const persistSplitPct = useCallback((pct: number) => {
+    try {
+      localStorage.setItem(SPLIT_STORAGE_KEY, String(pct));
+    } catch {
+      // Ignore storage access errors.
+    }
+  }, []);
+
+  const handleResizePointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragStateRef.current = {
+        active: true,
+        startX: e.clientX,
+        startPct: chatWidthPct,
+      };
+      setIsResizing(true);
+    },
+    [chatWidthPct],
+  );
+
+  const handleResizePointerMove = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (!dragStateRef.current.active) return;
+      const width = splitContainerRef.current?.clientWidth ?? 0;
+      if (width <= 0) return;
+      const deltaPct =
+        ((e.clientX - dragStateRef.current.startX) / width) * 100;
+      const next = clampSplitPct(
+        dragStateRef.current.startPct + deltaPct,
+        width,
+      );
+      setChatWidthPct(next);
+    },
+    [],
+  );
+
+  const handleResizePointerEnd = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (!dragStateRef.current.active) return;
+      dragStateRef.current.active = false;
+      setIsResizing(false);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      persistSplitPct(chatWidthPct);
+    },
+    [chatWidthPct, persistSplitPct],
+  );
+
+  const resetSplitPct = useCallback(() => {
+    const width = splitContainerRef.current?.clientWidth ?? 0;
+    const next =
+      width > 0 ? clampSplitPct(DEFAULT_SPLIT_PCT, width) : DEFAULT_SPLIT_PCT;
+    setChatWidthPct(next);
+    persistSplitPct(next);
+  }, [persistSplitPct]);
+
+  const handleResizeKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLDivElement>) => {
+      const width = splitContainerRef.current?.clientWidth ?? 0;
+      const step = e.shiftKey ? 5 : 2;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        const next = clampSplitPct(chatWidthPct - step, width);
+        setChatWidthPct(next);
+        persistSplitPct(next);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        const next = clampSplitPct(chatWidthPct + step, width);
+        setChatWidthPct(next);
+        persistSplitPct(next);
+      } else if (e.key === "Enter" || e.key === "0") {
+        e.preventDefault();
+        resetSplitPct();
+      }
+    },
+    [chatWidthPct, persistSplitPct, resetSplitPct],
+  );
 
   const loadWorkspace = useCallback(async () => {
     setLoadingWs(true);
@@ -663,7 +789,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           e.preventDefault();
           void handleAsk();
         }}
-        className="rounded-xl border border-hairline bg-surface shadow-[0_1px_10px_rgba(19,42,46,0.05)] transition-colors focus-within:border-ink/35"
+        className="rounded-xl border border-hairline bg-surface shadow-[var(--shadow-composer)] transition-colors focus-within:border-ink/35"
       >
         <label htmlFor={`${baseId}-${idSuffix}-question`} className="sr-only">
           Câu hỏi tiếng Việt
@@ -792,7 +918,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                     type="date"
                     value={asOfDate}
                     onChange={(e) => setAsOfDate(e.target.value)}
-                    className="h-8 w-full rounded-md border border-hairline bg-[#fafaf8] px-2 font-mono text-xs text-ink focus:border-verified focus:outline-none"
+                    className="h-8 w-full rounded-md border border-hairline bg-surface-subtle px-2 font-mono text-xs text-ink focus:border-verified focus:outline-none"
                   />
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     {latestDate ? (
@@ -831,7 +957,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                 onClick={() => setMode("fast")}
                 className={`cursor-pointer rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
                   mode === "fast"
-                    ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                    ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
                     : "text-ink-muted hover:text-ink"
                 }`}
               >
@@ -843,7 +969,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                 onClick={() => setMode("thorough")}
                 className={`cursor-pointer rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
                   mode === "thorough"
-                    ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                    ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
                     : "text-ink-muted hover:text-ink"
                 }`}
               >
@@ -902,15 +1028,19 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
         rightSlot={panelToggleButton}
       />
 
-      {/* Desktop Claude Split View */}
-      <div className="hidden min-h-0 flex-1 overflow-hidden lg:flex">
+      {/* Desktop Claude Split View with accessible drag handle */}
+      <div
+        ref={splitContainerRef}
+        className={`hidden min-h-0 flex-1 overflow-hidden lg:flex ${
+          isResizing ? "select-none cursor-col-resize" : ""
+        }`}
+      >
         {/* Left Chat Column */}
         <section
           aria-label="Hội thoại hỏi đáp"
+          style={proofPaneOpen ? { width: `${chatWidthPct}%` } : undefined}
           className={`relative flex min-h-0 flex-col bg-canvas ${
-            proofPaneOpen
-              ? "w-[44%] max-w-[540px] min-w-[380px] shrink-0"
-              : "flex-1"
+            proofPaneOpen ? "min-w-[340px] shrink-0" : "flex-1"
           }`}
         >
           <div
@@ -941,11 +1071,42 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           </div>
         </section>
 
+        {/* Resizable Vertical Separator */}
+        {proofPaneOpen && (
+          // biome-ignore lint/a11y/useSemanticElements: interactive focusable ARIA window splitter (cannot use void <hr>)
+          <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label="Điều chỉnh chiều rộng khung hội thoại và bảng bằng chứng"
+            aria-valuemin={MIN_SPLIT_PCT}
+            aria-valuemax={MAX_SPLIT_PCT}
+            aria-valuenow={Math.round(chatWidthPct)}
+            title="Kéo để thay đổi kích thước · Nhấn đúp để đặt lại 44%"
+            onPointerDown={handleResizePointerDown}
+            onPointerMove={handleResizePointerMove}
+            onPointerUp={handleResizePointerEnd}
+            onPointerCancel={handleResizePointerEnd}
+            onDoubleClick={resetSplitPct}
+            onKeyDown={handleResizeKeyDown}
+            className="group relative z-10 -mx-1 flex w-2 shrink-0 cursor-col-resize items-stretch justify-center focus-visible:outline-none"
+          >
+            <span
+              aria-hidden="true"
+              className={`w-px transition-colors ${
+                isResizing
+                  ? "w-[2px] bg-verified/60"
+                  : "bg-hairline group-hover:w-[2px] group-hover:bg-verified/35 group-focus-visible:w-[2px] group-focus-visible:bg-verified/60"
+              }`}
+            />
+          </div>
+        )}
+
         {/* Right Proof Pane (slides in smoothly from right when open) */}
         {proofPaneOpen && (
           <aside
             aria-label="Bảng bằng chứng SQL"
-            className="sp-animate-pane-enter flex min-h-0 min-w-0 flex-1 flex-col border-l border-hairline bg-canvas/40"
+            className="sp-animate-pane-enter flex min-h-0 min-w-[340px] flex-1 flex-col bg-canvas/40"
           >
             {inspectorPane}
           </aside>

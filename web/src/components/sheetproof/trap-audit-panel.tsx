@@ -42,6 +42,26 @@ const EXCLUDED_REASON_VI: Record<string, string> = {
   duplicate_export_row: "Dòng xuất trùng lặp",
 };
 
+const SAMPLE_HEADER_VI: Record<string, string> = {
+  product: "Mặt hàng",
+  lines: "Số dòng",
+  p95_p05_ratio: "Tỷ lệ lệch",
+  min_price: "Giá thấp nhất",
+  max_price: "Giá cao nhất",
+  p05: "Phân vị 5%",
+  p95: "Phân vị 95%",
+  column: "Cột",
+  table: "Bảng",
+  count: "Số lượng",
+  rows: "Số dòng",
+};
+
+const GROUP_TITLE_VI: Record<string, string> = {
+  EXCLUDED_SUMMARY_ROWS: "Các dòng ghi chú / tổng cộng đã loại bỏ",
+  DUPLICATE_EXPORT_ROWS: "Các dòng trùng lặp đã loại bỏ",
+  ORDER_LEVEL_REPEAT: "Cột cấp đơn lặp lại trên từng dòng hàng",
+};
+
 const PROVENANCE_COLS = new Set([
   "__source_file",
   "__source_sheet",
@@ -93,7 +113,7 @@ function StatusFingerprintsTable({
       className="max-h-[380px] overflow-auto border-t border-subtle-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <table className="w-full border-separate border-spacing-0 text-xs">
-        <thead className="sticky top-0 z-10 bg-[#fafaf8]">
+        <thead className="sticky top-0 z-10 bg-surface-subtle">
           <tr>
             <th className="border-r border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
               Nhãn trạng thái
@@ -128,7 +148,7 @@ function StatusFingerprintsTable({
                 key={rowKey}
                 className={
                   isAmbiguous
-                    ? "bg-[#fffbeb]/55 hover:bg-[#fffbeb]"
+                    ? "bg-warning-bg/60 hover:bg-warning-bg"
                     : "hover:bg-recessed/30"
                 }
               >
@@ -190,7 +210,7 @@ function ExcludedRowsTable({
       className="max-h-[340px] overflow-auto border-t border-subtle-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <table className="w-full border-separate border-spacing-0 text-xs">
-        <thead className="sticky top-0 z-10 bg-[#fafaf8]">
+        <thead className="sticky top-0 z-10 bg-surface-subtle">
           <tr>
             <th className="border-r border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
               File nguồn
@@ -268,7 +288,7 @@ function GenericSampleTable({
   rows: Array<Record<string, unknown>>;
   label: string;
 }) {
-  const columns = useMemo(() => {
+  const { columns, numericCols } = useMemo(() => {
     const seen = new Set<string>();
     const list: string[] = [];
     for (const row of rows) {
@@ -279,7 +299,23 @@ function GenericSampleTable({
         }
       }
     }
-    return list;
+    const nums = new Set<string>();
+    for (const col of list) {
+      let hasNum = false;
+      let allNum = true;
+      for (const row of rows) {
+        const val = row[col];
+        if (val === null || val === undefined || val === "") continue;
+        if (typeof val === "number" && Number.isFinite(val)) {
+          hasNum = true;
+        } else {
+          allNum = false;
+          break;
+        }
+      }
+      if (hasNum && allNum) nums.add(col);
+    }
+    return { columns: list, numericCols: nums };
   }, [rows]);
 
   if (columns.length === 0) return null;
@@ -292,16 +328,21 @@ function GenericSampleTable({
       className="max-h-[340px] overflow-auto border-t border-subtle-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <table className="w-full border-separate border-spacing-0 text-xs">
-        <thead className="sticky top-0 z-10 bg-[#fafaf8]">
+        <thead className="sticky top-0 z-10 bg-surface-subtle">
           <tr>
-            {columns.map((col) => (
-              <th
-                key={col}
-                className="border-r border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap last:border-r-0"
-              >
-                {col}
-              </th>
-            ))}
+            {columns.map((col) => {
+              const isNum = numericCols.has(col);
+              return (
+                <th
+                  key={col}
+                  className={`border-r border-b border-subtle-border px-3 py-2 text-[11px] font-medium text-ink-muted whitespace-nowrap last:border-r-0 ${
+                    isNum ? "text-right" : "text-left"
+                  }`}
+                >
+                  {SAMPLE_HEADER_VI[col] ?? col}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
@@ -311,7 +352,7 @@ function GenericSampleTable({
               <tr key={rowKey} className="hover:bg-recessed/30">
                 {columns.map((col) => {
                   const val = row[col];
-                  const isNum = typeof val === "number";
+                  const isNum = numericCols.has(col) || typeof val === "number";
                   return (
                     <td
                       key={col}
@@ -387,7 +428,7 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
 
       {hasSamples && isExcluded && (
         <Collapsible defaultOpen={false}>
-          <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between border-t border-subtle-border bg-[#fafaf8] px-4 py-2 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
+          <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between border-t border-subtle-border bg-surface-subtle px-4 py-2 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
             <span>
               Xem {formatNumber(trap.sample_rows.length)} dòng mẫu đã tách (kèm
               vết file, sheet và dòng gốc)
@@ -408,7 +449,7 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
 
       {hasSamples && !isStatusFp && !isExcluded && (
         <Collapsible defaultOpen={trap.severity === "high"}>
-          <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between border-t border-subtle-border bg-[#fafaf8] px-4 py-2 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
+          <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between border-t border-subtle-border bg-surface-subtle px-4 py-2 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
             <span>
               Xem {formatNumber(trap.sample_rows.length)} dòng mẫu bằng chứng
             </span>
@@ -426,6 +467,67 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
         </Collapsible>
       )}
     </article>
+  );
+}
+
+/** Collapsed flat row grouping >= 2 identical trap codes across tables. */
+function GroupedTrapRow({
+  code,
+  severity,
+  items,
+}: {
+  code: string;
+  severity: TrapSeverity;
+  items: TrapWarning[];
+}) {
+  const meta = GROUP_META[severity] ?? GROUP_META.info;
+  const totalAffected = items.reduce(
+    (sum, t) => sum + (t.affected_rows ?? 0),
+    0,
+  );
+  const title = GROUP_TITLE_VI[code] ?? items[0]?.title ?? code;
+
+  return (
+    <Collapsible defaultOpen={false} className="bg-surface">
+      <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-recessed/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span
+            className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
+            aria-hidden="true"
+          />
+          <span className="text-sm font-medium text-ink">{title}</span>
+          <code className="font-mono text-[10px] text-ink-muted/55">
+            {code}
+          </code>
+          <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+            · {formatNumber(items.length)} bảng
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2.5 text-ink-muted">
+          {totalAffected > 0 && (
+            <span className="font-mono text-xs tabular-nums whitespace-nowrap">
+              {formatNumber(totalAffected)} dòng
+            </span>
+          )}
+          <ChevronDown
+            className="size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-180"
+            aria-hidden="true"
+          />
+        </div>
+      </CollapsibleTrigger>
+
+      <CollapsibleContent>
+        <div className="divide-y divide-subtle-border border-t border-subtle-border bg-surface-subtle/50 pl-4">
+          {items.map((trap, idx) => (
+            <TrapRow
+              key={`${trap.code}-${trap.table ?? ""}-${trap.column ?? ""}-${idx}`}
+              trap={trap}
+            />
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -447,13 +549,69 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
   const grouped = useMemo(() => {
     const severities = filter === "all" ? SEVERITY_ORDER : [filter];
     return severities
-      .map((sev) => ({
-        severity: sev,
-        items: traps
+      .map((sev) => {
+        const items = traps
           .filter((t) => t.severity === sev)
-          .sort((a, b) => (b.affected_rows ?? 0) - (a.affected_rows ?? 0)),
-      }))
-      .filter((g) => g.items.length > 0);
+          .sort((a, b) => (b.affected_rows ?? 0) - (a.affected_rows ?? 0));
+
+        const byCode = new Map<string, TrapWarning[]>();
+        for (const t of items) {
+          const list = byCode.get(t.code);
+          if (list) list.push(t);
+          else byCode.set(t.code, [t]);
+        }
+
+        const entries: Array<
+          | { kind: "single"; trap: TrapWarning; sortRows: number }
+          | {
+              kind: "group";
+              code: string;
+              items: TrapWarning[];
+              sortRows: number;
+            }
+        > = [];
+        for (const [code, codeItems] of byCode.entries()) {
+          if (codeItems.length >= 2 && code !== "STATUS_FINGERPRINTS") {
+            const totalRows = codeItems.reduce(
+              (sum, t) => sum + (t.affected_rows ?? 0),
+              0,
+            );
+            entries.push({
+              kind: "group",
+              code,
+              items: codeItems,
+              sortRows: totalRows,
+            });
+          } else {
+            for (const trap of codeItems) {
+              entries.push({
+                kind: "single",
+                trap,
+                sortRows: trap.affected_rows ?? 0,
+              });
+            }
+          }
+        }
+        entries.sort((a, b) => {
+          const aFp =
+            a.kind === "single" && a.trap.code === "STATUS_FINGERPRINTS"
+              ? 1
+              : 0;
+          const bFp =
+            b.kind === "single" && b.trap.code === "STATUS_FINGERPRINTS"
+              ? 1
+              : 0;
+          if (aFp !== bFp) return bFp - aFp;
+          return b.sortRows - a.sortRows;
+        });
+
+        return {
+          severity: sev,
+          rawCount: items.length,
+          entries,
+        };
+      })
+      .filter((g) => g.rawCount > 0);
   }, [filter, traps]);
 
   if (traps.length === 0) {
@@ -533,17 +691,26 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
                   />
                   <span>{meta.label}</span>
                   <span className="font-mono text-[11px] font-normal text-ink-muted tabular-nums">
-                    {formatNumber(group.items.length)}
+                    {formatNumber(group.rawCount)}
                   </span>
                 </div>
 
                 <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
-                  {group.items.map((trap, idx) => (
-                    <TrapRow
-                      key={`${trap.code}-${trap.table ?? ""}-${trap.column ?? ""}-${idx}`}
-                      trap={trap}
-                    />
-                  ))}
+                  {group.entries.map((entry, idx) =>
+                    entry.kind === "group" ? (
+                      <GroupedTrapRow
+                        key={`group-${group.severity}-${entry.code}`}
+                        code={entry.code}
+                        severity={group.severity}
+                        items={entry.items}
+                      />
+                    ) : (
+                      <TrapRow
+                        key={`${entry.trap.code}-${entry.trap.table ?? ""}-${entry.trap.column ?? ""}-${idx}`}
+                        trap={entry.trap}
+                      />
+                    ),
+                  )}
                 </div>
               </section>
             );

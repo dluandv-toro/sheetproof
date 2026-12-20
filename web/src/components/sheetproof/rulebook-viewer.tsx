@@ -77,7 +77,7 @@ export function RulebookViewer({
               onClick={() => setViewMode("formatted")}
               className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
                 viewMode === "formatted"
-                  ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                  ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
                   : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -94,7 +94,7 @@ export function RulebookViewer({
               onClick={() => setViewMode("raw")}
               className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
                 viewMode === "raw"
-                  ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                  ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
                   : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -134,8 +134,8 @@ export function RulebookViewer({
       </div>
 
       {viewMode === "formatted" ? (
-        <div className="rounded-lg border border-hairline bg-surface px-6 py-6 sm:px-8">
-          <div className="max-w-3xl text-sm leading-relaxed text-ink">
+        <div className="w-full rounded-lg border border-hairline bg-surface px-6 py-6 sm:px-8">
+          <div className="w-full text-sm leading-relaxed text-ink">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
@@ -155,22 +155,22 @@ export function RulebookViewer({
                   </h3>
                 ),
                 p: ({ children }) => (
-                  <p className="mb-3 text-sm leading-relaxed text-ink">
+                  <p className="mb-3 max-w-[78ch] text-sm leading-relaxed text-ink">
                     {children}
                   </p>
                 ),
                 ul: ({ children }) => (
-                  <ul className="mb-3 list-disc space-y-1.5 pl-5 text-sm text-ink">
+                  <ul className="mb-3 max-w-[78ch] list-disc space-y-1.5 pl-5 text-sm text-ink">
                     {children}
                   </ul>
                 ),
                 ol: ({ children }) => (
-                  <ol className="mb-3 list-decimal space-y-1.5 pl-5 text-sm text-ink">
+                  <ol className="mb-3 max-w-[78ch] list-decimal space-y-1.5 pl-5 text-sm text-ink">
                     {children}
                   </ol>
                 ),
                 blockquote: ({ children }) => (
-                  <blockquote className="my-3.5 border-l-2 border-info bg-info-bg/45 px-3.5 py-2 text-sm text-ink">
+                  <blockquote className="my-3.5 max-w-[78ch] border-l-2 border-info bg-info-bg/45 px-3.5 py-2 text-sm text-ink">
                     {children}
                   </blockquote>
                 ),
@@ -178,7 +178,7 @@ export function RulebookViewer({
                   const isBlock = Boolean(className);
                   if (isBlock) {
                     return (
-                      <code className="block overflow-x-auto rounded-md border border-subtle-border bg-[#fafaf8] p-3 font-mono text-xs text-ink">
+                      <code className="block overflow-x-auto rounded-md border border-subtle-border bg-surface-subtle p-3 font-mono text-xs text-ink">
                         {children}
                       </code>
                     );
@@ -202,7 +202,7 @@ export function RulebookViewer({
                   </section>
                 ),
                 thead: ({ children }) => (
-                  <thead className="bg-[#fafaf8]">{children}</thead>
+                  <thead className="bg-surface-subtle">{children}</thead>
                 ),
                 th: ({ children }) => (
                   <th className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase">

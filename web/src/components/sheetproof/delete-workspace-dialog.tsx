@@ -102,7 +102,7 @@ export function DeleteWorkspaceDialog({
             variant="destructive"
             disabled={deleting}
             onClick={() => void handleConfirm()}
-            className="cursor-pointer bg-danger text-white hover:bg-danger/90"
+            className="cursor-pointer bg-danger text-danger-fg hover:bg-danger/90"
           >
             {deleting ? (
               <>

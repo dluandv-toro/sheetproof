@@ -24,17 +24,20 @@ import { tags } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
 
 const paperLedgerHighlight = HighlightStyle.define([
-  { tag: tags.keyword, color: "#1d4ed8", fontWeight: "600" },
-  { tag: [tags.string, tags.special(tags.string)], color: "#0f766e" },
-  { tag: [tags.number, tags.bool, tags.null], color: "#b45309" },
-  { tag: tags.comment, color: "#6c767c", fontStyle: "italic" },
+  { tag: tags.keyword, color: "var(--cm-keyword)", fontWeight: "600" },
+  {
+    tag: [tags.string, tags.special(tags.string)],
+    color: "var(--cm-string)",
+  },
+  { tag: [tags.number, tags.bool, tags.null], color: "var(--cm-number)" },
+  { tag: tags.comment, color: "var(--cm-comment)", fontStyle: "italic" },
   {
     tag: [tags.function(tags.variableName), tags.standard(tags.name)],
-    color: "#132a2e",
+    color: "var(--cm-fn)",
     fontWeight: "600",
   },
-  { tag: tags.operator, color: "#525b60" },
-  { tag: tags.punctuation, color: "#525b60" },
+  { tag: tags.operator, color: "var(--cm-operator)" },
+  { tag: tags.punctuation, color: "var(--cm-operator)" },
 ]);
 
 export interface SqlEditorProps {
@@ -102,8 +105,10 @@ export function SqlEditor({
         caretColor: "var(--ink-primary)",
       },
       ".cm-gutters": {
-        backgroundColor: borderless ? "#fafaf8" : "var(--bg-recessed)",
-        color: "#8a9398",
+        backgroundColor: borderless
+          ? "var(--bg-surface-subtle)"
+          : "var(--bg-recessed)",
+        color: "var(--cm-gutter-text)",
         borderRight: "1px solid var(--border-subtle)",
         borderTopLeftRadius: borderless ? "0" : "6px",
         borderBottomLeftRadius: borderless ? "0" : "6px",
@@ -114,14 +119,14 @@ export function SqlEditor({
         fontSize: "11px",
       },
       ".cm-activeLine": {
-        backgroundColor: "rgb(240 239 234 / 0.38)",
+        backgroundColor: "var(--cm-active-line)",
       },
       ".cm-activeLineGutter": {
-        backgroundColor: "rgb(240 239 234 / 0.75)",
+        backgroundColor: "var(--cm-active-gutter)",
         color: "var(--ink-primary)",
       },
       ".cm-selectionBackground, ::selection": {
-        backgroundColor: "#bfdbfe !important",
+        backgroundColor: "var(--cm-selection) !important",
       },
     });
 

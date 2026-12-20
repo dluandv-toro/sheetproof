@@ -147,7 +147,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
         <>
           {/* Compact clickable table reference bar */}
           {tableItems.length > 0 && (
-            <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-subtle-border bg-[#fafaf8] px-4 py-1.5 text-xs no-scrollbar">
+            <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-subtle-border bg-surface-subtle px-4 py-1.5 text-xs no-scrollbar">
               <span className="shrink-0 text-[11px] font-medium text-ink-muted uppercase tracking-wider">
                 Bảng:
               </span>

@@ -293,7 +293,7 @@ function AlternativeProofCard({
         </pre>
       )}
 
-      <div className="border-t border-subtle-border bg-[#fafaf8] px-3.5 py-2 text-xs">
+      <div className="border-t border-subtle-border bg-surface-subtle px-3.5 py-2 text-xs">
         {proof.error ? (
           <span className="font-mono text-[11px] text-danger">
             {proof.error}
@@ -352,6 +352,12 @@ export function ProofInspector({
         (w) => w.scope === "workspace" || w.scope === "view",
       )
     : [];
+
+  const isUnanswerableWithoutSql =
+    selectedResponse?.status === "unanswerable" &&
+    !selectedResponse.winning_proof?.sql &&
+    (!selectedResponse.winning_proof?.columns ||
+      selectedResponse.winning_proof.columns.length === 0);
 
   return (
     <Tabs
@@ -441,25 +447,28 @@ export function ProofInspector({
                   )}
                 </div>
 
-                <AnswerHero response={selectedResponse} />
-
-                {selectedResponse.applied_rules.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-info">
-                    {selectedResponse.applied_rules.map((rule) => (
-                      <span
-                        key={rule}
-                        className="inline-flex items-center gap-1 rounded bg-info-bg px-2 py-0.5"
-                      >
-                        <FileText
-                          className="size-3 shrink-0"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                        {rule}
-                      </span>
-                    ))}
-                  </div>
+                {!isUnanswerableWithoutSql && (
+                  <AnswerHero response={selectedResponse} />
                 )}
+
+                {!isUnanswerableWithoutSql &&
+                  selectedResponse.applied_rules.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-info">
+                      {selectedResponse.applied_rules.map((rule) => (
+                        <span
+                          key={rule}
+                          className="inline-flex items-center gap-1 rounded bg-info-bg px-2 py-0.5"
+                        >
+                          <FileText
+                            className="size-3 shrink-0"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                          {rule}
+                        </span>
+                      ))}
+                    </div>
+                  )}
               </div>
 
               {selectedResponse.status === "abstain" && (
@@ -488,11 +497,53 @@ export function ProofInspector({
                 </div>
               )}
 
-              {/* Single-frame Hex SQL + Evidence Table */}
-              <UnifiedProofCell
-                response={selectedResponse}
-                onOpenInPlayground={onOpenInPlayground}
-              />
+              {/* Clean unanswerable notice (hides giant dash, SQL 0.0ms, empty table box) */}
+              {isUnanswerableWithoutSql ? (
+                <div className="space-y-3 rounded-lg border border-hairline bg-surface px-4 py-4">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-ink">
+                      Không đủ dữ liệu trong sổ để trả lời câu hỏi này
+                    </p>
+                    <p className="text-xs leading-relaxed text-ink-muted">
+                      Hệ thống không tạo truy vấn vì sổ hiện tại không có trường
+                      hoặc bảng phù hợp với câu hỏi.
+                    </p>
+                  </div>
+
+                  {selectedResponse.applied_rules.length > 0 && (
+                    <div className="space-y-1.5 border-t border-subtle-border pt-3">
+                      <span className="block text-[11px] font-medium text-ink-muted">
+                        Quy tắc đã đối chiếu
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-info">
+                        {selectedResponse.applied_rules.map((rule) => (
+                          <span
+                            key={rule}
+                            className="inline-flex items-center gap-1 rounded bg-info-bg px-2 py-0.5"
+                          >
+                            <FileText
+                              className="size-3 shrink-0"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                            {rule}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <p className="border-t border-subtle-border pt-2.5 font-mono text-[11px] text-ink-muted tabular-nums">
+                    {formatDurationMs(selectedResponse.elapsed_ms)} ·{" "}
+                    {selectedResponse.llm_calls_used} calls
+                  </p>
+                </div>
+              ) : (
+                <UnifiedProofCell
+                  response={selectedResponse}
+                  onOpenInPlayground={onOpenInPlayground}
+                />
+              )}
 
               {queryWarnings.length > 0 && (
                 <div className="space-y-2">

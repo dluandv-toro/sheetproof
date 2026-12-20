@@ -64,7 +64,7 @@ export function WorkspaceTopbar({
                 aria-current={active ? "page" : undefined}
                 className={`rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
-                    ? "bg-surface font-medium text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                    ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
                     : "text-ink-muted hover:text-ink"
                 }`}
               >

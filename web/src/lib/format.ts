@@ -45,7 +45,9 @@ export function formatConfidence(
 
 export function formatDateSpan(span: string | null | undefined): string {
   if (!span) return "—";
-  return span.replaceAll(" 00:00:00", "").replace("..", " → ");
+  return span
+    .replace(/[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?/g, "")
+    .replace("..", " → ");
 }
 
 export function formatCellValue(value: unknown): string {

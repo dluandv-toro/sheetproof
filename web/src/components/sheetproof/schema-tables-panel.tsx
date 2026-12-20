@@ -26,7 +26,7 @@ function ColumnRowsTable({
       className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <table className="w-full border-separate border-spacing-0 text-xs">
-        <thead className="bg-[#fafaf8]">
+        <thead className="bg-surface-subtle">
           <tr>
             <th className="border-b border-subtle-border px-4 py-2.5 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
               Tên cột
@@ -145,7 +145,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
 
               {systemCols.length > 0 && (
                 <Collapsible defaultOpen={false}>
-                  <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between bg-[#fafaf8] px-4 py-2.5 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
+                  <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between bg-surface-subtle px-4 py-2.5 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
                     <span>
                       Xem {formatNumber(systemCols.length)} cột hệ thống
                     </span>

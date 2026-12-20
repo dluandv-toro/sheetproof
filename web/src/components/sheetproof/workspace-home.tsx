@@ -163,7 +163,7 @@ export function WorkspaceHome() {
         {/* Claude-clean floating prompt box */}
         <form
           onSubmit={handleFormSubmit}
-          className="rounded-2xl border border-hairline bg-surface shadow-[0_2px_18px_rgba(19,42,46,0.06)] transition-colors focus-within:border-ink/35"
+          className="rounded-2xl border border-hairline bg-surface shadow-[var(--shadow-composer)] transition-colors focus-within:border-ink/35"
         >
           <label htmlFor="home-ask-input" className="sr-only">
             Câu hỏi tiếng Việt
@@ -247,7 +247,7 @@ export function WorkspaceHome() {
                   onClick={() => setMode("fast")}
                   className={`cursor-pointer rounded px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
                     mode === "fast"
-                      ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                      ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
                       : "text-ink-muted hover:text-ink"
                   }`}
                 >
@@ -259,7 +259,7 @@ export function WorkspaceHome() {
                   onClick={() => setMode("thorough")}
                   className={`cursor-pointer rounded px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
                     mode === "thorough"
-                      ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
+                      ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
                       : "text-ink-muted hover:text-ink"
                   }`}
                 >
