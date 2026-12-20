@@ -8,6 +8,7 @@ import type {
   SqlExecutionProof,
   SqlPlaygroundResult,
   SqlRequest,
+  TranscribeResponse,
   WorkspaceDetail,
   WorkspaceHistoryResponse,
   WorkspaceSummary,
@@ -158,6 +159,22 @@ export function askWorkspace(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+    },
+  );
+}
+
+export function transcribeWorkspaceAudio(
+  workspaceId: string,
+  audioBlob: Blob,
+  filename: string,
+): Promise<TranscribeResponse> {
+  const formData = new FormData();
+  formData.append("audio", audioBlob, filename);
+  return requestJson<TranscribeResponse>(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/transcribe`,
+    {
+      method: "POST",
+      body: formData,
     },
   );
 }

@@ -251,3 +251,80 @@ def test_v8_generalized_hints_periods_and_slang():
     assert "biển số" not in pharm_hints
     assert "EXACTLY 2 columns" not in pharm_hints
     assert "thong_tin_thuoc" not in pharm_hints
+
+
+def test_data_span_ignores_calendar_excluded_and_due_dates():
+    from src.hints import data_span
+
+    meta = {
+        "tables": [
+            {
+                "name": "sobanhang_all",
+                "rows": 32869,
+                "columns": [
+                    ("Thời gian", "TIMESTAMP_NS", None, ["2025-01-01 00:00:00", "2026-06-10 00:00:00"]),
+                ],
+            },
+            {
+                "name": "sohanno",
+                "rows": 2568,
+                "columns": [
+                    ("Ngày phải trả", "TIMESTAMP_NS", None, ["2025-01-31 00:00:00", "2026-08-09 00:00:00"]),
+                ],
+            },
+            {
+                "name": "sobanhang_all__excluded",
+                "rows": 99999,
+                "columns": [
+                    ("Thời gian", "TIMESTAMP_NS", None, ["2020-01-01 00:00:00", "2029-12-31 00:00:00"]),
+                ],
+            },
+            {
+                "name": "calendar",
+                "rows": 1461,
+                "columns": [
+                    ("date", "DATE", None, ["2024-01-01", "2027-12-31"]),
+                ],
+            },
+        ]
+    }
+    assert data_span(meta) == ("2025-01-01", "2026-06-10")
+
+    # Even if sohanno were larger, Ngày phải trả must be ignored.
+    meta_big_due = {
+        "tables": [
+            {
+                "name": "sohanno",
+                "rows": 50000,
+                "columns": [
+                    ("Ngày phải trả", "DATE", None, ["2025-01-01", "2026-08-09"]),
+                ],
+            },
+            {
+                "name": "orders",
+                "rows": 1000,
+                "columns": [
+                    ("Ngày bán", "DATE", None, ["2025-03-01", "2026-06-10"]),
+                ],
+            },
+        ]
+    }
+    assert data_span(meta_big_due) == ("2025-03-01", "2026-06-10")
+
+    # Fallback to calendar only when no other table has valid date columns.
+    meta_cal_only = {
+        "tables": [
+            {"name": "tonkho", "rows": 60, "columns": [("Tên hàng", "VARCHAR", 60, ["A"])]},
+            {"name": "calendar", "rows": 1461, "columns": [("date", "DATE", None, ["2024-01-01", "2027-12-31"])]},
+        ]
+    }
+    assert data_span(meta_cal_only) == ("2024-01-01", "2027-12-31")
+
+
+def test_period_hints_thang_vua_roi():
+    h1 = period_hints("ai là người mua nhiều nhất tháng vừa rồi", "2026-06-10")
+    assert any("[2026-05-01, 2026-06-01)" in h for h in h1)
+    h2 = period_hints("top 5 người mua nhiều nhất tháng rồi", "2026-06-10")
+    assert any("[2026-05-01, 2026-06-01)" in h for h in h2)
+    h3 = period_hints("doanh thu tháng vừa qua là bao nhiêu", "2026-06-10")
+    assert any("[2026-05-01, 2026-06-01)" in h for h in h3)

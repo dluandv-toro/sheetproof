@@ -26,6 +26,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { DictateButton } from "@/components/sheetproof/dictate-button";
 import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
 import {
   Tooltip,
@@ -105,6 +106,7 @@ export function WorkspaceHome() {
 
   const [activeScene, setActiveScene] = useState<"chat" | "intro">("chat");
   const [question, setQuestion] = useState("");
+  const [dictateError, setDictateError] = useState<string | null>(null);
   const [mode, setMode] = useState<InferenceMode>("fast");
   const [selectedWs, setSelectedWs] = useState("");
   const [cards, setCards] = useState<HomeSuggestionCard[]>([]);
@@ -551,7 +553,7 @@ export function WorkspaceHome() {
                     )}
                   </div>
 
-                  {/* Right: Nhanh | Sâu toggle + send arrow */}
+                  {/* Right: Nhanh | Sâu toggle + Dictate mic + send arrow */}
                   <div className="flex shrink-0 items-center gap-2">
                     <fieldset className="inline-flex items-center rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
                       <legend className="sr-only">Chế độ suy luận</legend>
@@ -581,6 +583,20 @@ export function WorkspaceHome() {
                       </button>
                     </fieldset>
 
+                    <DictateButton
+                      workspaceId={activeWsId}
+                      onError={setDictateError}
+                      onTranscript={(text) => {
+                        setDictateError(null);
+                        setQuestion((prev) =>
+                          prev.trim() ? `${prev.trim()} ${text}` : text,
+                        );
+                        requestAnimationFrame(() => {
+                          document.getElementById("home-ask-input")?.focus();
+                        });
+                      }}
+                    />
+
                     <button
                       type="submit"
                       aria-label="Gửi câu hỏi"
@@ -596,6 +612,15 @@ export function WorkspaceHome() {
                   </div>
                 </div>
               </form>
+
+              {dictateError && (
+                <p
+                  role="alert"
+                  className="-mt-2 px-1 text-center text-xs text-danger"
+                >
+                  {dictateError}
+                </p>
+              )}
 
               {/* Stripe Sigma–inspired 4 compact suggestion cards (reserved min-h prevents layout shift) */}
               <div className="min-h-[112px] space-y-3">

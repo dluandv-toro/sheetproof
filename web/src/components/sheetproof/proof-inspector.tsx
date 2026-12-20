@@ -25,17 +25,14 @@ import {
 } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  describeConsensus,
   formatProofTableHero,
   formatVoteAnswerSummary,
+  formatVoteGroupRole,
   inferAnswerTypeHint,
   parseAnswer,
 } from "@/lib/answer";
-import {
-  formatCellValue,
-  formatConfidence,
-  formatDurationMs,
-  formatNumber,
-} from "@/lib/format";
+import { formatCellValue, formatDurationMs, formatNumber } from "@/lib/format";
 import type {
   ProofResponse,
   SqlExecutionProof,
@@ -334,13 +331,9 @@ export function ProofInspector({
     (t) => t.code === "STATUS_FINGERPRINTS",
   );
 
-  const totalVotes = selectedResponse
-    ? selectedResponse.vote_groups.reduce((sum, g) => sum + g.count, 0)
-    : 0;
-  const topVoteCount =
-    selectedResponse && selectedResponse.vote_groups.length > 0
-      ? selectedResponse.vote_groups[0].count
-      : 0;
+  const consensus = selectedResponse
+    ? describeConsensus(selectedResponse)
+    : null;
 
   const queryWarnings = selectedResponse
     ? selectedResponse.trap_warnings.filter(
@@ -425,10 +418,9 @@ export function ProofInspector({
               <div className="space-y-2 px-0.5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                   <ResponseStatusBadge status={selectedResponse.status} />
-                  {totalVotes > 0 && (
+                  {consensus?.heroVotesLabel && (
                     <span className="font-mono text-ink-muted tabular-nums">
-                      {topVoteCount}/{totalVotes} phiếu (
-                      {formatConfidence(selectedResponse.confidence)})
+                      {consensus.heroVotesLabel}
                     </span>
                   )}
                   <span className="text-ink-muted/45">·</span>
@@ -471,7 +463,7 @@ export function ProofInspector({
                   )}
               </div>
 
-              {selectedResponse.status === "abstain" && (
+              {selectedResponse.status === "abstain" && consensus && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-border bg-warning-bg/75 px-4 py-3 text-xs">
                   <div className="flex items-start gap-2 text-ink">
                     <Scale
@@ -480,10 +472,9 @@ export function ProofInspector({
                     />
                     <span>
                       <strong className="text-warning">
-                        Chưa đủ đồng thuận:
+                        {consensus.bannerTitle}:
                       </strong>{" "}
-                      Các luồng SQL trả kết quả khác nhau nên hệ thống không tự
-                      chọn số.
+                      {consensus.bannerDetail}
                     </span>
                   </div>
                   <button
@@ -491,7 +482,9 @@ export function ProofInspector({
                     onClick={() => onTabChange("consensus")}
                     className="inline-flex cursor-pointer items-center gap-1 font-medium text-warning hover:underline whitespace-nowrap"
                   >
-                    So sánh luồng
+                    {selectedResponse.alternative_proofs.length >= 2
+                      ? "So sánh luồng"
+                      : "Xem chi tiết"}
                     <ArrowRight className="size-3" aria-hidden="true" />
                   </button>
                 </div>
@@ -577,7 +570,7 @@ export function ProofInspector({
             </p>
           ) : (
             <>
-              {selectedResponse.status === "abstain" && (
+              {selectedResponse.status === "abstain" && consensus && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-border bg-warning-bg/75 px-4 py-3 text-xs">
                   <div className="flex items-start gap-2 text-ink">
                     <Scale
@@ -586,22 +579,21 @@ export function ProofInspector({
                     />
                     <span>
                       <strong className="text-warning">
-                        Chưa đủ đồng thuận
+                        {consensus.bannerTitle}
                       </strong>{" "}
-                      — tìm thấy{" "}
-                      {formatNumber(selectedResponse.vote_groups.length)} nhóm
-                      kết quả đối lập.
+                      — {consensus.bannerDetail}
                     </span>
                   </div>
-                  {hasStatusFpTrap && (
-                    <Link
-                      href={`/workspaces/${encodeURIComponent(workspace.workspace_id)}`}
-                      className="inline-flex items-center gap-1 font-medium text-warning hover:underline whitespace-nowrap"
-                    >
-                      Đối chiếu STATUS_FINGERPRINTS
-                      <ArrowRight className="size-3" aria-hidden="true" />
-                    </Link>
-                  )}
+                  {hasStatusFpTrap &&
+                    consensus.abstainReason === "conflicting" && (
+                      <Link
+                        href={`/workspaces/${encodeURIComponent(workspace.workspace_id)}`}
+                        className="inline-flex items-center gap-1 font-medium text-warning hover:underline whitespace-nowrap"
+                      >
+                        Đối chiếu STATUS_FINGERPRINTS
+                        <ArrowRight className="size-3" aria-hidden="true" />
+                      </Link>
+                    )}
                 </div>
               )}
 
@@ -619,6 +611,10 @@ export function ProofInspector({
                     {selectedResponse.vote_groups.map((grp, idx) => {
                       const isPrimary =
                         selectedResponse.status === "answered" && idx === 0;
+                      const roleLabel = formatVoteGroupRole(
+                        selectedResponse,
+                        idx,
+                      );
                       return (
                         <div
                           key={grp.key}
@@ -635,7 +631,7 @@ export function ProofInspector({
                                   : "text-ink-muted"
                               }
                             >
-                              {isPrimary ? "Kết quả chính" : "Phương án khác"}
+                              {roleLabel}
                             </span>
                           </div>
                           <span className="shrink-0 font-mono font-medium text-ink tabular-nums">
@@ -652,8 +648,8 @@ export function ProofInspector({
               {selectedResponse.alternative_proofs.length > 0 && (
                 <section className="space-y-2">
                   <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-                    Các luồng SQL đối lập / tham khảo (
-                    {formatNumber(selectedResponse.alternative_proofs.length)})
+                    {consensus?.altProofsHeading ??
+                      `Các luồng SQL tham khảo (${formatNumber(selectedResponse.alternative_proofs.length)})`}
                   </h3>
                   <div
                     className={`grid gap-3 ${

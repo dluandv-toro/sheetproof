@@ -153,8 +153,9 @@ def period_hints(question, as_of, db=None):
     has_this_month = bool(re.search(r"(?:^|_)(?:thang_nay|dau_thang_(?:toi|den)_(?:nay|hom_nay|bua_nay|hnay|bua_ni|gio))(?=_|$)", t))
     if has_this_month:
         out.append(f"tháng này = [{m1}, {nxt})")
-    has_whole_prev = bool(re.search(r"(?:^|_)(?:ca|nguyen)_thang_truoc(?=_|$)", t))
-    if explicit_months and not has_this_month and not has_today and re.search(r"(?:^|_)thang_truoc(?=_|$)", t):
+    has_whole_prev = bool(re.search(r"(?:^|_)(?:ca|nguyen)_thang_(?:truoc|roi|vua_roi|vua_qua)(?=_|$)", t))
+    has_prev_month_cue = bool(re.search(r"(?:^|_)thang_(?:truoc|roi|vua_roi|vua_qua)(?=_|$)", t))
+    if explicit_months and not has_this_month and not has_today and has_prev_month_cue:
         ey, em = explicit_months[0]
         ref_m1 = first(ey, em)
         ref_prev_end = ref_m1 - timedelta(days=1)
@@ -164,7 +165,7 @@ def period_hints(question, as_of, db=None):
         (has_this_month or re.search(r"(?:^|_)so_voi_thang_truoc(?=_|$)", t)) and "thang_truoc" in t and not has_whole_prev
     ):
         out.append(f"cùng kỳ tháng trước (same days 1..{pm_same.day}) = [{pm1}, {pm_same + timedelta(days=1)})")
-    elif has_whole_prev or (re.search(r"(?:^|_)thang_truoc(?=_|$)", t) and not has_this_month and "cung_ky" not in t):
+    elif has_whole_prev or (has_prev_month_cue and not has_this_month and "cung_ky" not in t):
         out.append(f"tháng trước = [{pm1}, {m1})")
     if re.search(r"(?:^|_)nam_(?:truoc|ngoai)(?=_|$)", t):
         if explicit_years and not re.search(r"(?:^|_)nam_nay(?=_|$)", t):
@@ -388,12 +389,36 @@ def grain_hints(question, meta=None):
 
 def data_span(meta):
     best = (0, None, None)
+    cal_fallback = (0, None, None)
+    non_tx_date = re.compile(
+        r"(^|_)(han|han_dung|het_han|hsd|nsx|sinh|san_xuat|expir\w*|phai_tra|han_thanh_toan|han_tra|han_no)(_|$)"
+    )
     for t in meta["tables"]:
-        ds = [v for col, typ, d, v in t["columns"] if d is None and typ.startswith(("DATE", "TIMESTAMP")) and v[0] != "None"
-              and re.search(r"ngay|date|thoi_gian|time", ckey(col)) and not re.search(r"(^|_)(han|han_dung|het_han|hsd|nsx|sinh|san_xuat|expir\w*)(_|$)", ckey(col))]
-        if ds and t["name"] != "calendar" and t["rows"] > best[0]:
-            best = (t["rows"], min(v[0][:10] for v in ds), max(v[1][:10] for v in ds))
-    return best[1:]
+        tname = str(t.get("name", ""))
+        if tname.endswith("__excluded"):
+            continue
+        ds = [
+            v
+            for col, typ, d, v in t["columns"]
+            if d is None
+            and typ.startswith(("DATE", "TIMESTAMP"))
+            and v
+            and v[0] != "None"
+            and re.search(r"ngay|date|thoi_gian|time", ckey(col))
+            and not non_tx_date.search(ckey(col))
+        ]
+        if not ds:
+            continue
+        lo, hi = min(v[0][:10] for v in ds), max(v[1][:10] for v in ds)
+        rows = int(t.get("rows") or 0)
+        if re.match(r"^calendar(?:_|$)", tname, re.IGNORECASE):
+            if rows >= cal_fallback[0]:
+                cal_fallback = (rows, lo, hi)
+        elif rows > best[0]:
+            best = (rows, lo, hi)
+    if best[1] is not None:
+        return best[1:]
+    return cal_fallback[1:]
 
 
 def outside(periods, span):

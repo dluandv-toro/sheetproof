@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  describeConsensus,
   formatArtifactLabel,
   formatChatTableSummary,
   formatProofTableHero,
   formatVoteAnswerSummary,
+  formatVoteGroupRole,
   inferAnswerTypeHint,
   parseAnswer,
 } from "./answer.ts";
@@ -219,5 +221,130 @@ describe("parseAnswer & formatters (8 sqlexec.to_answer() types)", () => {
       "percent",
     );
     assert.equal(inferAnswerTypeHint({ vote_groups: [] }), null);
+  });
+});
+
+describe("describeConsensus & formatVoteGroupRole (abstain reasons + total_samples)", () => {
+  it("reports empty_result cleanly without contradicting 4/4 consensus", () => {
+    const resp = {
+      status: "abstain" as const,
+      abstain_reason: "empty_result" as const,
+      total_samples: 4,
+      confidence: 1.0,
+      vote_groups: [
+        {
+          key: "k",
+          type: "list",
+          answer: [],
+          count: 4,
+          sample_indices: [0, 1, 2, 3],
+        },
+      ],
+      alternative_proofs: [],
+      trap_warnings: [],
+    };
+    const s = describeConsensus(resp);
+    assert.equal(s.timelineFragment, "4/4 luồng trả rỗng");
+    assert.equal(s.bannerTitle, "Không có dữ liệu khớp điều kiện");
+    assert.equal(formatVoteGroupRole(resp, 0), "Kết quả rỗng");
+  });
+
+  it("reports insufficient_samples with true denominator (never 1/1)", () => {
+    const resp = {
+      status: "abstain" as const,
+      abstain_reason: "insufficient_samples" as const,
+      total_samples: 3,
+      confidence: 0.3333,
+      vote_groups: [
+        {
+          key: "k",
+          type: "string",
+          answer: "Lương Hoàng Trung",
+          count: 1,
+          sample_indices: [0],
+        },
+      ],
+      alternative_proofs: [],
+      trap_warnings: [],
+    };
+    const s = describeConsensus(resp);
+    assert.equal(s.timelineFragment, "1/3 luồng thành công");
+    assert.equal(formatVoteGroupRole(resp, 0), "Luồng hợp lệ duy nhất");
+    assert.equal(s.altProofsHeading, "Luồng SQL tham khảo (1)");
+  });
+
+  it("infers legacy history turns without abstain_reason or total_samples", () => {
+    const legacy = {
+      status: "abstain" as const,
+      confidence: 0.3333,
+      vote_groups: [
+        {
+          key: "k",
+          type: "string",
+          answer: "Lương Hoàng Trung",
+          count: 1,
+          sample_indices: [0],
+        },
+      ],
+      alternative_proofs: [],
+      trap_warnings: [],
+    };
+    const s = describeConsensus(legacy);
+    assert.equal(s.abstainReason, "insufficient_samples");
+    assert.equal(s.totalSamples, 3);
+    assert.equal(s.timelineFragment, "1/3 luồng thành công");
+  });
+
+  it("reports conflicting and timeout accurately", () => {
+    const conf = {
+      status: "abstain" as const,
+      abstain_reason: "conflicting" as const,
+      total_samples: 4,
+      confidence: 0.5,
+      vote_groups: [
+        {
+          key: "a",
+          type: "number",
+          answer: 10,
+          count: 2,
+          sample_indices: [0, 1],
+        },
+        {
+          key: "b",
+          type: "number",
+          answer: 20,
+          count: 2,
+          sample_indices: [2, 3],
+        },
+      ],
+      alternative_proofs: [],
+      trap_warnings: [],
+    };
+    assert.equal(describeConsensus(conf).bannerTitle, "Chưa đủ đồng thuận");
+    assert.equal(formatVoteGroupRole(conf, 0), "Phương án #1");
+    assert.equal(formatVoteGroupRole(conf, 1), "Phương án #2");
+
+    const to = {
+      status: "abstain" as const,
+      abstain_reason: "timeout" as const,
+      total_samples: 2,
+      confidence: 0.5,
+      vote_groups: [
+        {
+          key: "a",
+          type: "number",
+          answer: 10,
+          count: 1,
+          sample_indices: [0],
+        },
+      ],
+      alternative_proofs: [],
+      trap_warnings: [],
+    };
+    assert.equal(describeConsensus(to).abstainReason, "timeout");
+    assert.equal(
+      describeConsensus(to).bannerTitle,
+      "Chưa đủ luồng do quá thời gian chờ",
+    );
   });
 });

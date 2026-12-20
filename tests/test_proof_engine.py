@@ -500,3 +500,124 @@ def test_proof_engine_followup_rewrite_and_guard1_budget(tmp_path):
         )
     assert resp_cap.resolved_question == rewritten_q
     assert resp_cap.llm_calls_used == 2  # 1 rewrite + 1 wave1 (capped at max_llm_calls=2)
+
+
+def test_proof_engine_abstain_reasons_total_samples_and_case_insensitive_rewrite(tmp_path):
+    # 1) Case-only rewrite diff -> resolved_question stays None
+    history = [
+        {
+            "question": "Có bao nhiêu đơn hàng?",
+            "response": {"status": "answered", "answer": 3, "winning_proof": {"sql": "SELECT COUNT(*) FROM orders"}},
+        }
+    ]
+    sql_ok = "TYPE: number\n```sql\nSELECT COUNT(*) FROM orders WHERE \"Trạng thái\" = 'Hoàn thành'\n```"
+    eng_case = _ScriptedEngine(
+        lambda idx, rec: (
+            [llm.ChatOutput(outputs=[llm.ChatChoice(text="Trong tháng 1?", content="Trong tháng 1?")])]
+            if idx == 0
+            else [llm.ChatOutput(outputs=[llm.ChatChoice(text=sql_ok, content=sql_ok) for _ in range(rec["params"].n)])]
+        )
+    )
+    pe_case = proof_engine.ProofEngine(eng_case)
+    with _create_test_workspace(tmp_path / "case1") as ws:
+        r_case = pe_case.ask(ws, "trong tháng 1", as_of_date="2026-01-31", mode="fast", history=history)
+    assert r_case.resolved_question is None
+    assert r_case.total_samples == 2
+
+    # 2) empty_result: all 4 samples agree on empty list []
+    sql_empty = "TYPE: list\n```sql\nSELECT \"Mã đơn\" FROM orders WHERE \"Trạng thái\" = 'Không có'\n```"
+    eng_empty = _ScriptedEngine(
+        lambda idx, rec: [
+            llm.ChatOutput(outputs=[llm.ChatChoice(text=sql_empty, content=sql_empty) for _ in range(rec["params"].n)])
+        ]
+    )
+    pe_empty = proof_engine.ProofEngine(eng_empty)
+    with _create_test_workspace(tmp_path / "ab_empty") as ws:
+        r_empty = pe_empty.ask(ws, "Đơn không tồn tại?", as_of_date="2026-01-31", mode="fast")
+    assert r_empty.status == "abstain"
+    assert r_empty.abstain_reason == "empty_result"
+    assert r_empty.total_samples == 4
+
+    # 3) conflicting: 2 distinct non-empty answers with threshold=0.6 (2/4 < 0.6 -> abstain)
+    sql_a = "TYPE: number\n```sql\nSELECT 1\n```"
+    sql_b = "TYPE: number\n```sql\nSELECT 2\n```"
+    eng_conf = _ScriptedEngine(
+        lambda idx, rec: [
+            llm.ChatOutput(
+                outputs=[
+                    llm.ChatChoice(text=sql_a if i % 2 == 0 else sql_b, content=sql_a if i % 2 == 0 else sql_b)
+                    for i in range(rec["params"].n)
+                ]
+            )
+        ]
+    )
+    pe_conf = proof_engine.ProofEngine(eng_conf, threshold=0.6)
+    with _create_test_workspace(tmp_path / "ab_conf") as ws:
+        r_conf = pe_conf.ask(ws, "Doanh thu?", as_of_date="2026-01-31", mode="fast")
+    assert r_conf.status == "abstain"
+    assert r_conf.abstain_reason == "conflicting"
+    assert r_conf.total_samples == 4
+
+    # 4) insufficient_samples: only 1 valid sample, other samples fail SQL
+    sql_bad = "TYPE: number\n```sql\nSELECT nope FROM nope_table\n```"
+    eng_insuf = _ScriptedEngine(
+        lambda idx, rec: (
+            [
+                llm.ChatOutput(
+                    outputs=[
+                        llm.ChatChoice(text=sql_ok, content=sql_ok),
+                        llm.ChatChoice(text=sql_bad, content=sql_bad),
+                    ]
+                )
+            ]
+            if idx == 0
+            else [
+                llm.ChatOutput(
+                    outputs=[llm.ChatChoice(text=sql_bad, content=sql_bad) for _ in range(rec["params"].n)]
+                )
+            ]
+        )
+    )
+    pe_insuf = proof_engine.ProofEngine(eng_insuf)
+    with _create_test_workspace(tmp_path / "ab_insuf") as ws:
+        r_insuf = pe_insuf.ask(ws, "Số đơn?", as_of_date="2026-01-31", mode="fast")
+    assert r_insuf.status == "abstain"
+    assert r_insuf.abstain_reason == "insufficient_samples"
+    assert r_insuf.total_samples == 4
+    assert r_insuf.vote_groups[0]["count"] == 1
+
+    # Round-trip serialization preserves abstain_reason & total_samples
+    rt = contracts.ProofResponse.from_dict(r_insuf.to_dict())
+    assert rt.abstain_reason == "insufficient_samples"
+    assert rt.total_samples == 4
+
+    # 5) timeout: 1 valid sample then wave2 times out -> abstain_reason == "timeout"
+    eng_to = _ScriptedEngine(
+        lambda idx, rec: (
+            [
+                llm.ChatOutput(
+                    outputs=[
+                        llm.ChatChoice(text=sql_ok, content=sql_ok),
+                        llm.ChatChoice(text=sql_bad, content=sql_bad),
+                    ]
+                )
+            ]
+            if idx == 0
+            else (_ for _ in ()).throw(llm.LLMTimeoutError("timeout"))
+        )
+    )
+    pe_to = proof_engine.ProofEngine(eng_to, threshold=0.6)
+    tight_to = contracts.InferenceBudget(
+        mode="fast",
+        wave1_samples=2,
+        wave2_samples=2,
+        max_llm_calls=6,
+        max_repairs=0,
+        call_timeout_s=5.0,
+        total_timeout_s=15.0,
+    )
+    with _create_test_workspace(tmp_path / "ab_to") as ws:
+        r_to = pe_to.ask(ws, "Số đơn?", as_of_date="2026-01-31", budget=tight_to)
+    assert r_to.status == "abstain"
+    assert r_to.abstain_reason == "timeout"
+    assert r_to.total_samples == 2

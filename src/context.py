@@ -81,6 +81,7 @@ _FOLLOWUP_PREFIXES: tuple[str, ...] = (
 
 # Short-sentence continuation prefixes (only when <= 10 words to avoid false positives on standalone questions).
 _SHORT_PREFIXES: tuple[str, ...] = ("vay ", "the ")
+_FRAGMENT_PREFIXES: tuple[str, ...] = ("trong thang ", "trong tuan ", "trong quy ", "trong nam ", "cho thang ", "cho nam ", "o thang ")
 
 # Anaphoric / deictic phrases anywhere inside the folded question.
 _ANAPHORIC_PHRASES: tuple[str, ...] = (
@@ -112,11 +113,13 @@ _ANAPHORIC_PHRASES: tuple[str, ...] = (
     "ket qua vua roi",
     "bang tren",
     "bang do",
+    "bang vua roi",
     "so lieu do",
+    "so lieu vua roi",
     "con so do",
     "o tren",
-    "vua roi",
-    "vua nay",
+    "cau vua roi",
+    "luot vua roi",
     "cau truoc",
     "lan truoc",
     "trong so do",
@@ -152,6 +155,16 @@ def _truncate(text: str, limit: int) -> str:
     if len(clean) <= limit:
         return clean
     return clean[: max(0, limit - 1)].rstrip() + "…"
+
+
+_TRIM_PUNCT = " \t\r\n?!.,;:…\"'`“”‘’"
+
+
+def same_question_text(a: str, b: str) -> bool:
+    """Case-insensitive, punctuation-trimmed equivalence check for question text."""
+    na = _SPACE_RE.sub(" ", unicodedata.normalize("NFC", str(a or "")).casefold()).strip(_TRIM_PUNCT)
+    nb = _SPACE_RE.sub(" ", unicodedata.normalize("NFC", str(b or "")).casefold()).strip(_TRIM_PUNCT)
+    return na == nb
 
 
 def _has_phrase(folded: str, phrase: str) -> bool:
@@ -195,6 +208,11 @@ def looks_followup(question: str) -> bool:
                 return True
         for tail in _TAIL_CUES:
             if joined_words.endswith(" " + tail) or joined_words == tail:
+                return True
+
+    if len(words) <= 5:
+        for pref in _FRAGMENT_PREFIXES:
+            if folded.startswith(pref):
                 return True
 
     # Anaphoric / deictic references

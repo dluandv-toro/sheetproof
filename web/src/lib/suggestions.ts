@@ -7,10 +7,39 @@ export interface HomeSuggestionCard {
   icon: HomeSuggestionIcon;
 }
 
+const NON_TX_DATE_COL_RE =
+  /(^|_)(han|han_dung|het_han|hsd|nsx|sinh|san_xuat|expir\w*|phai_tra|han_thanh_toan|han_tra|han_no)(_|$)/;
+const CALENDAR_TABLE_RE = /^calendar(?:_|$)/i;
+
+function foldColKey(name: string): string {
+  return String(name ?? "")
+    .replaceAll("đ", "d")
+    .replaceAll("Đ", "D")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+export function formatShortIsoDate(iso: string): string {
+  const m = String(iso ?? "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return iso;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
 export function detectLatestIsoDate(ws: WorkspaceDetail): string {
-  let latest = "";
+  let bestRows = -1;
+  let bestDate = "";
+  let calRows = -1;
+  let calDate = "";
+
   for (const tbl of ws.meta.tables ?? []) {
-    for (const [, dtype, , samples] of tbl.columns ?? []) {
+    const tname = String(tbl.name ?? "");
+    if (!tname || tname.endsWith("__excluded")) continue;
+
+    let tableLatest = "";
+    for (const [colName, dtype, , samples] of tbl.columns ?? []) {
       const upper = String(dtype ?? "").toUpperCase();
       if (
         !upper.includes("DATE") &&
@@ -19,13 +48,32 @@ export function detectLatestIsoDate(ws: WorkspaceDetail): string {
       ) {
         continue;
       }
+      const key = foldColKey(colName);
+      if (key && NON_TX_DATE_COL_RE.test(key)) continue;
+
       for (const s of samples ?? []) {
         const m = String(s).match(/^(\d{4}-\d{2}-\d{2})/);
-        if (m && m[1] > latest) latest = m[1];
+        if (m && m[1] > tableLatest) tableLatest = m[1];
       }
     }
+
+    if (!tableLatest) continue;
+    const rows = Number(tbl.rows ?? 0);
+    if (CALENDAR_TABLE_RE.test(tname)) {
+      if (rows >= calRows) {
+        calRows = rows;
+        calDate = tableLatest;
+      }
+    } else if (
+      rows > bestRows ||
+      (rows === bestRows && tableLatest > bestDate)
+    ) {
+      bestRows = rows;
+      bestDate = tableLatest;
+    }
   }
-  return latest;
+
+  return bestDate || calDate;
 }
 
 export function buildHomeSuggestionCards(

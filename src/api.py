@@ -1,6 +1,7 @@
 """Thin, stateless FastAPI backend wrapping SheetProof's WorkspaceManager and ProofEngine."""
 from __future__ import annotations
 
+import base64
 import json
 import tempfile
 import threading
@@ -9,6 +10,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
+import requests
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -25,6 +27,26 @@ _DATA_EXTS = frozenset({".xlsx", ".csv", ".db", ".sqlite", ".sqlite3"})
 _ALLOWED_UPLOAD_EXTS = _DATA_EXTS | {".md"}
 _RULEBOOK_EXTS = frozenset({".md", ".txt"})
 _CALENDAR_EXTS = frozenset({".csv"})
+_AUDIO_EXT_TO_MIME: dict[str, str] = {
+    ".webm": "audio/webm",
+    ".ogg": "audio/ogg",
+    ".wav": "audio/wav",
+    ".mp4": "audio/mp4",
+    ".m4a": "audio/mp4",
+    ".mp3": "audio/mpeg",
+}
+_AUDIO_MIME_ALIASES: dict[str, str] = {
+    "audio/webm": "audio/webm",
+    "audio/ogg": "audio/ogg",
+    "audio/wav": "audio/wav",
+    "audio/x-wav": "audio/wav",
+    "audio/wave": "audio/wav",
+    "audio/mp4": "audio/mp4",
+    "audio/x-m4a": "audio/mp4",
+    "audio/m4a": "audio/mp4",
+    "audio/mpeg": "audio/mpeg",
+    "audio/mp3": "audio/mpeg",
+}
 _CHUNK_SIZE = 65536
 
 
@@ -40,11 +62,14 @@ class SheetProofSettings(BaseSettings):
     openai_base_url: str = ""
     openai_api_key: str = ""
     model_name: str = ""
+    transcribe_model: str = "models/gemini-transcribe-1"
     sheetproof_llm_backend: str = "openai"
     sheetproof_workspaces_dir: str = "workspaces"
     sheetproof_fewshot_path: str = "assets/fewshot_bank.jsonl"
     sheetproof_max_upload_mb: int = 50
     sheetproof_max_upload_bytes: int | None = None
+    sheetproof_max_audio_mb: int = 8
+    sheetproof_max_audio_bytes: int | None = None
     sheetproof_max_files_per_upload: int = 20
     sheetproof_cors_origins: str = "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173"
 
@@ -53,6 +78,12 @@ class SheetProofSettings(BaseSettings):
         if self.sheetproof_max_upload_bytes is not None:
             return int(self.sheetproof_max_upload_bytes)
         return int(self.sheetproof_max_upload_mb) * 1024 * 1024
+
+    @property
+    def max_audio_bytes(self) -> int:
+        if self.sheetproof_max_audio_bytes is not None:
+            return int(self.sheetproof_max_audio_bytes)
+        return int(self.sheetproof_max_audio_mb) * 1024 * 1024
 
     @property
     def cors_origins(self) -> list[str]:
@@ -159,6 +190,93 @@ def _read_upload_utf8(upload: UploadFile, remaining_bytes: int) -> tuple[str, in
         return b"".join(chunks).decode("utf-8"), total
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="Rulebook file must be valid UTF-8") from exc
+
+
+def _normalize_audio_mime(filename: str | None, content_type: str | None) -> str:
+    """Validate audio extension/MIME and strip codec parameters (e.g. audio/webm;codecs=opus -> audio/webm)."""
+    ext = Path(filename.replace("\\", "/")).suffix.lower() if filename else ""
+    raw_mime = (content_type or "").split(";", 1)[0].strip().lower()
+    if raw_mime in _AUDIO_MIME_ALIASES:
+        return _AUDIO_MIME_ALIASES[raw_mime]
+    if ext in _AUDIO_EXT_TO_MIME:
+        return _AUDIO_EXT_TO_MIME[ext]
+    raise HTTPException(
+        status_code=400,
+        detail=(
+            f"Unsupported audio format ({filename or content_type or 'unknown'}). "
+            "Allowed: .webm, .ogg, .wav, .mp4, .m4a, .mp3."
+        ),
+    )
+
+
+def _read_upload_bytes_in_memory(upload: UploadFile, max_bytes: int) -> bytes:
+    """Stream uploaded audio strictly in memory (never written to disk)."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = upload.file.read(_CHUNK_SIZE)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File âm thanh vượt giới hạn tối đa ({max_bytes // (1024 * 1024) or 1} MB).",
+            )
+        chunks.append(chunk)
+    if total == 0:
+        raise HTTPException(status_code=400, detail="File âm thanh rỗng.")
+    return b"".join(chunks)
+
+
+def _build_transcribe_context(mgr: WorkspaceManager, ws_id: str) -> str:
+    """Extract a concise (<400 char) list of table/column names for Vietnamese STT disambiguation."""
+    meta_path = mgr.workspace_dir(ws_id) / "meta.json"
+    if not meta_path.is_file():
+        return ""
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except Exception:
+        return ""
+    tables: list[str] = []
+    cols: list[str] = []
+    seen_cols: set[str] = set()
+    for tbl in meta.get("tables") or []:
+        tname = str(tbl.get("name") or "")
+        if not tname or tname.endswith("__excluded") or tname.lower() == "calendar":
+            continue
+        if len(tables) < 6:
+            tables.append(tname)
+        for col in tbl.get("columns") or []:
+            cname = str(col[0] if isinstance(col, (list, tuple)) and col else (col.get("name") if isinstance(col, dict) else ""))
+            if not cname or cname.startswith("_") or cname in seen_cols:
+                continue
+            seen_cols.add(cname)
+            if len(cols) < 25:
+                cols.append(cname)
+    parts: list[str] = []
+    if tables:
+        parts.append("Bảng: " + ", ".join(tables))
+    if cols:
+        parts.append("Cột: " + ", ".join(cols))
+    text = "; ".join(parts)
+    return text[:397].rstrip() + "…" if len(text) > 400 else text
+
+
+def _extract_gemini_transcript(data: dict[str, Any]) -> str:
+    cands = data.get("candidates")
+    if not isinstance(cands, list) or not cands:
+        return ""
+    first = cands[0] if isinstance(cands[0], dict) else {}
+    content = first.get("content") if isinstance(first.get("content"), dict) else {}
+    parts = content.get("parts")
+    if not isinstance(parts, list):
+        return ""
+    texts = [str(p.get("text") or "") for p in parts if isinstance(p, dict) and p.get("text")]
+    out = " ".join(t.strip() for t in texts if t.strip()).strip()
+    if len(out) >= 2 and out[0] == out[-1] and out[0] in ('"', "'"):
+        out = out[1:-1].strip()
+    return out
 
 
 def _serialize_workspace(ws: Workspace) -> dict[str, Any]:
@@ -523,6 +641,84 @@ def create_app(
             },
         )
         return payload
+
+    @app.post("/api/workspaces/{workspace_id}/transcribe")
+    def transcribe_audio(workspace_id: str, audio: UploadFile = File(...)) -> dict[str, Any]:
+        ws_id = _validate_ws_id_or_400(workspace_id)
+        if not mgr.exists(ws_id):
+            raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found")
+        api_key = cfg.openai_api_key.strip()
+        if not api_key:
+            raise HTTPException(
+                status_code=503,
+                detail="Chưa cấu hình OPENAI_API_KEY để sử dụng tính năng chuyển giọng nói thành văn bản.",
+            )
+        clean_mime = _normalize_audio_mime(audio.filename, audio.content_type)
+        audio_bytes = _read_upload_bytes_in_memory(audio, cfg.max_audio_bytes)
+
+        raw_model = cfg.transcribe_model.strip() or "models/gemini-transcribe-1"
+        model = raw_model if raw_model.startswith("models/") else f"models/{raw_model}"
+        endpoint = f"https://generativelanguage.googleapis.com/v1beta/{model}:generateContent"
+
+        schema_ctx = _build_transcribe_context(mgr, ws_id)
+        instruction = (
+            "Phiên âm chính xác câu hỏi bán lẻ tiếng Việt trong đoạn âm thanh sau. "
+            "Chỉ trả về đúng nội dung đã nói, không giải thích, không thêm dấu ngoặc kép. "
+            "Nếu đoạn âm thanh im lặng hoặc không có giọng nói, trả về chuỗi rỗng."
+        )
+        if schema_ctx:
+            instruction += f"\nNgữ cảnh tên bảng/cột gợi ý (chỉ để viết đúng chính tả): {schema_ctx}"
+
+        payload: dict[str, Any] = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": instruction},
+                        {
+                            "inlineData": {
+                                "mimeType": clean_mime,
+                                "data": base64.b64encode(audio_bytes).decode("ascii"),
+                            }
+                        },
+                    ]
+                }
+            ],
+            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 256},
+        }
+        try:
+            resp = requests.post(
+                endpoint,
+                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                json=payload,
+                timeout=30.0,
+            )
+        except (requests.Timeout, TimeoutError) as exc:
+            raise HTTPException(
+                status_code=504,
+                detail="Quá thời gian chờ khi chuyển giọng nói thành văn bản.",
+            ) from exc
+        except requests.RequestException as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Lỗi kết nối máy chủ phiên âm Gemini: {type(exc).__name__}.",
+            ) from exc
+
+        if resp.status_code >= 400:
+            body_preview = (getattr(resp, "text", "") or "").replace(api_key, "***")[:240]
+            raise HTTPException(
+                status_code=502,
+                detail=f"Máy chủ phiên âm Gemini trả lỗi HTTP {resp.status_code}: {body_preview}",
+            )
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Phản hồi không hợp lệ từ máy chủ phiên âm Gemini.",
+            ) from exc
+
+        text = _extract_gemini_transcript(data if isinstance(data, dict) else {})
+        return {"text": text, "model": model}
 
     @app.post("/api/workspaces/{workspace_id}/sql")
     def run_sql_playground(workspace_id: str, body: SqlRequest) -> Any:

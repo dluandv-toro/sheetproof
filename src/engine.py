@@ -227,7 +227,7 @@ class ProofEngine:
                 )
                 if used_rewrite:
                     llm_calls_used += 1
-                if rewritten.strip() and rewritten.strip() != question.strip():
+                if rewritten.strip() and not context.same_question_text(rewritten, question):
                     resolved_question = rewritten.strip()
 
         effective_question = resolved_question or question
@@ -258,6 +258,8 @@ class ProofEngine:
                 llm_calls_used=llm_calls_used,
                 mode=cfg.mode,
                 resolved_question=resolved_question,
+                abstain_reason=None,
+                total_samples=0,
             )
 
         chat_main = prompts.chat(sys_main, biz_ctx_main, q_dict, shots=shots)
@@ -504,6 +506,8 @@ class ProofEngine:
         alternative_proofs: list[SqlExecutionProof] = []
         thinking: str | None = None
         trap_warnings: list[TrapWarning] = list(workspace.traps)
+        abstain_reason: str | None = None
+        total_samples = len(samples)
 
         if timed_out and not grouped:
             status = "error"
@@ -520,6 +524,17 @@ class ProofEngine:
         elif final["type"] == "abstain":
             status = "abstain"
             answer = None
+            if len(grouped) >= 2:
+                abstain_reason = "conflicting"
+            elif len(grouped) == 1:
+                if voting._is_zero_or_empty(ans) and conf >= eff_th:
+                    abstain_reason = "empty_result"
+                elif timed_out:
+                    abstain_reason = "timeout"
+                else:
+                    abstain_reason = "insufficient_samples"
+            else:
+                abstain_reason = "timeout" if timed_out else "insufficient_samples"
             if sorted_groups:
                 for _, grp in sorted_groups:
                     rep = _pick_rep(grp)
@@ -587,6 +602,8 @@ class ProofEngine:
             llm_calls_used=llm_calls_used,
             mode=cfg.mode,
             resolved_question=resolved_question,
+            abstain_reason=abstain_reason,
+            total_samples=total_samples,
         )
 
     def run_custom_sql(

@@ -3,6 +3,11 @@
 export type TrapSeverity = "info" | "warning" | "high";
 export type TrapScope = "workspace" | "view" | "query" | "answer";
 export type ResponseStatus = "answered" | "abstain" | "unanswerable" | "error";
+export type AbstainReason =
+  | "conflicting"
+  | "empty_result"
+  | "insufficient_samples"
+  | "timeout";
 export type InferenceMode = "fast" | "thorough";
 
 export interface InferenceBudget {
@@ -70,6 +75,8 @@ export interface ProofResponse {
   llm_calls_used: number;
   mode: InferenceMode;
   resolved_question?: string | null;
+  abstain_reason?: AbstainReason | null;
+  total_samples?: number;
 }
 
 export interface SemanticLayerStatus {
@@ -185,4 +192,9 @@ export interface BuildSemanticRequest {
   build_views?: boolean;
   build_debts?: boolean;
   as_of_date?: string | null;
+}
+
+export interface TranscribeResponse {
+  text: string;
+  model: string;
 }

@@ -51,8 +51,10 @@ class _MockRewriteEngine:
         "Nhóm theo kênh bán hàng",
         "của món đó là bao nhiêu?",
         "Trong số đó có bao nhiêu đơn bị hủy?",
+        "Kết quả vừa rồi là của ai?",
         "Top 10?",
         "Tháng 7?",
+        "trong tháng vừa rồi",
         "what about last month?",
         "excluding cancelled orders",
     ],
@@ -72,6 +74,8 @@ def test_looks_followup_detects_continuations(q: str):
         "Top 5 mặt hàng xuất hiện nhiều nhất?",
         "Tỉ lệ bảo hành của sản phẩm X là bao nhiêu?",
         "Khách hàng nào mua nhiều nhất năm 2025?",
+        "ai là người mua nhiều nhất tháng vừa rồi",
+        "doanh thu tuần vừa rồi là bao nhiêu?",
     ],
 )
 def test_looks_followup_bypasses_standalone_questions(q: str):
@@ -211,3 +215,14 @@ def test_rewrite_question_success_bypass_and_failsafe():
     assert rewritten_n == "còn tháng 7?"
     assert called_n is False
     assert eng_noisy.calls == []
+
+
+def test_same_question_text_ignores_case_and_trailing_punct():
+    assert context.same_question_text(
+        "ai là người mua nhiều nhất tháng vừa rồi",
+        "Ai là người mua nhiều nhất tháng vừa rồi?",
+    ) is True
+    assert context.same_question_text(
+        "Còn trạng thái đã xong?",
+        "Có bao nhiêu đơn hàng có trạng thái đã xong?",
+    ) is False

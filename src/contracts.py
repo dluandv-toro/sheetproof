@@ -11,6 +11,7 @@ from typing import Any
 TRAP_SEVERITIES = ("info", "warning", "high")
 TRAP_SCOPES = ("workspace", "view", "query", "answer")
 RESPONSE_STATUSES = ("answered", "abstain", "unanswerable", "error")
+ABSTAIN_REASONS = ("conflicting", "empty_result", "insufficient_samples", "timeout")
 
 
 def _json_safe(value: Any) -> Any:
@@ -229,14 +230,20 @@ class ProofResponse:
     llm_calls_used: int = 0
     mode: str = "fast"
     resolved_question: str | None = None
+    abstain_reason: str | None = None
+    total_samples: int = 0
 
     def __post_init__(self) -> None:
         if self.status not in RESPONSE_STATUSES:
             raise ValueError(f"Invalid status: {self.status!r}")
+        if self.abstain_reason is not None and self.abstain_reason not in ABSTAIN_REASONS:
+            raise ValueError(f"Invalid abstain_reason: {self.abstain_reason!r}")
         if not (0.0 <= float(self.confidence) <= 1.0):
             raise ValueError(f"confidence must be in [0.0, 1.0], got {self.confidence}")
         if self.llm_calls_used < 0:
             raise ValueError(f"llm_calls_used must be >= 0, got {self.llm_calls_used}")
+        if self.total_samples < 0:
+            raise ValueError(f"total_samples must be >= 0, got {self.total_samples}")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -256,6 +263,8 @@ class ProofResponse:
             "llm_calls_used": int(self.llm_calls_used),
             "mode": self.mode,
             "resolved_question": self.resolved_question,
+            "abstain_reason": self.abstain_reason,
+            "total_samples": int(self.total_samples),
         }
 
     def to_json(self, *, indent: int | None = None) -> str:
@@ -283,6 +292,8 @@ class ProofResponse:
             llm_calls_used=int(data.get("llm_calls_used", 0)),
             mode=str(data.get("mode", "fast")),
             resolved_question=data.get("resolved_question"),
+            abstain_reason=data.get("abstain_reason"),
+            total_samples=int(data.get("total_samples", 0)),
         )
 
     @classmethod

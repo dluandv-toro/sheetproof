@@ -28,6 +28,7 @@ import {
   useState,
 } from "react";
 import { ChatMiniTable } from "@/components/sheetproof/chat-mini-table";
+import { DictateButton } from "@/components/sheetproof/dictate-button";
 import { ProofInspector } from "@/components/sheetproof/proof-inspector";
 import { ResponseStatusBadge } from "@/components/sheetproof/status-badge";
 import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
@@ -45,6 +46,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+  describeConsensus,
   formatArtifactLabel,
   formatChatTableSummary,
   inferAnswerTypeHint,
@@ -62,6 +64,7 @@ import { savePlaygroundSqlHandoff } from "@/lib/sql-handoff";
 import {
   buildSuggestedQuestions,
   detectLatestIsoDate,
+  formatShortIsoDate,
 } from "@/lib/suggestions";
 import type {
   InferenceMode,
@@ -181,7 +184,13 @@ function ChatAnswerPreview({
   return <p className="text-sm leading-relaxed text-ink">{parsed.formatted}</p>;
 }
 
-function AssistantTimeline({ turn }: { turn: ChatTurn }) {
+function AssistantTimeline({
+  turn,
+  defaultDate,
+}: {
+  turn: ChatTurn;
+  defaultDate?: string;
+}) {
   const resp = turn.response;
   if (!resp && !turn.error) {
     return (
@@ -201,20 +210,20 @@ function AssistantTimeline({ turn }: { turn: ChatTurn }) {
 
   if (!resp) return null;
 
-  const totalVotes = resp.vote_groups.reduce((sum, g) => sum + g.count, 0);
-  const topVotes = resp.vote_groups.length > 0 ? resp.vote_groups[0].count : 0;
+  const consensus = describeConsensus(resp);
 
   // Strictly derived from real ProofResponse fields — zero fabricated steps.
   const steps: string[] = [];
   if (resp.llm_calls_used > 0 || resp.vote_groups.length > 0) {
-    const consensusText =
-      totalVotes > 0
-        ? ` · đồng thuận ${topVotes}/${totalVotes}`
-        : resp.vote_groups.length > 0
-          ? ` · ${formatNumber(resp.vote_groups.length)} nhóm kết quả`
-          : "";
+    const consensusText = consensus.timelineFragment
+      ? ` · ${consensus.timelineFragment}`
+      : "";
+    const customDateText =
+      resp.as_of_date && defaultDate && resp.as_of_date !== defaultDate
+        ? ` · chốt ${formatShortIsoDate(resp.as_of_date)}`
+        : "";
     steps.push(
-      `Chạy ${formatNumber(resp.llm_calls_used)} lượt LLM${consensusText} · ${formatDurationMs(resp.elapsed_ms)}`,
+      `Chạy ${formatNumber(resp.llm_calls_used)} lượt LLM${consensusText}${customDateText} · ${formatDurationMs(resp.elapsed_ms)}`,
     );
   }
   if (
@@ -292,6 +301,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [selectedTurnId, setSelectedTurnId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
+  const [dictateError, setDictateError] = useState<string | null>(null);
   const [mode, setMode] = useState<InferenceMode>("fast");
   const [asOfDate, setAsOfDate] = useState("");
   const [latestDate, setLatestDate] = useState("");
@@ -760,7 +770,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
 
               {/* SheetProof response: honest timeline + direct readable answer + compact Artifact card */}
               <div className="space-y-2.5">
-                <AssistantTimeline turn={turn} />
+                <AssistantTimeline turn={turn} defaultDate={latestDate} />
 
                 {turn.error && (
                   <p className="rounded-lg border border-danger-border bg-danger-bg px-3.5 py-2.5 text-xs text-danger">
@@ -826,8 +836,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
 
                 {resp && resp.status === "abstain" && (
                   <p className="text-xs leading-relaxed text-warning">
-                    Các luồng SQL chưa đồng thuận — bấm thẻ bằng chứng để so
-                    sánh song song.
+                    {describeConsensus(resp).chatNotice}
                   </p>
                 )}
 
@@ -953,11 +962,11 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                           type="button"
                           aria-label={
                             asOfDate
-                              ? `Ngày chốt số liệu: ${asOfDate}`
+                              ? `Ngày chốt số liệu: ${formatShortIsoDate(asOfDate)}`
                               : "Chọn ngày chốt số liệu"
                           }
-                          className={`relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                            asOfDate ? "text-ink" : "text-ink-muted"
+                          className={`relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            asOfDate ? "text-ink-muted" : "text-ink-muted/80"
                           }`}
                         />
                       }
@@ -965,19 +974,20 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                   }
                 >
                   <Calendar
-                    className="size-3.5"
+                    className="size-3.5 shrink-0"
                     strokeWidth={1.7}
                     aria-hidden="true"
                   />
                   {asOfDate && (
-                    <span
-                      className="absolute top-1 right-1 size-1.5 rounded-full bg-verified"
-                      aria-hidden="true"
-                    />
+                    <span className="font-mono text-[11px] leading-none text-ink-muted tabular-nums">
+                      {formatShortIsoDate(asOfDate)}
+                    </span>
                   )}
                 </TooltipTrigger>
                 <TooltipContent side="top">
-                  {asOfDate ? `Chốt ${asOfDate}` : "Ngày chốt số liệu"}
+                  {asOfDate
+                    ? `Chốt ${formatShortIsoDate(asOfDate)} (bấm để đổi)`
+                    : "Ngày chốt số liệu"}
                 </TooltipContent>
               </Tooltip>
 
@@ -1053,6 +1063,23 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
               </button>
             </fieldset>
 
+            <DictateButton
+              workspaceId={ws.workspace_id}
+              disabled={asking}
+              onError={setDictateError}
+              onTranscript={(text) => {
+                setDictateError(null);
+                setQuestion((prev) =>
+                  prev.trim() ? `${prev.trim()} ${text}` : text,
+                );
+                requestAnimationFrame(() => {
+                  document
+                    .getElementById(`${baseId}-${idSuffix}-question`)
+                    ?.focus();
+                });
+              }}
+            />
+
             <button
               type="submit"
               aria-label="Gửi câu hỏi"
@@ -1072,6 +1099,12 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           </div>
         </div>
       </form>
+
+      {dictateError && (
+        <p role="alert" className="mt-1 px-1 text-center text-xs text-danger">
+          {dictateError}
+        </p>
+      )}
 
       <p className="mt-1.5 text-center text-[11px] text-ink-muted/75">
         DuckDB 2.0 chỉ đọc · Mọi câu trả lời đều kèm bằng chứng SQL.

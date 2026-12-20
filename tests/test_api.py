@@ -620,3 +620,141 @@ def test_ask_multiturn_history_rewrite_and_opt_out(tmp_path):
     assert r4.status_code == 200
     assert r4.json()["resolved_question"] is None
     assert len(mock_eng.rewrite_seen_history) == 1
+
+
+def test_transcribe_endpoint_mime_limits_and_errors(tmp_path, monkeypatch):
+    import requests as req_mod
+
+    # 1) Missing API key -> 503
+    app_nokey = api.create_app(
+        settings=_make_settings(tmp_path, openai_api_key=""),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_tr_nokey"),
+    )
+    c_nokey = TestClient(app_nokey)
+    assert _upload_sample(c_nokey, workspace_id="tr_ws").status_code == 201
+    r_503 = c_nokey.post(
+        "/api/workspaces/tr_ws/transcribe",
+        files={"audio": ("dictate.webm", b"\x1a\x45\xdf\xa3data", "audio/webm;codecs=opus")},
+    )
+    assert r_503.status_code == 503
+
+    # 2) Configured key -> mock Gemini generateContent
+    captured: list[dict] = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, payload: dict | None = None, text: str = ""):
+            self.status_code = status_code
+            self._payload = payload
+            self.text = text
+
+        def json(self):
+            if self._payload is None:
+                raise ValueError("bad json")
+            return self._payload
+
+    def _fake_post(url, *, headers=None, json=None, timeout=None):
+        captured.append({"url": url, "headers": headers, "json": json, "timeout": timeout})
+        return _FakeResp(
+            200,
+            {"candidates": [{"content": {"parts": [{"text": '"Doanh thu tháng vừa rồi"'}]}}]},
+        )
+
+    monkeypatch.setattr(req_mod, "post", _fake_post)
+
+    app_ok = api.create_app(
+        settings=_make_settings(
+            tmp_path,
+            openai_api_key="secret-gemini-key-test",
+            sheetproof_max_audio_bytes=1024,
+        ),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_tr_ok"),
+    )
+    client = TestClient(app_ok)
+    assert _upload_sample(client, workspace_id="tr_ok").status_code == 201
+
+    r_ok = client.post(
+        "/api/workspaces/tr_ok/transcribe",
+        files={"audio": ("dictate.webm", b"fake-audio-bytes", "audio/webm;codecs=opus")},
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json() == {
+        "text": "Doanh thu tháng vừa rồi",
+        "model": "models/gemini-transcribe-1",
+    }
+    assert captured[0]["url"].endswith("/models/gemini-transcribe-1:generateContent")
+    assert captured[0]["headers"]["x-goog-api-key"] == "secret-gemini-key-test"
+    assert "secret-gemini-key-test" not in captured[0]["url"]
+    parts = captured[0]["json"]["contents"][0]["parts"]
+    assert parts[1]["inlineData"]["mimeType"] == "audio/webm"  # ;codecs=opus stripped!
+    assert "orders" in parts[0]["text"]  # schema context injected
+
+    # Missing workspace -> 404
+    assert (
+        client.post(
+            "/api/workspaces/no_such_ws/transcribe",
+            files={"audio": ("dictate.webm", b"abc", "audio/webm")},
+        ).status_code
+        == 404
+    )
+
+    # Unsupported extension/MIME -> 400
+    assert (
+        client.post(
+            "/api/workspaces/tr_ok/transcribe",
+            files={"audio": ("note.txt", b"hello", "text/plain")},
+        ).status_code
+        == 400
+    )
+
+    # Empty audio -> 400
+    assert (
+        client.post(
+            "/api/workspaces/tr_ok/transcribe",
+            files={"audio": ("dictate.wav", b"", "audio/wav")},
+        ).status_code
+        == 400
+    )
+
+    # Oversized audio -> 413
+    assert (
+        client.post(
+            "/api/workspaces/tr_ok/transcribe",
+            files={"audio": ("big.webm", b"x" * 2048, "audio/webm")},
+        ).status_code
+        == 413
+    )
+
+    # Silent empty candidates -> ""
+    monkeypatch.setattr(req_mod, "post", lambda *a, **kw: _FakeResp(200, {"candidates": [{"finishReason": "STOP"}]}))
+    r_silent = client.post(
+        "/api/workspaces/tr_ok/transcribe",
+        files={"audio": ("silent.wav", b"0000", "audio/wav")},
+    )
+    assert r_silent.status_code == 200
+    assert r_silent.json()["text"] == ""
+
+    # Upstream 500 -> 502 (never leaks api key)
+    monkeypatch.setattr(
+        req_mod,
+        "post",
+        lambda *a, **kw: _FakeResp(500, text="boom secret-gemini-key-test"),
+    )
+    r_502 = client.post(
+        "/api/workspaces/tr_ok/transcribe",
+        files={"audio": ("dictate.wav", b"0000", "audio/wav")},
+    )
+    assert r_502.status_code == 502
+    assert "secret-gemini-key-test" not in r_502.text
+
+    # Timeout -> 504
+    def _raise_to(*a, **kw):
+        raise req_mod.Timeout("read timed out")
+
+    monkeypatch.setattr(req_mod, "post", _raise_to)
+    assert (
+        client.post(
+            "/api/workspaces/tr_ok/transcribe",
+            files={"audio": ("dictate.wav", b"0000", "audio/wav")},
+        ).status_code
+        == 504
+    )
