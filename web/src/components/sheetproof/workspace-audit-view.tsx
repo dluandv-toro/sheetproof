@@ -189,7 +189,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
         rightSlot={actionsMenu}
       />
 
-      <div className="mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         <output aria-live="polite" className="sr-only">
           {loading
             ? `Loading audit report for ${workspaceId}.`

@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SemanticLayerBadge } from "@/components/sheetproof/status-badge";
+import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
 import { EDITORIAL_SPRING } from "@/lib/motion";
 import type { SemanticLayerStatus } from "@/lib/types";
 
@@ -31,6 +32,12 @@ export function WorkspaceTopbar({
   semantic,
   rightSlot,
 }: WorkspaceTopbarProps) {
+  const { workspaces } = useWorkspaceShell();
+  const displayName =
+    workspaces
+      .find((w) => w.workspace_id === workspaceId)
+      ?.display_name?.trim() || workspaceId;
+  const isRenamed = displayName !== workspaceId;
   const encodedId = encodeURIComponent(workspaceId);
 
   const hrefFor = (key: WorkspaceViewTab) => {
@@ -48,8 +55,13 @@ export function WorkspaceTopbar({
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          <span className="max-w-[120px] truncate font-mono text-sm font-semibold text-ink sm:max-w-[200px]">
-            {workspaceId}
+          <span
+            title={isRenamed ? `${displayName} (${workspaceId})` : workspaceId}
+            className={`max-w-[140px] truncate text-sm font-semibold text-ink sm:max-w-[220px] ${
+              isRenamed ? "font-sans" : "font-mono"
+            }`}
+          >
+            {displayName}
           </span>
         </div>
 

@@ -8,11 +8,16 @@ import {
   Menu,
   Monitor,
   Moon,
+  MoreHorizontal,
   PanelLeft,
+  Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sun,
+  Table2,
+  Terminal,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -26,6 +31,7 @@ import {
   useState,
 } from "react";
 import { DeleteWorkspaceDialog } from "@/components/sheetproof/delete-workspace-dialog";
+import { RenameWorkspaceDialog } from "@/components/sheetproof/rename-workspace-dialog";
 import { UploadWorkspaceDialog } from "@/components/sheetproof/upload-workspace-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +40,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Popover,
   PopoverContent,
@@ -44,7 +57,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ApiError, getHealth, listWorkspaces } from "@/lib/api";
+import {
+  ApiError,
+  clearWorkspaceHistory,
+  getHealth,
+  listWorkspaces,
+} from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { type ThemePreference, useThemePreference } from "@/lib/theme";
 import type {
@@ -55,6 +73,11 @@ import type {
 
 const SIDEBAR_STORAGE_KEY = "sheetproof:sidebar-collapsed";
 
+interface HistoryResetEvent {
+  workspaceId: string;
+  seq: number;
+}
+
 interface WorkspaceShellContextValue {
   workspaces: WorkspaceSummary[];
   loadingWorkspaces: boolean;
@@ -64,10 +87,12 @@ interface WorkspaceShellContextValue {
   modelDisplayName: string | null;
   sidebarCollapsed: boolean;
   sidebarHidden: boolean;
+  historyResetEvent: HistoryResetEvent | null;
   setSidebarHidden: (hidden: boolean) => void;
   toggleSidebar: () => void;
   openUpload: () => void;
   requestDelete: (workspaceId: string) => void;
+  notifyHistoryCleared: (workspaceId: string) => void;
   refreshAll: () => Promise<void>;
 }
 
@@ -96,6 +121,9 @@ function SidebarList({
   onToggleCollapse,
   onSelectNavigate,
   onOpenUpload,
+  onRequestRename,
+  onRequestNavigate,
+  onRequestClearHistory,
   onRequestDelete,
   onRefresh,
 }: {
@@ -111,10 +139,14 @@ function SidebarList({
   onToggleCollapse?: () => void;
   onSelectNavigate?: () => void;
   onOpenUpload: () => void;
+  onRequestRename: (workspace: WorkspaceSummary) => void;
+  onRequestNavigate: (href: string) => void;
+  onRequestClearHistory: (workspaceId: string) => void;
   onRequestDelete: (workspaceId: string) => void;
   onRefresh: () => void;
 }) {
   const { preference, setPreference } = useThemePreference();
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   const themeOptions: Array<{
     value: ThemePreference;
@@ -143,7 +175,7 @@ function SidebarList({
         : "Checking…";
 
   return (
-    <div className="flex h-full flex-col bg-surface">
+    <div className="flex h-full flex-col bg-sidebar">
       {/* Brand header on desktop */}
       <div
         className={`hidden h-12 shrink-0 items-center lg:flex ${
@@ -316,6 +348,10 @@ function SidebarList({
             const isActive = ws.workspace_id === activeWorkspaceId;
             const hasHigh = ws.high_trap_count > 0;
             const hasWarn = ws.trap_count > 0;
+            const label = ws.display_name?.trim() || ws.workspace_id;
+            const isRenamed = label !== ws.workspace_id;
+            const encodedId = encodeURIComponent(ws.workspace_id);
+            const menuOpen = openMenuId === ws.workspace_id;
 
             if (collapsed) {
               return (
@@ -324,9 +360,9 @@ function SidebarList({
                     <TooltipTrigger
                       render={
                         <Link
-                          href={`/workspaces/${encodeURIComponent(ws.workspace_id)}`}
+                          href={`/workspaces/${encodedId}`}
                           onClick={onSelectNavigate}
-                          aria-label={ws.workspace_id}
+                          aria-label={label}
                           className={`relative flex size-9 w-full items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                             isActive
                               ? "bg-recessed text-verified"
@@ -350,7 +386,14 @@ function SidebarList({
                       )}
                     </TooltipTrigger>
                     <TooltipContent side="right" sideOffset={10}>
-                      <span className="font-mono">{ws.workspace_id}</span>
+                      <span className={isRenamed ? "font-sans" : "font-mono"}>
+                        {label}
+                      </span>
+                      {isRenamed && (
+                        <span className="ml-1 font-mono opacity-70">
+                          ({ws.workspace_id})
+                        </span>
+                      )}
                       {ws.trap_count > 0 && (
                         <span className="ml-1 opacity-80">
                           · {formatNumber(ws.trap_count)}{" "}
@@ -367,35 +410,43 @@ function SidebarList({
               <li
                 key={ws.workspace_id}
                 className={`group flex items-center justify-between gap-1 rounded-md transition-colors ${
-                  isActive ? "bg-recessed text-ink" : "hover:bg-recessed/55"
+                  isActive || menuOpen
+                    ? "bg-recessed text-ink"
+                    : "hover:bg-recessed/55"
                 }`}
               >
                 <Link
-                  href={`/workspaces/${encodeURIComponent(ws.workspace_id)}`}
+                  href={`/workspaces/${encodedId}`}
                   onClick={onSelectNavigate}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  title={isRenamed ? `${label} (${ws.workspace_id})` : label}
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Database
-                      className={`size-3.5 shrink-0 ${
-                        isActive ? "text-verified" : "text-ink-muted"
-                      }`}
-                      strokeWidth={1.6}
-                      aria-hidden="true"
-                    />
-                    <span
-                      className={`truncate font-mono text-xs text-ink ${
-                        isActive ? "font-semibold" : "font-medium"
-                      }`}
-                    >
-                      {ws.workspace_id}
-                    </span>
+                  <Database
+                    className={`size-3.5 shrink-0 ${
+                      isActive ? "text-verified" : "text-ink-muted"
+                    }`}
+                    strokeWidth={1.6}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`truncate text-xs text-ink ${
+                      isRenamed ? "font-sans" : "font-mono"
+                    } ${isActive ? "font-semibold" : "font-medium"}`}
+                  >
+                    {label}
                   </span>
+                </Link>
 
+                {/* Right slot: count at rest → swaps cleanly to ⋯ menu on hover/focus (always softly visible on mobile) */}
+                <div className="relative mr-1 flex h-6 shrink-0 items-center justify-end gap-0.5 lg:min-w-9">
                   {(hasHigh || hasWarn) && (
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums ${
+                      className={`pointer-events-none inline-flex items-center gap-1 pr-1 font-mono text-[11px] tabular-nums transition-opacity duration-150 ${
                         hasHigh ? "text-danger" : "text-ink-muted"
+                      } ${
+                        menuOpen
+                          ? "lg:opacity-0"
+                          : "lg:group-hover:opacity-0 lg:group-focus-within:opacity-0"
                       }`}
                       title={`${ws.trap_count} warnings`}
                     >
@@ -408,20 +459,85 @@ function SidebarList({
                       {formatNumber(ws.trap_count)}
                     </span>
                   )}
-                </Link>
 
-                <button
-                  type="button"
-                  aria-label={`Delete workspace ${ws.workspace_id}`}
-                  onClick={() => onRequestDelete(ws.workspace_id)}
-                  className="mr-1 shrink-0 cursor-pointer rounded p-1 text-ink-muted/70 opacity-75 transition-opacity hover:bg-danger-bg hover:text-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:opacity-0 lg:group-hover:opacity-100"
-                >
-                  <Trash2
-                    className="size-3.5"
-                    strokeWidth={1.6}
-                    aria-hidden="true"
-                  />
-                </button>
+                  <DropdownMenu
+                    open={menuOpen}
+                    onOpenChange={(nextOpen) =>
+                      setOpenMenuId(nextOpen ? ws.workspace_id : null)
+                    }
+                  >
+                    <DropdownMenuTrigger
+                      render={
+                        <button
+                          type="button"
+                          aria-label={`Workspace actions for ${label}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          className={`inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-opacity duration-150 hover:bg-surface/80 hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:absolute lg:inset-y-0 lg:right-0 ${
+                            menuOpen
+                              ? "opacity-100 lg:pointer-events-auto lg:opacity-100"
+                              : "opacity-75 lg:pointer-events-none lg:opacity-0 lg:group-hover:pointer-events-auto lg:group-hover:opacity-100 lg:group-focus-within:pointer-events-auto lg:group-focus-within:opacity-100"
+                          }`}
+                        />
+                      }
+                    >
+                      <MoreHorizontal
+                        className="size-3.5"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      side="right"
+                      align="start"
+                      sideOffset={6}
+                      className="w-44"
+                    >
+                      <DropdownMenuItem
+                        onClick={() => onRequestRename(ws)}
+                        className="cursor-pointer gap-2"
+                      >
+                        <Pencil className="size-3.5" aria-hidden="true" />
+                        Rename
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() =>
+                          onRequestNavigate(`/workspaces/${encodedId}`)
+                        }
+                        className="cursor-pointer gap-2"
+                      >
+                        <Table2 className="size-3.5" aria-hidden="true" />
+                        Open Data
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() =>
+                          onRequestNavigate(`/workspaces/${encodedId}/sql`)
+                        }
+                        className="cursor-pointer gap-2"
+                      >
+                        <Terminal className="size-3.5" aria-hidden="true" />
+                        Open SQL
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => onRequestClearHistory(ws.workspace_id)}
+                        className="cursor-pointer gap-2"
+                      >
+                        <RotateCcw className="size-3.5" aria-hidden="true" />
+                        Clear chat history
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onClick={() => onRequestDelete(ws.workspace_id)}
+                        className="cursor-pointer gap-2 text-danger focus:text-danger"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                        Delete workspace
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               </li>
             );
           })}
@@ -453,7 +569,7 @@ function SidebarList({
                 aria-hidden="true"
               />
               <span
-                className={`absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-surface ${statusDotClass}`}
+                className={`absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-sidebar ${statusDotClass}`}
                 aria-hidden="true"
               />
             </span>
@@ -555,7 +671,12 @@ export function WorkspaceShell({
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<WorkspaceSummary | null>(
+    null,
+  );
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [historyResetEvent, setHistoryResetEvent] =
+    useState<HistoryResetEvent | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [liveMessage, setLiveMessage] = useState("");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -635,6 +756,44 @@ export function WorkspaceShell({
     [refreshAll, router],
   );
 
+  const notifyHistoryCleared = useCallback((workspaceId: string) => {
+    setHistoryResetEvent((prev) => ({
+      workspaceId,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }, []);
+
+  const handleRenamed = useCallback(
+    async (updated: WorkspaceSummary) => {
+      const nextLabel = updated.display_name?.trim() || updated.workspace_id;
+      setWorkspaces((prev) =>
+        prev.map((w) =>
+          w.workspace_id === updated.workspace_id ? updated : w,
+        ),
+      );
+      setLiveMessage(`Renamed workspace to ${nextLabel}.`);
+      await refreshAll();
+    },
+    [refreshAll],
+  );
+
+  const handleClearHistory = useCallback(
+    async (workspaceId: string) => {
+      try {
+        await clearWorkspaceHistory(workspaceId);
+        notifyHistoryCleared(workspaceId);
+        setLiveMessage(`Cleared chat history for ${workspaceId}.`);
+      } catch (err) {
+        setLiveMessage(
+          err instanceof ApiError
+            ? err.detail
+            : `Failed to clear chat history for ${workspaceId}.`,
+        );
+      }
+    },
+    [notifyHistoryCleared],
+  );
+
   const handleDeleted = useCallback(
     async (workspaceId: string) => {
       setLiveMessage(`Deleted workspace ${workspaceId}.`);
@@ -659,12 +818,20 @@ export function WorkspaceShell({
     modelDisplayName,
     sidebarCollapsed,
     sidebarHidden,
+    historyResetEvent,
     setSidebarHidden,
     toggleSidebar,
     openUpload: () => setUploadOpen(true),
     requestDelete: (id) => setDeleteTarget(id),
+    notifyHistoryCleared,
     refreshAll,
   };
+
+  const deleteTargetDisplayName =
+    deleteTarget !== null
+      ? (workspaces.find((w) => w.workspace_id === deleteTarget)
+          ?.display_name ?? null)
+      : null;
 
   return (
     <WorkspaceShellContext.Provider value={contextValue}>
@@ -673,6 +840,9 @@ export function WorkspaceShell({
           viewportLocked ? "h-dvh overflow-hidden" : "min-h-screen"
         }`}
       >
+        {/* Whisper-quiet paper grain overlaid across both canvas and sidebar */}
+        <div aria-hidden="true" className="sp-paper-grain" />
+
         <output aria-live="polite" className="sr-only">
           {liveMessage}
         </output>
@@ -681,7 +851,7 @@ export function WorkspaceShell({
         <aside
           aria-hidden={sidebarHidden || undefined}
           inert={sidebarHidden || undefined}
-          className={`hidden shrink-0 overflow-hidden bg-surface lg:block ${
+          className={`hidden shrink-0 overflow-hidden bg-sidebar lg:block ${
             sidebarHidden
               ? "pointer-events-none w-0 border-r-0"
               : `${sidebarCollapsed ? "w-14" : "w-60"} border-r border-hairline`
@@ -716,6 +886,9 @@ export function WorkspaceShell({
               collapsed={sidebarCollapsed}
               onToggleCollapse={toggleSidebar}
               onOpenUpload={() => setUploadOpen(true)}
+              onRequestRename={(ws) => setRenameTarget(ws)}
+              onRequestNavigate={(href) => router.push(href)}
+              onRequestClearHistory={(id) => void handleClearHistory(id)}
               onRequestDelete={(id) => setDeleteTarget(id)}
               onRefresh={() => void refreshAll()}
             />
@@ -793,7 +966,7 @@ export function WorkspaceShell({
         <Dialog open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
           <DialogContent
             showCloseButton={true}
-            className="top-0 left-0 h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 gap-0 rounded-none border-r border-hairline bg-surface p-0 sm:max-w-xs"
+            className="top-0 left-0 h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 gap-0 rounded-none border-r border-hairline bg-sidebar p-0 sm:max-w-xs"
           >
             <DialogHeader className="border-b border-subtle-border px-4 py-3">
               <DialogTitle className="flex items-center gap-2 font-serif text-[16px] font-medium text-ink">
@@ -821,6 +994,18 @@ export function WorkspaceShell({
                   setMobileMenuOpen(false);
                   setUploadOpen(true);
                 }}
+                onRequestRename={(ws) => {
+                  setMobileMenuOpen(false);
+                  setRenameTarget(ws);
+                }}
+                onRequestNavigate={(href) => {
+                  setMobileMenuOpen(false);
+                  router.push(href);
+                }}
+                onRequestClearHistory={(id) => {
+                  setMobileMenuOpen(false);
+                  void handleClearHistory(id);
+                }}
                 onRequestDelete={(id) => {
                   setMobileMenuOpen(false);
                   setDeleteTarget(id);
@@ -838,8 +1023,18 @@ export function WorkspaceShell({
           onCreated={(ws) => void handleCreated(ws)}
         />
 
+        <RenameWorkspaceDialog
+          workspace={renameTarget}
+          open={renameTarget !== null}
+          onOpenChange={(open) => {
+            if (!open) setRenameTarget(null);
+          }}
+          onRenamed={(updated) => void handleRenamed(updated)}
+        />
+
         <DeleteWorkspaceDialog
           workspaceId={deleteTarget}
+          displayName={deleteTargetDisplayName}
           open={deleteTarget !== null}
           onOpenChange={(open) => {
             if (!open) setDeleteTarget(null);

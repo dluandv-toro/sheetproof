@@ -287,3 +287,36 @@ def test_workspace_id_path_traversal_rejected(tmp_path):
             mgr.open(bad_id)
         with pytest.raises(ValueError):
             mgr.delete(bad_id)
+
+
+def test_workspace_rename_updates_meta_only(tmp_path):
+    shop_dir, _ = _make_sample_shop(tmp_path / "inputs")
+    mgr = workspace.WorkspaceManager(tmp_path / "workspaces")
+    rulebook_text = "# Rulebook nguyên văn\n- Giữ nguyên.\n"
+
+    with mgr.create("raw_id", [shop_dir], rulebook_text=rulebook_text, build_views=False):
+        pass
+
+    ws_dir = mgr.workspace_dir("raw_id")
+    db_before = (ws_dir / "shop.duckdb").read_bytes()
+    rb_before = (ws_dir / "rulebook.md").read_bytes()
+    traps_before = (ws_dir / "traps.json").read_bytes()
+
+    updated = mgr.rename("raw_id", "  Bảng giá 2026  ")
+    assert updated["display_name"] == "Bảng giá 2026"
+    assert updated["workspace_id"] == "raw_id"
+    assert ws_dir.is_dir()
+    assert (ws_dir / "shop.duckdb").read_bytes() == db_before
+    assert (ws_dir / "rulebook.md").read_bytes() == rb_before
+    assert (ws_dir / "traps.json").read_bytes() == traps_before
+
+    with mgr.open("raw_id") as ws_ro:
+        assert ws_ro.meta["display_name"] == "Bảng giá 2026"
+        assert ws_ro.workspace_id == "raw_id"
+
+    for bad_name in ("", "   ", "Line1\nLine2", "Tab\x00Null", "x" * 81):
+        with pytest.raises(ValueError):
+            mgr.rename("raw_id", bad_name)
+
+    with pytest.raises(FileNotFoundError):
+        mgr.rename("missing_ws", "Valid Name")

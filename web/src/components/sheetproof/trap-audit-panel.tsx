@@ -620,39 +620,69 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
     key: "all" | TrapSeverity;
     label: string;
     count: number;
+    dotClass?: string;
+    activeClass: string;
   }> = [
-    { key: "all", label: "All", count: counts.all },
-    { key: "high", label: "Action required", count: counts.high },
-    { key: "warning", label: "Attention", count: counts.warning },
-    { key: "info", label: "Info", count: counts.info },
+    {
+      key: "all",
+      label: "All",
+      count: counts.all,
+      activeClass: "border-brand-accent/45 bg-surface font-medium text-ink",
+    },
+    {
+      key: "high",
+      label: "Action required",
+      count: counts.high,
+      dotClass: "bg-danger",
+      activeClass: "border-danger-border bg-danger-bg/75 font-medium text-ink",
+    },
+    {
+      key: "warning",
+      label: "Attention",
+      count: counts.warning,
+      dotClass: "bg-warning",
+      activeClass:
+        "border-warning-border bg-warning-bg/75 font-medium text-ink",
+    },
+    {
+      key: "info",
+      label: "Info",
+      count: counts.info,
+      dotClass: "bg-info",
+      activeClass: "border-info-border bg-info-bg/75 font-medium text-ink",
+    },
   ];
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-4 text-xs">
-          {filterItems.map((item) => {
-            const active = filter === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setFilter(item.key)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 pb-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  active
-                    ? "border-b-2 border-brand-accent font-medium text-ink"
-                    : "border-b-2 border-transparent text-ink-muted hover:text-ink"
-                }`}
-              >
-                <span>{item.label}</span>
-                <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-                  {formatNumber(item.count)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {filterItems.map((item) => {
+          const active = filter === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setFilter(item.key)}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                active
+                  ? item.activeClass
+                  : "border-hairline bg-surface-subtle/60 text-ink-muted hover:border-brand-accent/30 hover:text-ink"
+              }`}
+            >
+              {item.dotClass && (
+                <span
+                  className={`size-1.5 shrink-0 rounded-full ${item.dotClass}`}
+                  aria-hidden="true"
+                />
+              )}
+              <span>{item.label}</span>
+              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                {formatNumber(item.count)}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {grouped.length === 0 ? (

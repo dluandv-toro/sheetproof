@@ -758,3 +758,43 @@ def test_transcribe_endpoint_mime_limits_and_errors(tmp_path, monkeypatch):
         ).status_code
         == 504
     )
+
+
+def test_patch_rename_workspace(tmp_path):
+    mgr = WorkspaceManager(tmp_path / "workspaces")
+    app = api.create_app(settings=_make_settings(tmp_path), workspace_manager=mgr)
+    client = TestClient(app)
+
+    r_up = _upload_sample(client, workspace_id="banggia_test", rulebook_text=SAMPLE_RULEBOOK)
+    assert r_up.status_code == 201
+    assert r_up.json()["display_name"] is None
+
+    r_patch = client.patch(
+        "/api/workspaces/banggia_test",
+        json={"display_name": "  Bảng giá 2026  "},
+    )
+    assert r_patch.status_code == 200
+    summary = r_patch.json()
+    assert summary["workspace_id"] == "banggia_test"
+    assert summary["display_name"] == "Bảng giá 2026"
+
+    # Reflected in list and detail endpoints while folder/ID/rulebook remain untouched
+    listed = client.get("/api/workspaces").json()["workspaces"]
+    assert listed[0]["workspace_id"] == "banggia_test"
+    assert listed[0]["display_name"] == "Bảng giá 2026"
+
+    detail = client.get("/api/workspaces/banggia_test").json()
+    assert detail["display_name"] == "Bảng giá 2026"
+    assert detail["meta"]["display_name"] == "Bảng giá 2026"
+    assert detail["rulebook"] == SAMPLE_RULEBOOK
+
+    # Read-only SQL still succeeds
+    r_sql = client.post("/api/workspaces/banggia_test/sql", json={"sql": "SELECT count(*) FROM orders"})
+    assert r_sql.status_code == 200
+    assert r_sql.json()["rows"] == [[4]]
+
+    # Validation & errors
+    assert client.patch("/api/workspaces/banggia_test", json={"display_name": "   "}).status_code == 400
+    assert client.patch("/api/workspaces/banggia_test", json={"display_name": "a\nb"}).status_code == 400
+    assert client.patch("/api/workspaces/..bad", json={"display_name": "Nope"}).status_code == 400
+    assert client.patch("/api/workspaces/missing_ws", json={"display_name": "Nope"}).status_code == 404

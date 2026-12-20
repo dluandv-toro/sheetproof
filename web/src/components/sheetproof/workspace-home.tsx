@@ -32,6 +32,7 @@ import {
   DictateWaveformBar,
   useDictate,
 } from "@/components/sheetproof/dictate-button";
+import { HomeAmbientBackdrop } from "@/components/sheetproof/home-ambient-backdrop";
 import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
 import {
   Tooltip,
@@ -143,9 +144,9 @@ const CONTOUR_PATHS = [
 
 function EditorialEyebrow({ label }: { label: string }) {
   return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-hairline bg-warm-tint/70 px-3 py-1 text-[11px] font-medium text-brand-accent">
+    <span className="inline-flex items-center gap-2 text-[11px] font-medium tracking-[0.04em] text-brand-accent/90">
       <span
-        className="size-1.5 rounded-full bg-brand-accent"
+        className="size-1.5 rounded-full bg-brand-accent/80"
         aria-hidden="true"
       />
       {label}
@@ -540,15 +541,17 @@ export function WorkspaceHome() {
           introOpen ? "-translate-y-full" : "translate-y-0"
         }`}
       >
-        {/* Scene 1: Editorial warm canvas with staggered entrance (no grid background) */}
+        {/* Scene 1: Warm parchment/espresso canvas with Home-only ambient contour motion */}
         <section
           ref={chatSceneRef}
           aria-label="Ask questions on your spreadsheet workspace"
           aria-hidden={introOpen || undefined}
           inert={introOpen || undefined}
-          className="h-full w-full overflow-y-auto bg-canvas"
+          className="relative h-full w-full overflow-y-auto overflow-x-hidden bg-canvas"
         >
-          <div className="flex min-h-full flex-col items-center px-4 py-5 sm:px-8">
+          <HomeAmbientBackdrop containerRef={chatSceneRef} />
+
+          <div className="relative z-10 flex min-h-full flex-col items-center px-4 py-5 sm:px-8">
             <div className="h-7 shrink-0" aria-hidden="true" />
             <div className="flex-1" aria-hidden="true" />
 
@@ -647,7 +650,7 @@ export function WorkspaceHome() {
                                   key={ws.workspace_id}
                                   value={ws.workspace_id}
                                 >
-                                  {ws.workspace_id}
+                                  {ws.display_name?.trim() || ws.workspace_id}
                                 </option>
                               ))}
                             </select>
@@ -776,13 +779,6 @@ export function WorkspaceHome() {
                   </>
                 ) : null}
               </motion.div>
-
-              <motion.p
-                variants={fadeUpItem}
-                className="text-center text-[11px] text-ink-muted/80"
-              >
-                Read-only DuckDB 2.0 · Every answer backed by SQL proof.
-              </motion.p>
             </motion.div>
 
             <div className="flex-1" aria-hidden="true" />

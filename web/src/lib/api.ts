@@ -211,6 +211,20 @@ export function createWorkspace(
   });
 }
 
+export function renameWorkspace(
+  workspaceId: string,
+  displayName: string,
+): Promise<WorkspaceSummary> {
+  return requestJson<WorkspaceSummary>(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ display_name: displayName }),
+    },
+  );
+}
+
 export function deleteWorkspace(
   workspaceId: string,
 ): Promise<{ workspace_id: string; deleted: boolean }> {

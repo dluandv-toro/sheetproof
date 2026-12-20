@@ -41,6 +41,19 @@ def _validate_workspace_id(workspace_id: str) -> str:
     return ws_id
 
 
+def _validate_display_name(display_name: str) -> str:
+    if not isinstance(display_name, str):
+        raise ValueError("display_name must be a string")
+    if any(ch in display_name for ch in ("\r", "\n", "\x00")):
+        raise ValueError("display_name must not contain control characters")
+    cleaned = display_name.strip()
+    if not cleaned:
+        raise ValueError("display_name must not be empty")
+    if len(cleaned) > 80:
+        raise ValueError("display_name must be at most 80 characters")
+    return cleaned
+
+
 def _strip_comments_and_mask_strings(sql: str) -> tuple[str, str]:
     """Return `(sql_without_comments, sql_without_comments_and_masked_string_literals)`."""
     no_comments: list[str] = []
@@ -208,6 +221,7 @@ class WorkspaceManager:
     def __init__(self, base_dir: str | Path = "workspaces") -> None:
         self.base_dir = Path(base_dir)
         self._history_lock = threading.Lock()
+        self._meta_lock = threading.Lock()
 
     def workspace_dir(self, workspace_id: str) -> Path:
         return self.base_dir / _validate_workspace_id(workspace_id)
@@ -232,6 +246,26 @@ class WorkspaceManager:
             return False
         shutil.rmtree(ws_dir)
         return True
+
+    def rename(self, workspace_id: str, display_name: str) -> dict[str, Any]:
+        """Update only `meta.json['display_name']` without modifying ID, folder, DB, or rulebook."""
+        ws_id = _validate_workspace_id(workspace_id)
+        cleaned = _validate_display_name(display_name)
+        ws_dir = self.base_dir / ws_id
+        db_path = ws_dir / "shop.duckdb"
+        meta_path = ws_dir / "meta.json"
+        if not db_path.is_file() or not meta_path.is_file():
+            raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
+        with self._meta_lock:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            meta["display_name"] = cleaned
+            tmp_path = ws_dir / "meta.json.tmp"
+            tmp_path.write_text(
+                json.dumps(_json_safe(meta), ensure_ascii=False, allow_nan=False, indent=2),
+                encoding="utf-8",
+            )
+            tmp_path.replace(meta_path)
+        return meta
 
     def _collect_source_files(self, source_paths: str | Path | Iterable[str | Path]) -> list[Path]:
         raw_list = [source_paths] if isinstance(source_paths, (str, Path)) else list(source_paths)

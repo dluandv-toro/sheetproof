@@ -16,17 +16,21 @@ import { ApiError, deleteWorkspace } from "@/lib/api";
 
 export function DeleteWorkspaceDialog({
   workspaceId,
+  displayName,
   open,
   onOpenChange,
   onDeleted,
 }: {
   workspaceId: string | null;
+  displayName?: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDeleted: (workspaceId: string) => void;
 }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const trimmedDisplay = displayName?.trim() || "";
+  const showDisplay = Boolean(trimmedDisplay && trimmedDisplay !== workspaceId);
 
   async function handleConfirm() {
     if (!workspaceId) return;
@@ -69,9 +73,18 @@ export function DeleteWorkspaceDialog({
           </DialogTitle>
           <DialogDescription className="text-ink-muted">
             You are about to permanently delete{" "}
-            <span className="rounded bg-recessed px-1.5 py-0.5 font-mono text-xs font-semibold text-ink">
-              {workspaceId ?? ""}
-            </span>{" "}
+            {showDisplay ? (
+              <>
+                <span className="font-medium text-ink">{trimmedDisplay}</span>{" "}
+                <span className="rounded bg-recessed px-1.5 py-0.5 font-mono text-xs text-ink">
+                  {workspaceId ?? ""}
+                </span>
+              </>
+            ) : (
+              <span className="rounded bg-recessed px-1.5 py-0.5 font-mono text-xs font-semibold text-ink">
+                {workspaceId ?? ""}
+              </span>
+            )}{" "}
             along with its{" "}
             <code className="font-mono text-xs text-ink">shop.duckdb</code>,{" "}
             <code className="font-mono text-xs text-ink">meta.json</code>,{" "}

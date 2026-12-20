@@ -291,7 +291,7 @@ function clampSplitPct(pct: number, containerWidth: number): number {
 export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { workspaces, openUpload } = useWorkspaceShell();
+  const { workspaces, openUpload, historyResetEvent } = useWorkspaceShell();
   const baseId = useId();
   const isComposingRef = useRef(false);
   const didAutoAskRef = useRef(false);
@@ -644,6 +644,17 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     }
   }, [asking, clearingHistory, workspaceId]);
 
+  useEffect(() => {
+    if (!historyResetEvent || historyResetEvent.workspaceId !== workspaceId) {
+      return;
+    }
+    setTurns([]);
+    setSelectedTurnId(null);
+    setProofPaneOpen(false);
+    setMobilePane("chat");
+    setLiveStatus("Chat history cleared.");
+  }, [historyResetEvent, workspaceId]);
+
   const panelToggleButton = (
     <div className="flex items-center gap-1.5">
       {turns.length > 0 && (
@@ -984,10 +995,15 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                   >
                     {(workspaces.length > 0
                       ? workspaces
-                      : [{ workspace_id: ws.workspace_id }]
+                      : [
+                          {
+                            workspace_id: ws.workspace_id,
+                            display_name: ws.display_name,
+                          },
+                        ]
                     ).map((item) => (
                       <option key={item.workspace_id} value={item.workspace_id}>
-                        {item.workspace_id}
+                        {item.display_name?.trim() || item.workspace_id}
                       </option>
                     ))}
                   </select>

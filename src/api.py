@@ -122,6 +122,12 @@ class BuildSemanticRequest(BaseModel):
     as_of_date: str | None = None
 
 
+class RenameWorkspaceRequest(BaseModel):
+    """Request body for updating a workspace's human-readable display name."""
+
+    display_name: str = Field(..., min_length=1, max_length=80)
+
+
 def _validate_ws_id_or_400(workspace_id: str) -> str:
     try:
         return workspace._validate_workspace_id(workspace_id)
@@ -283,6 +289,7 @@ def _serialize_workspace(ws: Workspace) -> dict[str, Any]:
     semantic = ws.meta.get("semantic_layer") or {"has_views": False, "has_debts": False}
     return {
         "workspace_id": ws.workspace_id,
+        "display_name": ws.meta.get("display_name") or None,
         "meta": ws.meta,
         "traps": [t.to_dict() for t in ws.traps],
         "rulebook": ws.rulebook,
@@ -299,6 +306,7 @@ def _summarize_workspace(mgr: WorkspaceManager, ws_id: str) -> dict[str, Any]:
     high_count = sum(1 for t in raw_traps if isinstance(t, dict) and t.get("severity") == "high")
     return {
         "workspace_id": ws_id,
+        "display_name": meta.get("display_name") or None,
         "table_count": len(meta.get("tables") or []),
         "trap_count": len(raw_traps),
         "high_trap_count": high_count,
@@ -551,6 +559,17 @@ def create_app(
                 return _serialize_workspace(ws)
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found") from exc
+
+    @app.patch("/api/workspaces/{workspace_id}")
+    def rename_workspace(workspace_id: str, body: RenameWorkspaceRequest) -> dict[str, Any]:
+        ws_id = _validate_ws_id_or_400(workspace_id)
+        try:
+            mgr.rename(ws_id, body.display_name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found") from exc
+        return _summarize_workspace(mgr, ws_id)
 
     @app.delete("/api/workspaces/{workspace_id}")
     def delete_workspace(workspace_id: str) -> dict[str, Any]:

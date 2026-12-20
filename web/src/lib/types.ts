@@ -115,6 +115,7 @@ export interface ExcludedTableInfo {
 
 export interface WorkspaceMeta {
   workspace_id: string;
+  display_name?: string | null;
   tables: TableProfile[];
   readme: string;
   has_rulebook: boolean;
@@ -127,6 +128,7 @@ export interface WorkspaceMeta {
 
 export interface WorkspaceSummary {
   workspace_id: string;
+  display_name?: string | null;
   table_count: number;
   trap_count: number;
   high_trap_count: number;
@@ -136,6 +138,7 @@ export interface WorkspaceSummary {
 
 export interface WorkspaceDetail {
   workspace_id: string;
+  display_name?: string | null;
   meta: WorkspaceMeta;
   traps: TrapWarning[];
   rulebook: string;

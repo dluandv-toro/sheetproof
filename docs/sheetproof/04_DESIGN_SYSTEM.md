@@ -1,6 +1,6 @@
-# SheetProof — Design System, Frontend Stack & Motion Guardrails (`v3`)
+# SheetProof — Design System, Frontend Stack & Motion Guardrails (`v3.1`)
 
-> Source of truth for the **SheetProof** frontend (`web/`). Every UI session must follow the locked stack, Editorial Warm Cream / Warm Obsidian palettes, typography, English UI microcopy (with native Vietnamese data/IME/dictation support), and motion guardrails defined below.
+> Source of truth for the **SheetProof** frontend (`web/`). Every UI session must follow the locked stack, Warm Parchment / Warm Espresso palettes, paper-grain texture, typography, English UI microcopy (with native Vietnamese data/IME/dictation support), and motion guardrails defined below.
 
 ---
 
@@ -29,39 +29,40 @@ fnm exec --using=default pnpm build
 
 ---
 
-## 2. Aesthetic Direction: Editorial Intelligence (v3.0)
+## 2. Aesthetic Direction: Warm Parchment & Espresso (v3.1)
 
-SheetProof pairs the warmth and restraint of an editorial publication with the rigor of a read-only SQL audit bench:
+SheetProof pairs the warmth and restraint of an editorial ledger with the rigor of a read-only SQL audit bench:
 
-- **No grid backgrounds**: `.bg-ledger-grid` and graph-paper overlays are removed completely in favor of calm flat warm surfaces (`#FAF9F5` Light / `#141413` Dark).
-- **Editorial accents**: Pill-shaped primary CTAs (`rounded-full`, Espresso `#4A281A` Light / Terracotta `#D49573` Dark), subtle warm-tinted eyebrow chips (thin dot + short label), and a whisper-quiet inline topographic contour SVG motif on the Home intro stage (`#how-it-works`).
+- **Tactile paper grain**: A whisper-quiet `.sp-paper-grain` SVG noise overlay (`opacity: 0.025` Light / `0.032` Dark, `pointer-events: none`, `z-35`) sits across both canvas and sidebar without blocking interactions. No graph-paper grid overlays or 4-pointed star sparkles.
+- **Restrained editorial cues**: Non-pill eyebrows (tiny dot + tracked label, zero border/fill pill), flat `rounded-md` filter chips and schema dtype badges, pill primary CTAs (`rounded-full`), and two thin corner topographic contour clusters reserved exclusively for Home `/`.
 - **Two first-class modes**:
-  - **Light Mode — Warm Cream** (CreditLens-inspired paper & espresso tones)
-  - **Dark Mode — Warm Obsidian** (Anthropic-inspired obsidian & terracotta tones)
+  - **Light Mode — Warm Parchment** (`#F6F2E9` canvas, `#F0EAE0` sidebar, `#FCFAF6` surface)
+  - **Dark Mode — Warm Espresso** (`#1C1916` canvas, `#171512` sidebar, `#24211D` surface)
 - **Strict visual honesty**: No purple SaaS gradients, no glassmorphic blur soup, no fake streaming tokens, and no hidden hover-only trap warnings.
 
 ---
 
-## 3. Color Tokens & Verified WCAG Contrast (`>= 5.8:1`)
+## 3. Color Tokens & Verified WCAG Contrast (`>= 5.2:1`)
 
 All tokens live in `web/src/app/globals.css` (`:root` and `.dark`) and drive Tailwind utilities, CodeMirror 6 (`--cm-*`), and thin warm scrollbars (`--scrollbar-*`).
 
-| Role | CSS Token | Light (Warm Cream) | Dark (Warm Obsidian) | Light / Dark Contrast |
+| Role | CSS Token | Light (Warm Parchment) | Dark (Warm Espresso) | Light / Dark Contrast |
 | :--- | :--- | :--- | :--- | :--- |
-| **Canvas** | `--bg-canvas` | `#FAF9F5` | `#141413` | — |
-| **Surface** | `--bg-surface` | `#FFFFFF` | `#1C1C1A` | — |
-| **Surface Subtle** | `--bg-surface-subtle` | `#F6F4EE` | `#181816` | — |
-| **Recessed** | `--bg-recessed` | `#F2EDE4` | `#232220` | — |
-| **Warm Tint** | `--bg-warm-tint` | `#F7EAE0` | `#27221E` | — |
-| **Primary Ink** | `--ink-primary` | `#141413` | `#F2F0EA` | `17.5:1` / `16.2:1` |
-| **Muted Ink** | `--ink-muted` | `#5C5852` | `#A39E95` | `6.7:1` / `6.9:1` |
-| **Hairline Border** | `--border-hairline` | `#E4DFD6` | `#2E2D2A` | — |
-| **Subtle Border** | `--border-subtle` | `#EEEAE2` | `#252421` | — |
-| **Brand Accent (CTA)** | `--brand-accent` | `#4A281A` (fg `#FAF9F5`) | `#D49573` (fg `#141413`) | `12.4:1` / `7.3:1` |
-| **Verified** | `--status-verified` | `#1E6B52` (fg `#FFFFFF`, bg `#EDF7F2`) | `#6BB597` (fg `#0D1A15`, bg `#15261F`) | `6.4:1` / `7.4:1` |
-| **Warning** | `--status-warning` | `#9A4A10` (bg `#FEF6EA`, border `#F2D5A7`) | `#EAB668` (bg `#271F14`, border `#523E1E`) | `5.8:1` / `8.8:1` |
-| **Danger** | `--status-danger` | `#A82424` (fg `#FFFFFF`, bg `#FDF2F1`) | `#E5807A` (fg `#1F0C0B`, bg `#2B1918`) | `6.5:1` / `6.1:1` |
-| **Info** | `--status-info` | `#2C5282` (bg `#EEF4FA`, border `#C5D8ED`) | `#8BB3DE` (bg `#17202B`, border `#293D54`) | `7.2:1` / `7.5:1` |
+| **Canvas** | `--bg-canvas` | `#F6F2E9` | `#1C1916` | — |
+| **Sidebar** | `--bg-sidebar` | `#F0EAE0` | `#171512` | — |
+| **Surface** | `--bg-surface` | `#FCFAF6` | `#24211D` | — |
+| **Surface Subtle** | `--bg-surface-subtle` | `#F3EEE4` | `#201D1A` | — |
+| **Recessed** | `--bg-recessed` | `#EAE3D7` | `#2D2924` | — |
+| **Warm Tint** | `--bg-warm-tint` | `#F4E7DC` | `#2F2620` | — |
+| **Primary Ink** | `--ink-primary` | `#1F1B18` | `#F2ECE3` | `15.8:1` / `13.6:1` |
+| **Muted Ink** | `--ink-muted` | `#665E55` | `#A39A90` | `5.9:1` / `6.0:1` |
+| **Hairline Border** | `--border-hairline` | `#E2DAD0` | `#35302A` | — |
+| **Subtle Border** | `--border-subtle` | `#EAE3DA` | `#2C2722` | — |
+| **Brand Accent (Terracotta)** | `--brand-accent` | `#9A4A2E` (fg `#FCFAF6`) | `#D68A67` (fg `#1C1916`) | `6.0:1` / `6.0:1` |
+| **Verified / Run (Moss/Olive)** | `--status-verified` | `#566B54` (fg `#FFFFFF`, bg `#EEF2EC`) | `#7E9A7A` (fg `#141913`, bg `#1E261D`) | `5.8:1` / `5.8:1` |
+| **Warning** | `--status-warning` | `#9A5216` (bg `#FBF3E6`, border `#E9CFA8`) | `#E4B168` (bg `#2A2217`, border `#534024`) | `5.6:1` / `8.1:1` |
+| **Danger** | `--status-danger` | `#A5322A` (fg `#FFFFFF`, bg `#FBEDEB`) | `#E28078` (fg `#1F0E0D`, bg `#2D1C1B`) | `6.0:1` / `5.9:1` |
+| **Info** | `--status-info` | `#375A7F` (bg `#EDF2F7`, border `#C6D6E6`) | `#8BB0D6` (bg `#1B222B`, border `#2E3F54`) | `6.9:1` / `7.2:1` |
 
 ---
 
@@ -103,6 +104,7 @@ All animation tokens live in `web/src/lib/motion.ts` (`EDITORIAL_EASE = [0.22, 1
 
 ### Approved Motion
 - Shared `layoutId` pills/underlines: `Ask | Data | SQL` topbar pill, `Data Traps | Rulebook | Schema` underline, `SQL Proof | Consensus & Rules` underline, and `Fast | Deep` mode toggle pills.
+- Home-only ambient backdrop (`HomeAmbientBackdrop`): two thin corner contour SVG clusters (top-right, bottom-left) with `pathLength: 0 → 1` draw, slow breathing drift (`18–24s`), zero-rerender desktop mouse parallax (`useMotionValue` + `useSpring`, `±8px`), and a subtle drifting Terracotta/Moss composer glow. Data / Ask / SQL screens stay ambient-static.
 - Home Scene 1 staggered entrance (`opacity` + `y: 10 → 0`).
 - Home Scene 2 (`#how-it-works`) 6-curve topographic contour SVG `pathLength: 0 → 1` draw, staggered cards, and static benchmark KPI count-up (`<10ms`, `3,000`, `100%`, `0`).
 - Subtle `.sp-step-shimmer` text sheen on the honest waiting step while waiting for LLM responses (paused under reduced motion).
