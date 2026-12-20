@@ -58,6 +58,45 @@ describe("parseAnswer & formatters (8 sqlexec.to_answer() types)", () => {
     }
   });
 
+  it("syncs table columns/rows with winning_proof when alias names differ", () => {
+    const raw = {
+      columns: ["thang", "tong_don_gia"],
+      rows: [
+        ["2025-01", 1200000],
+        ["2025-02", 2400000],
+        ["2025-03", 3100000],
+      ],
+    };
+    const synced = parseAnswer(raw, "table", {
+      columns: ["Tháng", "Tổng đơn giá"],
+      rows: [
+        ["2025-01", 1200000],
+        ["2025-02", 2400000],
+      ],
+      total_rows_returned: 19,
+    });
+    assert.equal(synced.kind, "table");
+    if (synced.kind !== "table") return;
+    assert.deepEqual(synced.columns, ["Tháng", "Tổng đơn giá"]);
+    assert.equal(synced.rows.length, 2);
+    assert.equal(synced.rowCount, 19);
+    assert.equal(
+      formatChatTableSummary(synced).colPreview,
+      "Tháng, Tổng đơn giá",
+    );
+
+    // Falls back to raw columns when proof column count mismatches
+    const fallback = parseAnswer(raw, "table", {
+      columns: ["Chỉ 1 cột"],
+      total_rows_returned: 3,
+    });
+    assert.equal(fallback.kind, "table");
+    if (fallback.kind !== "table") return;
+    assert.deepEqual(fallback.columns, ["thang", "tong_don_gia"]);
+    assert.equal(fallback.rows.length, 3);
+    assert.equal(fallback.rowCount, 3);
+  });
+
   it("handles empty table dict safely", () => {
     const parsed = parseAnswer({ columns: ["Tháng", "Tổng"], rows: [] });
     assert.equal(parsed.kind, "table");

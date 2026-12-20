@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ChatMiniTable } from "@/components/sheetproof/chat-mini-table";
 import { ProofInspector } from "@/components/sheetproof/proof-inspector";
 import { ResponseStatusBadge } from "@/components/sheetproof/status-badge";
 import { useWorkspaceShell } from "@/components/sheetproof/workspace-shell";
@@ -69,7 +70,13 @@ interface ChatTurn {
   error?: string;
 }
 
-function ChatAnswerPreview({ response }: { response: ProofResponse }) {
+function ChatAnswerPreview({
+  response,
+  onOpenProof,
+}: {
+  response: ProofResponse;
+  onOpenProof?: () => void;
+}) {
   const parsed = parseAnswer(
     response.answer,
     inferAnswerTypeHint(response),
@@ -91,14 +98,22 @@ function ChatAnswerPreview({ response }: { response: ProofResponse }) {
     const { rowCountText, colCountText, colPreview } =
       formatChatTableSummary(parsed);
     return (
-      <p className="text-sm leading-relaxed text-ink">
-        Bảng kết quả gồm{" "}
-        <strong className="font-semibold text-ink tabular-nums">
-          {rowCountText}
-        </strong>{" "}
-        ({colCountText}
-        {colPreview ? `: ${colPreview}` : ""}) — xem bên phải.
-      </p>
+      <div className="space-y-2">
+        <p className="text-sm leading-relaxed text-ink">
+          Bảng kết quả gồm{" "}
+          <strong className="font-semibold text-ink tabular-nums">
+            {rowCountText}
+          </strong>{" "}
+          ({colCountText}
+          {colPreview ? `: ${colPreview}` : ""}):
+        </p>
+        <ChatMiniTable
+          columns={parsed.columns}
+          rows={parsed.rows}
+          rowCount={parsed.rowCount}
+          onOpenProof={onOpenProof}
+        />
+      </div>
     );
   }
 
@@ -551,7 +566,19 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                   </p>
                 )}
 
-                {resp && <ChatAnswerPreview response={resp} />}
+                {resp && (
+                  <ChatAnswerPreview
+                    response={resp}
+                    onOpenProof={() => {
+                      setSelectedTurnId(turn.id);
+                      setProofPaneOpen(true);
+                      if (resp.status === "abstain")
+                        setInspectorTab("consensus");
+                      else setInspectorTab("proof");
+                      setMobilePane("inspector");
+                    }}
+                  />
+                )}
 
                 {resp && (
                   <button

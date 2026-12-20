@@ -130,15 +130,37 @@ export function parseAnswer(
 
   // Exact `sqlexec.to_answer("table", names, rows)` shape: { columns, rows }
   if (isSqlTableDict(raw)) {
-    const columns = raw.columns.map((c) => formatPrimitiveSafe(c));
-    const rows = raw.rows.map((r) => (Array.isArray(r) ? r : [r]));
+    const rawColumns = raw.columns.map((c) => formatPrimitiveSafe(c));
+    const rawRows = raw.rows.map((r) => (Array.isArray(r) ? r : [r]));
+
+    const proofColumns =
+      Array.isArray(proof?.columns) &&
+      proof.columns.length > 0 &&
+      proof.columns.length === rawColumns.length
+        ? proof.columns
+        : null;
+
+    const columns = proofColumns
+      ? proofColumns.map((c) => formatPrimitiveSafe(c))
+      : rawColumns;
+
+    const proofRows =
+      proofColumns &&
+      Array.isArray(proof?.rows) &&
+      proof.rows.length > 0 &&
+      proof.rows.every((r) => Array.isArray(r) && r.length === columns.length)
+        ? proof.rows
+        : null;
+
+    const rows = proofRows ?? rawRows;
     const colCount =
       columns.length > 0 ? columns.length : (rows[0]?.length ?? 0);
+    const baseRowCount = Math.max(rawRows.length, rows.length);
     const rowCount =
       typeof proof?.total_rows_returned === "number" &&
-      proof.total_rows_returned >= rows.length
+      proof.total_rows_returned >= baseRowCount
         ? proof.total_rows_returned
-        : rows.length;
+        : baseRowCount;
     return {
       kind: "table",
       columns,

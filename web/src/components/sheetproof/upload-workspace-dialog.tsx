@@ -2,13 +2,14 @@
 
 import {
   AlertTriangle,
-  Calendar,
+  CalendarDays,
+  ChevronDown,
   CornerDownLeft,
   FileSpreadsheet,
   FileText,
-  HelpCircle,
+  Info,
   Loader2,
-  SlidersHorizontal,
+  Plus,
   Upload,
   X,
 } from "lucide-react";
@@ -23,32 +24,48 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { ApiError, createWorkspace } from "@/lib/api";
 import type { WorkspaceDetail } from "@/lib/types";
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const ALLOWED_DATA_EXTS = new Set([
-  ".xlsx",
-  ".csv",
-  ".db",
-  ".sqlite",
-  ".sqlite3",
-  ".md",
-]);
+const TABULAR_EXTS = new Set([".xlsx", ".csv", ".db", ".sqlite", ".sqlite3"]);
+const SUPPORTED_EXTS = new Set([...TABULAR_EXTS, ".md", ".txt"]);
 
-type OptionPanel = "rulebook" | "calendar" | "advanced" | null;
+type FileRole = "data" | "rulebook" | "calendar" | "readme";
+
+const ROLE_META: Record<
+  FileRole,
+  { label: string; badgeClass: string; order: number }
+> = {
+  data: {
+    label: "Dữ liệu",
+    badgeClass: "bg-verified-bg/70 text-verified border-verified/25",
+    order: 0,
+  },
+  rulebook: {
+    label: "Rulebook",
+    badgeClass: "bg-recessed/75 text-ink border-hairline",
+    order: 1,
+  },
+  calendar: {
+    label: "Lịch ngày lễ",
+    badgeClass: "bg-recessed/75 text-ink border-hairline",
+    order: 2,
+  },
+  readme: {
+    label: "Tài liệu sổ",
+    badgeClass: "bg-[#fafaf8] text-ink-muted border-subtle-border",
+    order: 3,
+  },
+};
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2).replace(".", ",")} MB`;
 }
 
 function getExt(name: string): string {
@@ -56,29 +73,35 @@ function getExt(name: string): string {
   return idx >= 0 ? name.slice(idx).toLowerCase() : "";
 }
 
-function InfoHelp({ label, content }: { label: string; content: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            type="button"
-            aria-label={label}
-            className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted/70 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        }
-      >
-        <HelpCircle
-          className="size-3.5"
-          strokeWidth={1.75}
-          aria-hidden="true"
-        />
-      </TooltipTrigger>
-      <TooltipContent side="top" className="max-w-xs leading-relaxed">
-        {content}
-      </TooltipContent>
-    </Tooltip>
-  );
+function classifyFileRole(file: File): FileRole | null {
+  const lower = file.name.toLowerCase();
+  const ext = getExt(lower);
+  if (!SUPPORTED_EXTS.has(ext)) return null;
+  if (ext === ".csv" && lower.startsWith("calendar")) return "calendar";
+  if (ext === ".txt" || (ext === ".md" && lower.includes("rulebook"))) {
+    return "rulebook";
+  }
+  if (ext === ".md") return "readme";
+  return "data";
+}
+
+function slugifyWorkspaceId(fileName: string): string {
+  const dotIdx = fileName.lastIndexOf(".");
+  const stem = dotIdx > 0 ? fileName.slice(0, dotIdx) : fileName;
+  const ascii = stem
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  const trimmed = ascii.slice(0, 64).replace(/_+$/g, "");
+  if (!trimmed) return "";
+  return /^[a-z0-9]/.test(trimmed) ? trimmed : `s_${trimmed}`.slice(0, 64);
+}
+
+function fileKey(file: File): string {
+  return `${file.name}::${file.size}::${file.lastModified}`;
 }
 
 export function UploadWorkspaceDialog({
@@ -93,20 +116,23 @@ export function UploadWorkspaceDialog({
   onCreated: (ws: WorkspaceDetail) => void;
 }) {
   const baseId = useId();
-  const dataInputRef = useRef<HTMLInputElement>(null);
-  const rbInputRef = useRef<HTMLInputElement>(null);
-  const calInputRef = useRef<HTMLInputElement>(null);
+  const dropInputRef = useRef<HTMLInputElement>(null);
 
-  const [files, setFiles] = useState<File[]>([]);
-  const [workspaceId, setWorkspaceId] = useState("");
-  const [rulebookMode, setRulebookMode] = useState<"file" | "text">("file");
+  const [dataFiles, setDataFiles] = useState<File[]>([]);
+  const [readmeFiles, setReadmeFiles] = useState<File[]>([]);
   const [rulebookFile, setRulebookFile] = useState<File | null>(null);
-  const [rulebookText, setRulebookText] = useState("");
   const [calendarFile, setCalendarFile] = useState<File | null>(null);
+  const [showRulebookPaste, setShowRulebookPaste] = useState(false);
+  const [rulebookText, setRulebookText] = useState("");
+  const [dropNotices, setDropNotices] = useState<string[]>([]);
+
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [wsIdManuallyEdited, setWsIdManuallyEdited] = useState(false);
+
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [asOfDate, setAsOfDate] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [buildViews, setBuildViews] = useState(false);
-  const [activePanel, setActivePanel] = useState<OptionPanel>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -114,16 +140,30 @@ export function UploadWorkspaceDialog({
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const totalBytes =
-    files.reduce((sum, f) => sum + f.size, 0) +
-    (rulebookMode === "file" && rulebookFile ? rulebookFile.size : 0) +
-    (calendarFile ? calendarFile.size : 0);
+  const effectiveRulebookText = rulebookFile ? "" : rulebookText;
+  const allEntries: Array<{ role: FileRole; file: File; index: number }> = [
+    ...dataFiles.map((file, index) => ({ role: "data" as const, file, index })),
+    ...(rulebookFile
+      ? [{ role: "rulebook" as const, file: rulebookFile, index: 0 }]
+      : []),
+    ...(calendarFile
+      ? [{ role: "calendar" as const, file: calendarFile, index: 0 }]
+      : []),
+    ...readmeFiles.map((file, index) => ({
+      role: "readme" as const,
+      file,
+      index,
+    })),
+  ];
 
-  const hasTabular = files.some((f) => {
-    const ext = getExt(f.name);
-    return ext !== ".md" && ALLOWED_DATA_EXTS.has(ext);
-  });
+  const totalFileCount = allEntries.length;
+  const totalBytes = allEntries.reduce(
+    (sum, entry) => sum + entry.file.size,
+    0,
+  );
+  const exceedsSizeLimit = totalBytes > MAX_UPLOAD_BYTES;
 
+  const hasTabular = dataFiles.some((f) => TABULAR_EXTS.has(getExt(f.name)));
   const wsIdTrimmed = workspaceId.trim();
   const wsIdError =
     wsIdTrimmed.length > 0 &&
@@ -131,36 +171,94 @@ export function UploadWorkspaceDialog({
       ? "Mã sổ chỉ gồm chữ, số, '.', '-', '_' (tối đa 64 ký tự, không chứa '..')."
       : null;
 
-  const filesError =
-    files.length === 0
-      ? "Vui lòng chọn ít nhất một file dữ liệu (.xlsx, .csv, .sqlite)."
-      : !hasTabular
-        ? "Cần ít nhất một file bảng dữ liệu (.xlsx, .csv, .db, .sqlite, .sqlite3)."
-        : totalBytes > MAX_UPLOAD_BYTES
-          ? `Tổng dung lượng ${formatBytes(totalBytes)} vượt giới hạn 50 MB.`
-          : null;
+  const filesError = !hasTabular
+    ? "Cần ít nhất một file dữ liệu (.xlsx, .csv, .db, .sqlite)."
+    : exceedsSizeLimit
+      ? `Tổng dung lượng ${formatBytes(totalBytes)} vượt giới hạn 50 MB.`
+      : null;
 
   const showFilesError = Boolean((submitted || touched.files) && filesError);
   const showWsIdError = Boolean(
     (submitted || touched.workspaceId) && wsIdError,
   );
 
-  const hasRulebook = Boolean(
-    (rulebookMode === "file" && rulebookFile) ||
-      (rulebookMode === "text" && rulebookText.trim()),
-  );
-  const hasCalendar = Boolean(asOfDate.trim() || calendarFile);
-  const hasAdvanced = overwrite || buildViews;
+  function ingestIncomingFiles(incoming: FileList | File[]) {
+    const list = Array.from(incoming);
+    if (list.length === 0) return;
 
-  function togglePanel(panel: Exclude<OptionPanel, null>) {
-    setActivePanel((prev) => (prev === panel ? null : panel));
+    const nextData = [...dataFiles];
+    const nextReadmes = [...readmeFiles];
+    const existingDataKeys = new Set(nextData.map(fileKey));
+    const existingReadmeKeys = new Set(nextReadmes.map(fileKey));
+    let nextRulebook = rulebookFile;
+    let nextCalendar = calendarFile;
+    let firstAddedDataFile: File | null = null;
+    const notices: string[] = [];
+
+    for (const file of list) {
+      const role = classifyFileRole(file);
+      if (!role) {
+        notices.push(`Đã bỏ qua định dạng không hỗ trợ: ${file.name}`);
+        continue;
+      }
+      if (role === "data") {
+        const key = fileKey(file);
+        if (!existingDataKeys.has(key)) {
+          existingDataKeys.add(key);
+          nextData.push(file);
+          if (!firstAddedDataFile) firstAddedDataFile = file;
+        }
+      } else if (role === "readme") {
+        const key = fileKey(file);
+        if (!existingReadmeKeys.has(key)) {
+          existingReadmeKeys.add(key);
+          nextReadmes.push(file);
+        }
+      } else if (role === "rulebook") {
+        if (nextRulebook && nextRulebook.name !== file.name) {
+          notices.push(
+            `Chỉ hỗ trợ 1 file Rulebook — đã giữ file mới nhất: ${file.name}`,
+          );
+        }
+        nextRulebook = file;
+      } else if (role === "calendar") {
+        if (nextCalendar && nextCalendar.name !== file.name) {
+          notices.push(
+            `Chỉ hỗ trợ 1 file Lịch ngày lễ — đã giữ file mới nhất: ${file.name}`,
+          );
+        }
+        nextCalendar = file;
+      }
+    }
+
+    setDataFiles(nextData);
+    setReadmeFiles(nextReadmes);
+    setRulebookFile(nextRulebook);
+    if (nextRulebook) {
+      setShowRulebookPaste(false);
+    }
+    setCalendarFile(nextCalendar);
+    setDropNotices(notices);
+    setTouched((prev) => ({ ...prev, files: true }));
+    setServerError(null);
+
+    if (!wsIdManuallyEdited && !workspaceId.trim() && firstAddedDataFile) {
+      const suggested = slugifyWorkspaceId(firstAddedDataFile.name);
+      if (suggested) setWorkspaceId(suggested);
+    }
   }
 
-  function addFiles(incoming: FileList | File[]) {
-    const next = Array.from(incoming);
-    if (next.length === 0) return;
-    setFiles((prev) => [...prev, ...next]);
-    setTouched((prev) => ({ ...prev, files: true }));
+  function removeEntry(role: FileRole, index: number) {
+    if (role === "data") {
+      setDataFiles((prev) => prev.filter((_, i) => i !== index));
+    } else if (role === "readme") {
+      setReadmeFiles((prev) => prev.filter((_, i) => i !== index));
+    } else if (role === "rulebook") {
+      setRulebookFile(null);
+    } else if (role === "calendar") {
+      setCalendarFile(null);
+    }
+    setDropNotices([]);
     setServerError(null);
   }
 
@@ -168,27 +266,28 @@ export function UploadWorkspaceDialog({
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files?.length) {
-      addFiles(e.dataTransfer.files);
+      ingestIncomingFiles(e.dataTransfer.files);
     }
   }
 
   function resetForm() {
-    setFiles([]);
-    setWorkspaceId("");
-    setRulebookMode("file");
+    setDataFiles([]);
+    setReadmeFiles([]);
     setRulebookFile(null);
-    setRulebookText("");
     setCalendarFile(null);
+    setShowRulebookPaste(false);
+    setRulebookText("");
+    setDropNotices([]);
+    setWorkspaceId("");
+    setWsIdManuallyEdited(false);
+    setAdvancedOpen(false);
     setAsOfDate("");
     setOverwrite(false);
     setBuildViews(false);
-    setActivePanel(null);
     setTouched({});
     setSubmitted(false);
     setServerError(null);
-    if (dataInputRef.current) dataInputRef.current.value = "";
-    if (rbInputRef.current) rbInputRef.current.value = "";
-    if (calInputRef.current) calInputRef.current.value = "";
+    if (dropInputRef.current) dropInputRef.current.value = "";
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -199,16 +298,19 @@ export function UploadWorkspaceDialog({
     if (filesError || wsIdError) return;
 
     const fd = new FormData();
-    for (const f of files) {
+    for (const f of dataFiles) {
+      fd.append("files", f);
+    }
+    for (const f of readmeFiles) {
       fd.append("files", f);
     }
     if (wsIdTrimmed) {
       fd.append("workspace_id", wsIdTrimmed);
     }
-    if (rulebookMode === "file" && rulebookFile) {
+    if (rulebookFile) {
       fd.append("rulebook_file", rulebookFile);
-    } else if (rulebookMode === "text" && rulebookText.trim()) {
-      fd.append("rulebook_text", rulebookText);
+    } else if (effectiveRulebookText.trim()) {
+      fd.append("rulebook_text", effectiveRulebookText);
     }
     if (calendarFile) {
       fd.append("calendar_file", calendarFile);
@@ -247,20 +349,20 @@ export function UploadWorkspaceDialog({
         }
       }}
     >
-      {/* Dub.co–inspired clean compact modal */}
-      <DialogContent className="max-h-[88vh] gap-0 overflow-hidden border-hairline bg-surface p-0 sm:max-w-lg">
+      {/* Vercel / Linear–style unified import dialog */}
+      <DialogContent className="max-h-[90vh] gap-0 overflow-hidden border-hairline bg-surface p-0 sm:max-w-lg">
         <DialogHeader className="border-b border-subtle-border px-5 py-4">
           <DialogTitle className="text-base font-semibold text-ink">
             Tải sổ dữ liệu mới
           </DialogTitle>
           <DialogDescription className="text-xs text-ink-muted">
-            Hỗ trợ Excel (.xlsx), CSV và SQLite — tự động kiểm tra lỗi dữ liệu
-            sau khi tải lên.
+            Thả cùng lúc file bán hàng, rulebook hoặc lịch ngày lễ — hệ thống tự
+            nhận diện vai trò.
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col" noValidate>
-          <div className="max-h-[60vh] space-y-4 overflow-y-auto px-5 py-4">
+          <div className="max-h-[64vh] space-y-5 overflow-y-auto px-5 py-4">
             {serverError && (
               <Alert className="border-danger-border bg-danger-bg text-danger">
                 <AlertTriangle
@@ -275,93 +377,116 @@ export function UploadWorkspaceDialog({
               </Alert>
             )}
 
-            {/* Data files */}
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5">
-                <label
-                  htmlFor={`${baseId}-files`}
-                  className="text-sm font-medium text-ink"
-                >
-                  File dữ liệu <span className="text-danger">*</span>
-                </label>
-                <InfoHelp
-                  label="Thông tin định dạng file"
-                  content="Chấp nhận .xlsx, .csv, .sqlite, .db (kèm README.md nếu có). Có thể chọn nhiều file, tối đa 50 MB."
-                />
-              </div>
-
+            {/* Unified Smart Import Dropzone */}
+            <div className="space-y-2">
               <button
                 type="button"
-                onClick={() => dataInputRef.current?.click()}
+                onClick={() => dropInputRef.current?.click()}
                 onDragOver={(e) => {
                   e.preventDefault();
                   setIsDragging(true);
                 }}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handleDrop}
-                className={`flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-dashed px-4 py-4 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-4 py-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   showFilesError
-                    ? "border-danger bg-danger-bg/50"
+                    ? "border-danger bg-danger-bg/40"
                     : isDragging
                       ? "border-verified bg-verified-bg/60"
-                      : "border-hairline bg-[#fafaf8] hover:bg-recessed/55"
+                      : "border-hairline bg-[#fafaf8] hover:border-ink/25 hover:bg-recessed/40"
                 }`}
               >
                 <Upload
-                  className="size-4 shrink-0 text-ink-muted"
-                  strokeWidth={1.75}
+                  className="size-5 text-ink-muted"
+                  strokeWidth={1.65}
                   aria-hidden="true"
                 />
-                <span className="text-xs font-medium text-ink">
+                <span className="text-sm font-medium text-ink">
                   Kéo thả file vào đây hoặc nhấn để chọn
+                </span>
+                <span className="text-[11px] text-ink-muted">
+                  .xlsx · .csv · .sqlite / .db · rulebook.md · calendar.csv (tối
+                  đa 50 MB)
                 </span>
               </button>
 
               <input
-                ref={dataInputRef}
-                id={`${baseId}-files`}
+                ref={dropInputRef}
+                id={`${baseId}-smart-files`}
                 type="file"
                 multiple
-                accept=".xlsx,.csv,.db,.sqlite,.sqlite3,.md"
+                accept=".xlsx,.csv,.db,.sqlite,.sqlite3,.md,.txt"
                 className="sr-only"
                 aria-invalid={showFilesError}
                 onChange={(e) => {
-                  if (e.target.files) addFiles(e.target.files);
+                  if (e.target.files) ingestIncomingFiles(e.target.files);
                   e.target.value = "";
                 }}
               />
 
-              {files.length > 0 && (
-                <ul className="max-h-28 space-y-1 overflow-y-auto rounded-md border border-subtle-border bg-[#fafaf8] p-2">
-                  {files.map((f, idx) => (
-                    <li
-                      key={`${f.name}-${f.size}-${idx}`}
-                      className="flex items-center justify-between gap-2 text-xs"
-                    >
-                      <span className="flex min-w-0 items-center gap-1.5 text-ink">
-                        <FileSpreadsheet
-                          className="size-3.5 shrink-0 text-verified"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate font-mono">{f.name}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2 text-ink-muted tabular-nums">
-                        <span>{formatBytes(f.size)}</span>
-                        <button
-                          type="button"
-                          aria-label={`Bỏ file ${f.name}`}
-                          onClick={() =>
-                            setFiles((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="cursor-pointer rounded p-0.5 text-ink-muted hover:bg-recessed hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <X className="size-3.5" aria-hidden="true" />
-                        </button>
-                      </span>
-                    </li>
-                  ))}
+              {allEntries.length > 0 && (
+                <ul className="divide-y divide-subtle-border border-y border-subtle-border">
+                  {allEntries.map((entry) => {
+                    const meta = ROLE_META[entry.role];
+                    const RoleIcon =
+                      entry.role === "data"
+                        ? FileSpreadsheet
+                        : entry.role === "calendar"
+                          ? CalendarDays
+                          : FileText;
+                    return (
+                      <li
+                        key={`${entry.role}-${entry.file.name}-${entry.file.size}-${entry.index}`}
+                        className="flex items-center justify-between gap-3 py-2 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <RoleIcon
+                            className={`size-3.5 shrink-0 ${
+                              entry.role === "data"
+                                ? "text-verified"
+                                : "text-ink-muted"
+                            }`}
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate font-mono text-ink">
+                            {entry.file.name}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none ${meta.badgeClass}`}
+                          >
+                            {meta.label}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2 text-ink-muted tabular-nums">
+                          <span>{formatBytes(entry.file.size)}</span>
+                          <button
+                            type="button"
+                            aria-label={`Bỏ file ${entry.file.name}`}
+                            onClick={() => removeEntry(entry.role, entry.index)}
+                            className="cursor-pointer rounded p-0.5 text-ink-muted transition-colors hover:bg-recessed hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <X className="size-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
+              )}
+
+              {dropNotices.length > 0 && (
+                <div className="space-y-1 text-[11px] text-warning">
+                  {dropNotices.map((msg) => (
+                    <p key={msg} className="flex items-start gap-1.5">
+                      <Info
+                        className="mt-0.5 size-3 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{msg}</span>
+                    </p>
+                  ))}
+                </div>
               )}
 
               {showFilesError && (
@@ -373,39 +498,70 @@ export function UploadWorkspaceDialog({
                   {filesError}
                 </p>
               )}
+
+              {/* Inline Rulebook text toggle (mutually exclusive with rulebook_file) */}
+              {!rulebookFile ? (
+                <div className="pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowRulebookPaste((prev) => !prev)}
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {showRulebookPaste ? (
+                      <>
+                        <X className="size-3" aria-hidden="true" />
+                        <span>Ẩn ô dán Rulebook</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="size-3" aria-hidden="true" />
+                        <span>Dán nội dung Rulebook</span>
+                      </>
+                    )}
+                  </button>
+
+                  {showRulebookPaste && (
+                    <Textarea
+                      id={`${baseId}-rb-text`}
+                      value={rulebookText}
+                      onChange={(e) => setRulebookText(e.target.value)}
+                      rows={3}
+                      placeholder="# Quy tắc nghiệp vụ&#10;- Chỉ tính đơn Hoàn thành."
+                      className="mt-2 bg-surface font-mono text-xs"
+                    />
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] text-ink-muted">
+                  Đã nhận file Rulebook ({rulebookFile.name}) — bỏ file nếu muốn
+                  dán nội dung trực tiếp.
+                </p>
+              )}
             </div>
 
             {/* Workspace ID */}
             <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5">
-                <label
-                  htmlFor={`${baseId}-ws-id`}
-                  className="text-sm font-medium text-ink"
-                >
-                  Tên sổ{" "}
-                  <span className="text-ink-muted font-normal">(tùy chọn)</span>
-                </label>
-                <InfoHelp
-                  label="Quy tắc đặt tên sổ"
-                  content="Để trống để hệ thống tự đặt tên. Chỉ dùng chữ, số, '.', '-', '_' (tối đa 64 ký tự, không chứa '..')."
-                />
-              </div>
-
+              <label
+                htmlFor={`${baseId}-ws-id`}
+                className="block text-xs font-medium text-ink"
+              >
+                Tên sổ dữ liệu
+              </label>
               <Input
                 id={`${baseId}-ws-id`}
                 value={workspaceId}
                 onChange={(e) => {
                   setWorkspaceId(e.target.value);
+                  setWsIdManuallyEdited(true);
                   setServerError(null);
                 }}
                 onBlur={() =>
                   setTouched((prev) => ({ ...prev, workspaceId: true }))
                 }
-                placeholder="Ví dụ: shop_thang_07"
-                className="bg-surface font-mono text-sm"
+                placeholder="Ví dụ: shop_thang_07 (tự gợi ý khi chọn file)"
+                className="h-9 bg-surface font-mono text-sm"
                 aria-invalid={showWsIdError}
               />
-
               {showWsIdError && (
                 <p className="flex items-center gap-1 text-xs font-medium text-danger">
                   <AlertTriangle
@@ -417,254 +573,91 @@ export function UploadWorkspaceDialog({
               )}
             </div>
 
-            {/* Dynamic compact option drawer opened via bottom Dub.co pills */}
-            {activePanel === "rulebook" && (
-              <div className="space-y-2.5 rounded-lg border border-subtle-border bg-[#fafaf8] p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-medium text-ink">
-                      Rulebook nghiệp vụ
-                    </span>
-                    <InfoHelp
-                      label="Thông tin rulebook"
-                      content="Lưu nguyên văn chỉ đọc để đối chiếu khi trả lời câu hỏi."
-                    />
-                  </div>
-                  <div className="inline-flex rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setRulebookMode("file")}
-                      className={`cursor-pointer rounded px-2 py-0.5 font-medium transition-colors ${
-                        rulebookMode === "file"
-                          ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
-                          : "text-ink-muted hover:text-ink"
-                      }`}
-                    >
-                      File
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRulebookMode("text")}
-                      className={`cursor-pointer rounded px-2 py-0.5 font-medium transition-colors ${
-                        rulebookMode === "text"
-                          ? "bg-surface text-ink shadow-[0_1px_2px_rgba(19,42,46,0.08)]"
-                          : "text-ink-muted hover:text-ink"
-                      }`}
-                    >
-                      Dán
-                    </button>
-                  </div>
-                </div>
+            {/* Flat border-t accordion for advanced settings */}
+            <div className="border-t border-subtle-border pt-3">
+              <button
+                type="button"
+                aria-expanded={advancedOpen}
+                onClick={() => setAdvancedOpen((prev) => !prev)}
+                className="flex w-full cursor-pointer items-center justify-between text-xs font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span>Tùy chọn nâng cao</span>
+                <ChevronDown
+                  className={`size-4 transition-transform ${
+                    advancedOpen ? "rotate-180" : ""
+                  }`}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </button>
 
-                {rulebookMode === "file" ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => rbInputRef.current?.click()}
-                      className="h-7 cursor-pointer bg-surface text-xs"
+              {advancedOpen && (
+                <div className="mt-3 space-y-3.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <label
+                      htmlFor={`${baseId}-as-of`}
+                      className="text-xs text-ink"
                     >
-                      <FileText className="size-3.5" aria-hidden="true" />
-                      {rulebookFile ? "Đổi file (.md/.txt)" : "Chọn .md / .txt"}
-                    </Button>
-                    <input
-                      ref={rbInputRef}
-                      type="file"
-                      accept=".md,.txt"
-                      className="sr-only"
-                      onChange={(e) =>
-                        setRulebookFile(e.target.files?.[0] ?? null)
-                      }
+                      Ngày chốt số liệu
+                    </label>
+                    <Input
+                      id={`${baseId}-as-of`}
+                      type="date"
+                      value={asOfDate}
+                      onChange={(e) => setAsOfDate(e.target.value)}
+                      className="h-8 w-44 bg-surface font-mono text-xs"
                     />
-                    {rulebookFile && (
-                      <span className="inline-flex items-center gap-1.5 rounded border border-hairline bg-surface px-2 py-0.5 font-mono text-[11px] text-ink">
-                        <span className="max-w-[180px] truncate">
-                          {rulebookFile.name}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4">
+                    <label
+                      htmlFor={`${baseId}-overwrite`}
+                      className="cursor-pointer text-xs text-ink"
+                    >
+                      Ghi đè nếu trùng tên sổ
+                    </label>
+                    <Switch
+                      id={`${baseId}-overwrite`}
+                      checked={overwrite}
+                      onCheckedChange={setOverwrite}
+                    />
+                  </div>
+
+                  <div className="flex items-start justify-between gap-4">
+                    <label
+                      htmlFor={`${baseId}-build-views`}
+                      className="cursor-pointer text-xs text-ink"
+                    >
+                      <span>Dựng sẵn bảng tối ưu truy vấn</span>
+                      {!llmConfigured && (
+                        <span className="mt-0.5 block text-[11px] text-warning">
+                          Chưa cấu hình LLM trong <code>.env</code> — bật sẽ trả
+                          lỗi 503.
                         </span>
-                        <button
-                          type="button"
-                          aria-label="Bỏ file rulebook"
-                          onClick={() => {
-                            setRulebookFile(null);
-                            if (rbInputRef.current)
-                              rbInputRef.current.value = "";
-                          }}
-                          className="cursor-pointer text-ink-muted hover:text-danger"
-                        >
-                          <X className="size-3" aria-hidden="true" />
-                        </button>
-                      </span>
-                    )}
+                      )}
+                    </label>
+                    <Switch
+                      id={`${baseId}-build-views`}
+                      checked={buildViews}
+                      onCheckedChange={setBuildViews}
+                    />
                   </div>
-                ) : (
-                  <Textarea
-                    value={rulebookText}
-                    onChange={(e) => setRulebookText(e.target.value)}
-                    rows={3}
-                    placeholder="# Quy tắc cửa hàng&#10;- Chỉ tính đơn Hoàn thành."
-                    className="bg-surface font-mono text-xs"
-                  />
-                )}
-              </div>
-            )}
-
-            {activePanel === "calendar" && (
-              <div className="grid gap-3 rounded-lg border border-subtle-border bg-[#fafaf8] p-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label
-                    htmlFor={`${baseId}-as-of`}
-                    className="block text-xs font-medium text-ink"
-                  >
-                    Ngày chốt số liệu
-                  </label>
-                  <Input
-                    id={`${baseId}-as-of`}
-                    type="date"
-                    value={asOfDate}
-                    onChange={(e) => setAsOfDate(e.target.value)}
-                    className="h-8 bg-surface font-mono text-xs"
-                  />
                 </div>
-                <div className="space-y-1">
-                  <span className="block text-xs font-medium text-ink">
-                    Lịch ngày lễ (.csv)
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => calInputRef.current?.click()}
-                      className="h-8 cursor-pointer bg-surface text-xs"
-                    >
-                      {calendarFile ? calendarFile.name : "Chọn calendar.csv"}
-                    </Button>
-                    {calendarFile && (
-                      <button
-                        type="button"
-                        aria-label="Bỏ file lịch"
-                        onClick={() => {
-                          setCalendarFile(null);
-                          if (calInputRef.current) {
-                            calInputRef.current.value = "";
-                          }
-                        }}
-                        className="cursor-pointer text-ink-muted hover:text-danger"
-                      >
-                        <X className="size-3.5" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    ref={calInputRef}
-                    type="file"
-                    accept=".csv"
-                    className="sr-only"
-                    onChange={(e) =>
-                      setCalendarFile(e.target.files?.[0] ?? null)
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {activePanel === "advanced" && (
-              <div className="space-y-2.5 rounded-lg border border-subtle-border bg-[#fafaf8] p-3">
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-ink">
-                  <input
-                    type="checkbox"
-                    checked={overwrite}
-                    onChange={(e) => setOverwrite(e.target.checked)}
-                    className="size-3.5 accent-ink"
-                  />
-                  <span>Ghi đè nếu tên sổ đã tồn tại</span>
-                </label>
-
-                <label className="flex cursor-pointer items-start gap-2 text-xs text-ink">
-                  <input
-                    type="checkbox"
-                    checked={buildViews}
-                    onChange={(e) => setBuildViews(e.target.checked)}
-                    className="mt-0.5 size-3.5 accent-ink"
-                  />
-                  <span>
-                    Tạo sẵn bảng tối ưu truy vấn (dùng LLM, mặc định tắt)
-                    {!llmConfigured && (
-                      <span className="mt-0.5 block text-[11px] text-warning">
-                        Chưa cấu hình LLM trong <code>.env</code> — bật sẽ trả
-                        lỗi 503.
-                      </span>
-                    )}
-                  </span>
-                </label>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
-          {/* Dub.co–style bottom option pills + primary submit */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle-border bg-[#fafaf8] px-5 py-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                aria-pressed={activePanel === "rulebook"}
-                onClick={() => togglePanel("rulebook")}
-                className={`relative inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  activePanel === "rulebook"
-                    ? "border-ink/30 bg-surface font-medium text-ink shadow-xs"
-                    : "border-hairline bg-surface/80 text-ink-muted hover:text-ink"
-                }`}
-              >
-                <FileText className="size-3" aria-hidden="true" />
-                Rulebook
-                {hasRulebook && (
-                  <span
-                    className="size-1.5 rounded-full bg-verified"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={activePanel === "calendar"}
-                onClick={() => togglePanel("calendar")}
-                className={`relative inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  activePanel === "calendar"
-                    ? "border-ink/30 bg-surface font-medium text-ink shadow-xs"
-                    : "border-hairline bg-surface/80 text-ink-muted hover:text-ink"
-                }`}
-              >
-                <Calendar className="size-3" aria-hidden="true" />
-                Lịch
-                {hasCalendar && (
-                  <span
-                    className="size-1.5 rounded-full bg-verified"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={activePanel === "advanced"}
-                onClick={() => togglePanel("advanced")}
-                className={`relative inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  activePanel === "advanced"
-                    ? "border-ink/30 bg-surface font-medium text-ink shadow-xs"
-                    : "border-hairline bg-surface/80 text-ink-muted hover:text-ink"
-                }`}
-              >
-                <SlidersHorizontal className="size-3" aria-hidden="true" />
-                Nâng cao
-                {hasAdvanced && (
-                  <span
-                    className="size-1.5 rounded-full bg-verified"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-            </div>
+          {/* Clean fixed summary footer */}
+          <div className="flex items-center justify-between gap-3 border-t border-subtle-border bg-[#fafaf8] px-5 py-3">
+            <span
+              className={`text-xs tabular-nums ${
+                exceedsSizeLimit ? "font-medium text-danger" : "text-ink-muted"
+              }`}
+            >
+              {totalFileCount === 0
+                ? "0 file"
+                : `${totalFileCount} file · ${formatBytes(totalBytes)}`}
+            </span>
 
             <div className="flex items-center gap-2">
               <Button
@@ -673,7 +666,7 @@ export function UploadWorkspaceDialog({
                 size="sm"
                 disabled={submitting}
                 onClick={() => onOpenChange(false)}
-                className="h-7 cursor-pointer text-xs text-ink-muted hover:bg-recessed hover:text-ink"
+                className="h-8 cursor-pointer text-xs text-ink-muted hover:bg-recessed hover:text-ink"
               >
                 Hủy
               </Button>
@@ -681,7 +674,7 @@ export function UploadWorkspaceDialog({
                 type="submit"
                 size="sm"
                 disabled={submitting}
-                className="h-7 cursor-pointer gap-1 px-3 text-xs"
+                className="h-8 cursor-pointer gap-1.5 px-3.5 text-xs"
               >
                 {submitting ? (
                   <>
@@ -690,11 +683,11 @@ export function UploadWorkspaceDialog({
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
-                    Đang tải…
+                    Đang tạo…
                   </>
                 ) : (
                   <>
-                    <span>Tải lên</span>
+                    <span>Tạo sổ</span>
                     <CornerDownLeft className="size-3" aria-hidden="true" />
                   </>
                 )}
