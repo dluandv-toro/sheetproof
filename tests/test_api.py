@@ -530,3 +530,93 @@ def test_build_semantic_endpoint_validation_and_mock_build(tmp_path):
     assert payload["workspace_id"] == "sem_ok"
     assert "semantic_layer" in payload
     assert c_ok.post("/api/workspaces/missing/build-semantic", json={"build_views": True}).status_code == 404
+
+
+def test_ask_multiturn_history_rewrite_and_opt_out(tmp_path):
+    class _MultiTurnMockEngine:
+        supports_thinking = False
+        SamplingParams = llm.ChatParams
+
+        def __init__(self) -> None:
+            self.rewrite_seen_history: list[str] = []
+
+        def params(self, **kw):
+            return llm.ChatParams(**kw)
+
+        def chat(self, chats, params, *, thinking=False, lora=False, prefill=False):
+            sys_msg = chats[0][0]["content"] if chats and chats[0] else ""
+            if "viết lại thành DUY NHẤT 1 câu hỏi" in sys_msg:
+                self.rewrite_seen_history.append(chats[0][-1]["content"])
+                txt = "Có bao nhiêu đơn hàng có trạng thái Hủy?"
+                return [llm.ChatOutput(outputs=[llm.ChatChoice(text=txt, content=txt)])]
+            n = getattr(params, "n", 1) if params is not None else 1
+            user_msg = chats[0][-1]["content"] if chats and chats[0] else ""
+            q_section = user_msg.split("QUESTION:", 1)[-1] if "QUESTION:" in user_msg else user_msg
+            if "Hủy" in q_section:
+                sql = "TYPE: number\n```sql\nSELECT COUNT(*) FROM orders WHERE \"Trạng thái\" = 'Hủy'\n```"
+            else:
+                sql = "TYPE: number\n```sql\nSELECT COUNT(*) FROM orders WHERE \"Trạng thái\" = 'Hoàn thành'\n```"
+            return [
+                llm.ChatOutput(outputs=[llm.ChatChoice(text=sql, content=sql) for _ in range(n)])
+                for _ in chats
+            ]
+
+    mock_eng = _MultiTurnMockEngine()
+    app = api.create_app(
+        settings=_make_settings(
+            tmp_path,
+            openai_base_url="http://mock.local/v1",
+            model_name="mock-model",
+        ),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_mt"),
+        engine=mock_eng,
+    )
+    client = TestClient(app)
+    assert _upload_sample(client, workspace_id="mt_ws").status_code == 201
+
+    # Turn 1: standalone -> no rewrite
+    r1 = client.post(
+        "/api/workspaces/mt_ws/ask",
+        json={"question": "Có bao nhiêu đơn hàng có trạng thái Hoàn thành?"},
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["resolved_question"] is None
+    assert d1["answer"] == 3
+    assert len(mock_eng.rewrite_seen_history) == 0
+
+    # Turn 2: follow-up -> triggers rewrite using history.jsonl and stores resolved_question
+    r2 = client.post(
+        "/api/workspaces/mt_ws/ask",
+        json={"question": "Còn trạng thái Hủy thì sao?"},
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["resolved_question"] == "Có bao nhiêu đơn hàng có trạng thái Hủy?"
+    assert d2["answer"] == 1
+    assert d2["llm_calls_used"] == 3
+    assert len(mock_eng.rewrite_seen_history) == 1
+    assert "Hoàn thành" in mock_eng.rewrite_seen_history[0]
+
+    turns = client.get("/api/workspaces/mt_ws/history").json()["turns"]
+    assert len(turns) == 2
+    assert turns[1]["resolved_question"] == "Có bao nhiêu đơn hàng có trạng thái Hủy?"
+
+    # use_history=False disables rewrite even for follow-up wording
+    r3 = client.post(
+        "/api/workspaces/mt_ws/ask",
+        json={"question": "Còn trạng thái Hủy?", "use_history": False},
+    )
+    assert r3.status_code == 200
+    assert r3.json()["resolved_question"] is None
+    assert len(mock_eng.rewrite_seen_history) == 1
+
+    # Deleting history resets follow-up context
+    assert client.delete("/api/workspaces/mt_ws/history").status_code == 200
+    r4 = client.post(
+        "/api/workspaces/mt_ws/ask",
+        json={"question": "Còn trạng thái Hủy?"},
+    )
+    assert r4.status_code == 200
+    assert r4.json()["resolved_question"] is None
+    assert len(mock_eng.rewrite_seen_history) == 1

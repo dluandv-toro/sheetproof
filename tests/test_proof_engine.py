@@ -393,3 +393,110 @@ def test_proof_engine_run_custom_sql_playground_and_sandbox(tmp_path):
         ):
             blocked = pe.run_custom_sql(ws, bad)
             assert blocked.error is not None
+
+
+# ---------------------------------------------------------------------------
+# 8. Multi-turn standalone question rewrite & Guard 1 accounting
+# ---------------------------------------------------------------------------
+
+
+def test_proof_engine_followup_rewrite_and_guard1_budget(tmp_path):
+    rewritten_q = "Có bao nhiêu đơn hàng có trạng thái 'Hủy'?"
+    sql_reply = "TYPE: number\n```sql\nSELECT COUNT(*) FROM orders WHERE \"Trạng thái\" = 'Hủy'\n```"
+    history = [
+        {
+            "question": "Có bao nhiêu đơn hàng có trạng thái Hoàn thành?",
+            "response": {
+                "status": "answered",
+                "answer": 2,
+                "winning_proof": {
+                    "sql": "SELECT COUNT(*) FROM orders WHERE \"Trạng thái\" = 'Hoàn thành'"
+                },
+            },
+        }
+    ]
+
+    def _handler(idx, rec):
+        # Call 0: standalone rewrite
+        if idx == 0:
+            assert rec["params"].n == 1
+            assert rec["params"].max_tokens == 256
+            return [llm.ChatOutput(outputs=[llm.ChatChoice(text=rewritten_q, content=rewritten_q)])]
+        # Call 1: Wave 1 receives the rewritten standalone question
+        user_msg = rec["chats"][0][-1]["content"]
+        assert rewritten_q in user_msg
+        n = rec["params"].n
+        return [
+            llm.ChatOutput(
+                outputs=[llm.ChatChoice(text=sql_reply, content=sql_reply) for _ in range(n)]
+            )
+        ]
+
+    eng = _ScriptedEngine(_handler)
+    pe = proof_engine.ProofEngine(eng)
+    with _create_test_workspace(tmp_path / "mt1") as ws:
+        # Follow-up question triggers 1 rewrite call + 2 wave1 calls = 3 total
+        resp = pe.ask(
+            ws,
+            "Còn trạng thái Hủy thì sao?",
+            as_of_date="2026-01-31",
+            mode="fast",
+            history=history,
+        )
+
+    assert resp.status == "answered"
+    assert resp.answer == 1
+    assert resp.question == "Còn trạng thái Hủy thì sao?"
+    assert resp.resolved_question == rewritten_q
+    assert resp.llm_calls_used == 3
+
+    # Round-trip serialization preserves resolved_question
+    rt = contracts.ProofResponse.from_dict(resp.to_dict())
+    assert rt.resolved_question == rewritten_q
+    assert contracts.ProofResponse.from_dict(
+        {**resp.to_dict(), "resolved_question": None}
+    ).resolved_question is None
+
+    # Standalone question with history present -> 0 rewrite calls, resolved_question=None
+    eng_std = _ScriptedEngine(
+        lambda idx, rec: [
+            llm.ChatOutput(
+                outputs=[llm.ChatChoice(text=sql_reply, content=sql_reply) for _ in range(rec["params"].n)]
+            )
+        ]
+    )
+    pe_std = proof_engine.ProofEngine(eng_std)
+    with _create_test_workspace(tmp_path / "mt2") as ws:
+        resp_std = pe_std.ask(
+            ws,
+            "Có bao nhiêu đơn hàng có trạng thái Hủy trong tháng 1?",
+            as_of_date="2026-01-31",
+            mode="fast",
+            history=history,
+        )
+    assert resp_std.resolved_question is None
+    assert resp_std.llm_calls_used == 2
+    assert len(eng_std.calls) == 1
+
+    # Guard 1 max_llm_calls strictly caps rewrite + wave1 + wave2 + repair
+    tight_budget = contracts.InferenceBudget(
+        mode="fast",
+        wave1_samples=2,
+        wave2_samples=2,
+        max_llm_calls=2,
+        max_repairs=1,
+        call_timeout_s=10.0,
+        total_timeout_s=30.0,
+    )
+    eng_cap = _ScriptedEngine(_handler)
+    pe_cap = proof_engine.ProofEngine(eng_cap)
+    with _create_test_workspace(tmp_path / "mt3") as ws:
+        resp_cap = pe_cap.ask(
+            ws,
+            "Còn trạng thái Hủy thì sao?",
+            as_of_date="2026-01-31",
+            budget=tight_budget,
+            history=history,
+        )
+    assert resp_cap.resolved_question == rewritten_q
+    assert resp_cap.llm_calls_used == 2  # 1 rewrite + 1 wave1 (capped at max_llm_calls=2)

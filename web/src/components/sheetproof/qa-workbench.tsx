@@ -700,7 +700,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
 
   const renderMessageFeed = () =>
     turns.length === 0 ? (
-      <div className="flex h-full flex-col items-center justify-center px-2 py-8 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center px-2 py-8 text-center">
         <div className="max-w-lg space-y-4">
           <div className="space-y-1.5">
             <h2 className="text-lg font-semibold tracking-tight text-ink">
@@ -742,11 +742,20 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
 
           return (
             <div key={turn.id} className="sp-animate-msg-enter space-y-3">
-              {/* User prompt bubble */}
-              <div className="flex justify-end">
+              {/* User prompt bubble + optional standalone rewrite indicator */}
+              <div className="flex flex-col items-end gap-1">
                 <div className="max-w-[88%] rounded-2xl bg-recessed px-4 py-2.5 text-sm leading-relaxed text-ink">
                   {turn.question}
                 </div>
+                {resp?.resolved_question &&
+                  resp.resolved_question.trim() !== turn.question.trim() && (
+                    <p className="max-w-[88%] px-1 text-right text-[11px] leading-snug text-ink-muted">
+                      Hiểu theo ngữ cảnh:{" "}
+                      <span className="italic text-ink/80">
+                        {resp.resolved_question}
+                      </span>
+                    </p>
+                  )}
               </div>
 
               {/* SheetProof response: honest timeline + direct readable answer + compact Artifact card */}
@@ -1110,31 +1119,45 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             proofPaneOpen ? "min-w-[340px] shrink-0" : "flex-1"
           }`}
         >
-          <div
-            className={`relative flex min-h-0 flex-1 flex-col ${
-              proofPaneOpen ? "w-full" : "mx-auto w-full max-w-3xl"
-            }`}
-          >
+          <div className="relative flex min-h-0 w-full flex-1 flex-col">
             <div
               ref={chatScrollRef}
               onScroll={(e) => handleChatScroll(e.currentTarget)}
-              className="min-h-0 flex-1 overflow-y-auto px-5 py-5"
+              className="chat-scrollbar min-h-0 w-full flex-1 overflow-y-auto px-5 py-5"
             >
-              {renderMessageFeed()}
+              <div
+                className={
+                  proofPaneOpen
+                    ? "flex min-h-full w-full flex-col"
+                    : "mx-auto flex min-h-full w-full max-w-3xl flex-col"
+                }
+              >
+                {renderMessageFeed()}
+              </div>
             </div>
 
             {showScrollToBottom && (
-              <button
-                type="button"
-                aria-label="Cuộn xuống cuối hội thoại"
-                onClick={() => scrollChatToBottom(true)}
-                className="absolute right-6 bottom-[126px] z-10 inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface text-ink-muted shadow-sm transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <ArrowDown className="size-4" aria-hidden="true" />
-              </button>
+              <div className="pointer-events-none absolute inset-x-0 bottom-[126px] z-10 flex justify-center px-4">
+                <button
+                  type="button"
+                  aria-label="Cuộn xuống cuối hội thoại"
+                  onClick={() => scrollChatToBottom(true)}
+                  className="pointer-events-auto inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface text-ink-muted shadow-sm transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ArrowDown className="size-4" aria-hidden="true" />
+                </button>
+              </div>
             )}
 
-            {renderComposer("desktop")}
+            <div
+              className={
+                proofPaneOpen
+                  ? "w-full shrink-0"
+                  : "mx-auto w-full max-w-3xl shrink-0"
+              }
+            >
+              {renderComposer("desktop")}
+            </div>
           </div>
         </section>
 
@@ -1213,7 +1236,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             <div
               ref={mobileChatScrollRef}
               onScroll={(e) => handleChatScroll(e.currentTarget)}
-              className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+              className="chat-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4"
             >
               {renderMessageFeed()}
             </div>

@@ -228,6 +228,7 @@ class ProofResponse:
     elapsed_ms: float = 0.0
     llm_calls_used: int = 0
     mode: str = "fast"
+    resolved_question: str | None = None
 
     def __post_init__(self) -> None:
         if self.status not in RESPONSE_STATUSES:
@@ -254,6 +255,7 @@ class ProofResponse:
             "elapsed_ms": float(self.elapsed_ms),
             "llm_calls_used": int(self.llm_calls_used),
             "mode": self.mode,
+            "resolved_question": self.resolved_question,
         }
 
     def to_json(self, *, indent: int | None = None) -> str:
@@ -280,6 +282,7 @@ class ProofResponse:
             elapsed_ms=float(data.get("elapsed_ms", 0.0)),
             llm_calls_used=int(data.get("llm_calls_used", 0)),
             mode=str(data.get("mode", "fast")),
+            resolved_question=data.get("resolved_question"),
         )
 
     @classmethod

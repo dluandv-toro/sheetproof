@@ -9,9 +9,9 @@ import uuid
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
-from . import fewshot, hints, ingest, prompts, sqlexec, values, views, voting
+from . import context, fewshot, hints, ingest, prompts, sqlexec, values, views, voting
 from .contracts import (
     InferenceBudget,
     ProofResponse,
@@ -202,6 +202,7 @@ class ProofEngine:
         mode: str = "fast",
         question_id: str | None = None,
         budget: InferenceBudget | None = None,
+        history: Sequence[dict[str, Any]] | None = None,
     ) -> ProofResponse:
         t0 = time.perf_counter()
         cfg = budget if budget is not None else get_budget(mode)
@@ -209,6 +210,27 @@ class ProofEngine:
         qid = question_id or f"q_{uuid.uuid4().hex[:8]}"
         resolved_date = as_of_date or hints.data_span(workspace.meta)[1] or date.today().isoformat()
         known = self._get_known(workspace)
+
+        llm_calls_used = 0
+        resolved_question: str | None = None
+        if history and context.looks_followup(question):
+            rem_calls = cfg.max_llm_calls - llm_calls_used
+            rem_time = deadline - time.monotonic()
+            if rem_calls > 0 and rem_time > 0:
+                rewritten, used_rewrite = context.rewrite_question(
+                    self.engine,
+                    question,
+                    history,
+                    as_of_date=resolved_date,
+                    call_timeout_s=min(15.0, cfg.call_timeout_s),
+                    remaining_s=rem_time,
+                )
+                if used_rewrite:
+                    llm_calls_used += 1
+                if rewritten.strip() and rewritten.strip() != question.strip():
+                    resolved_question = rewritten.strip()
+
+        effective_question = resolved_question or question
 
         (
             sys_main,
@@ -220,7 +242,7 @@ class ProofEngine:
             out_of_range,
             shots,
             has_views,
-        ) = self._build_contexts(workspace, question, resolved_date)
+        ) = self._build_contexts(workspace, effective_question, resolved_date)
 
         if out_of_range:
             return ProofResponse(
@@ -233,15 +255,15 @@ class ProofEngine:
                 applied_rules=applied_rules,
                 trap_warnings=list(workspace.traps),
                 elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
-                llm_calls_used=0,
+                llm_calls_used=llm_calls_used,
                 mode=cfg.mode,
+                resolved_question=resolved_question,
             )
 
         chat_main = prompts.chat(sys_main, biz_ctx_main, q_dict, shots=shots)
         chat_alt = prompts.chat(sys_alt, biz_ctx_alt, q_dict, shots="")
 
         samples: list[dict[str, Any]] = []
-        llm_calls_used = 0
         timed_out = False
 
         def _execute_sample(sample_idx: int, text: str, reasoning: str) -> tuple[dict[str, Any] | None, SqlExecutionProof, str | None, list[dict[str, Any]]]:
@@ -249,7 +271,7 @@ class ProofEngine:
             rem = max(0.5, deadline - time.monotonic())
             sql_timeout = min(self.sql_timeout_s, rem)
             try:
-                pred = sqlexec.execute(workspace.db, text, question, trace=tr, timeout=sql_timeout)
+                pred = sqlexec.execute(workspace.db, text, effective_question, trace=tr, timeout=sql_timeout)
                 sql_ran = str(tr.get("sql") or "")
                 mf = values.missing_filters(sql_ran, known) if sql_ran else []
                 rows_all = list(tr.get("rows") or [])
@@ -395,7 +417,7 @@ class ProofEngine:
         early_stop = False
         if cfg.mode == "fast" and len(samples) >= cfg.wave1_samples and all(s["pred"] is not None for s in samples):
             w1_preds = [s["pred"] for s in samples]
-            w1_ans, w1_conf = voting.vote(w1_preds, len(w1_preds), question)
+            w1_ans, w1_conf = voting.vote(w1_preds, len(w1_preds), effective_question)
             if w1_conf >= 1.0 - 1e-9 and w1_ans.get("type") != "abstain":
                 w1_anomalies = (
                     sqlexec.answer_warnings(w1_ans["type"], w1_ans.get("answer"))
@@ -460,7 +482,7 @@ class ProofEngine:
         ]
 
         if preds:
-            ans, conf = voting.vote(preds, len(preds), question)
+            ans, conf = voting.vote(preds, len(preds), effective_question)
             eff_th = voting.effective_threshold(ans, preds, self.threshold)
             final = voting.final_answer(
                 ans,
@@ -564,6 +586,7 @@ class ProofEngine:
             elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
             llm_calls_used=llm_calls_used,
             mode=cfg.mode,
+            resolved_question=resolved_question,
         )
 
     def run_custom_sql(

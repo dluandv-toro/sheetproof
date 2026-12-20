@@ -69,6 +69,7 @@ export interface ProofResponse {
   elapsed_ms: number;
   llm_calls_used: number;
   mode: InferenceMode;
+  resolved_question?: string | null;
 }
 
 export interface SemanticLayerStatus {
@@ -150,6 +151,7 @@ export interface AskRequest {
   as_of_date?: string | null;
   mode?: InferenceMode;
   question_id?: string | null;
+  use_history?: boolean;
 }
 
 export interface SqlRequest {
@@ -168,6 +170,7 @@ export interface HistoryTurn {
   id: string;
   created_at?: string;
   question: string;
+  resolved_question?: string | null;
   mode: InferenceMode;
   as_of_date?: string | null;
   response: ProofResponse;

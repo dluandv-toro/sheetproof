@@ -48,6 +48,11 @@
   --shadow-pill: 0 1px 2px rgb(19 42 46 / 0.08);
   --shadow-composer: 0 2px 18px rgb(19 42 46 / 0.06);
 
+  /* Thin neutral scrollbar tokens (Light, >= 3:1 contrast on canvas) */
+  --scrollbar-thumb: #8b9499;
+  --scrollbar-thumb-hover: #6c767c;
+  --scrollbar-track: transparent;
+
   /* CodeMirror 6 syntax tokens (Light) */
   --cm-keyword: #1d4ed8;
   --cm-string: #0f766e;
@@ -118,6 +123,11 @@
   --scroll-shadow: rgb(0 0 0 / 0.42);
   --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.35);
   --shadow-composer: 0 2px 18px rgb(0 0 0 / 0.32);
+
+  /* Thin neutral scrollbar tokens (Dark, >= 3:1 contrast on canvas) */
+  --scrollbar-thumb: #5c6b70;
+  --scrollbar-thumb-hover: #7a8a90;
+  --scrollbar-track: transparent;
 
   /* CodeMirror 6 syntax tokens (Dark) */
   --cm-keyword: #60a5fa;
@@ -240,6 +250,35 @@
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.chat-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .chat-scrollbar {
+    scrollbar-width: auto;
+  }
+
+  .chat-scrollbar::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .chat-scrollbar::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  .chat-scrollbar::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  .chat-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

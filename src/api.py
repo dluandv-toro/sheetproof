@@ -72,6 +72,7 @@ class AskRequest(BaseModel):
     as_of_date: str | None = None
     mode: Literal["fast", "thorough"] = "fast"
     question_id: str | None = Field(default=None, max_length=64)
+    use_history: bool = True
 
 
 class SqlRequest(BaseModel):
@@ -496,6 +497,7 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found")
         pe = _get_proof_engine(require_llm=True)
         try:
+            recent_history = mgr.read_history(ws_id)[-3:] if body.use_history else None
             with mgr.open(ws_id) as ws:
                 resp = pe.ask(
                     ws,
@@ -503,6 +505,7 @@ def create_app(
                     as_of_date=resolved_date,
                     mode=body.mode,
                     question_id=body.question_id,
+                    history=recent_history,
                 )
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found") from exc
@@ -513,6 +516,7 @@ def create_app(
                 "id": resp.question_id,
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "question": question,
+                "resolved_question": resp.resolved_question,
                 "mode": body.mode,
                 "as_of_date": resp.as_of_date,
                 "response": payload,
