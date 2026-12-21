@@ -8,13 +8,11 @@
   <strong>Verifiable spreadsheet Q&amp;A with read-only DuckDB SQL proof, evidence tables, and deterministic data-trap auditing.</strong>
 </p>
 
-<!-- Uncomment after pushing to GitHub and replace <owner>/<repo>:
 <p align="center">
-  <a href="https://github.com/<owner>/<repo>/actions/workflows/ci.yml">
-    <img src="https://github.com/<owner>/<repo>/actions/workflows/ci.yml/badge.svg" alt="CI" />
+  <a href="https://github.com/dluandv-toro/sheetproof/actions/workflows/ci.yml">
+    <img src="https://github.com/dluandv-toro/sheetproof/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
 </p>
--->
 
 SheetProof lets analysts, shop owners, and operations teams interrogate messy Excel, CSV, and SQLite retail workbooks without guessing numbers. Every answer ships with the exact read-only SQL query, an exportable evidence table, multi-run consensus details, and automated warnings for hidden spreadsheet traps — with full support for both **English** and **Vietnamese** questions and data (including Telex/VNI IME input and voice dictation).
 
