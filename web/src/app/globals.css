@@ -239,6 +239,9 @@
 
   html {
     @apply font-sans;
+  }
+
+  html:not(:has([data-viewport-locked="true"])) {
     scrollbar-gutter: stable;
   }
 }

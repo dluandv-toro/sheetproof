@@ -1,4 +1,13 @@
-/** Typed HTTP client calling FastAPI through Next.js `/api/*` rewrite proxy. */
+/** Typed HTTP client calling FastAPI via `/api/*` rewrite proxy (or direct `NEXT_PUBLIC_API_BASE_URL`). */
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(
+  /\/+$/,
+  "",
+);
+
+function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
 
 import type {
   AskRequest,
@@ -118,19 +127,19 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export function getHealth(): Promise<HealthResponse> {
-  return requestJson<HealthResponse>("/api/health");
+  return requestJson<HealthResponse>(apiUrl("/api/health"));
 }
 
 export async function listWorkspaces(): Promise<WorkspaceSummary[]> {
   const data = await requestJson<{ workspaces: WorkspaceSummary[] }>(
-    "/api/workspaces",
+    apiUrl("/api/workspaces"),
   );
   return data.workspaces;
 }
 
 export function getWorkspace(workspaceId: string): Promise<WorkspaceDetail> {
   return requestJson<WorkspaceDetail>(
-    `/api/workspaces/${encodeURIComponent(workspaceId)}`,
+    apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}`),
   );
 }
 
@@ -157,7 +166,7 @@ export function createWorkspace(
     }
 
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/workspaces", true);
+    xhr.open("POST", apiUrl("/api/workspaces"), true);
 
     const onAbortSignal = () => {
       xhr.abort();
@@ -216,7 +225,7 @@ export function renameWorkspace(
   displayName: string,
 ): Promise<WorkspaceSummary> {
   return requestJson<WorkspaceSummary>(
-    `/api/workspaces/${encodeURIComponent(workspaceId)}`,
+    apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}`),
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -229,7 +238,7 @@ export function deleteWorkspace(
   workspaceId: string,
 ): Promise<{ workspace_id: string; deleted: boolean }> {
   return requestJson<{ workspace_id: string; deleted: boolean }>(
-    `/api/workspaces/${encodeURIComponent(workspaceId)}`,
+    apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}`),
     { method: "DELETE" },
   );
 }
@@ -239,7 +248,7 @@ export function buildWorkspaceSemantic(
   body: BuildSemanticRequest,
 ): Promise<WorkspaceDetail> {
   return requestJson<WorkspaceDetail>(
-    `/api/workspaces/${encodeURIComponent(workspaceId)}/build-semantic`,
+    apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}/build-semantic`),
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -252,7 +261,7 @@ export function getWorkspaceHistory(
   workspaceId: string,
 ): Promise<WorkspaceHistoryResponse> {
   return requestJson<WorkspaceHistoryResponse>(
-    `/api/workspaces/${encodeURIComponent(workspaceId)}/history`,
+    apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}/history`),
   );
 }
 
@@ -260,7 +269,7 @@ export function clearWorkspaceHistory(
   workspaceId: string,
 ): Promise<{ workspace_id: string; deleted: boolean }> {
   return requestJson<{ workspace_id: string; deleted: boolean }>(
-    `/api/workspaces/${encodeURIComponent(workspaceId)}/history`,
+    apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}/history`),
     { method: "DELETE" },
   );
 }
@@ -270,7 +279,7 @@ export function askWorkspace(
   body: AskRequest,
 ): Promise<ProofResponse> {
   return requestJson<ProofResponse>(
-    `/api/workspaces/${encodeURIComponent(workspaceId)}/ask`,
+    apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}/ask`),
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -287,7 +296,7 @@ export function transcribeWorkspaceAudio(
   const formData = new FormData();
   formData.append("audio", audioBlob, filename);
   return requestJson<TranscribeResponse>(
-    `/api/workspaces/${encodeURIComponent(workspaceId)}/transcribe`,
+    apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}/transcribe`),
     {
       method: "POST",
       body: formData,
@@ -306,7 +315,7 @@ export async function runWorkspaceSql(
   let res: Response;
   try {
     res = await fetch(
-      `/api/workspaces/${encodeURIComponent(workspaceId)}/sql`,
+      apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}/sql`),
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { WorkspaceAuditView } from "@/components/sheetproof/workspace-audit-view";
-import { WorkspaceShell } from "@/components/sheetproof/workspace-shell";
+import { WorkspaceAuditView } from "@/components/audit/workspace-audit-view";
+import { WorkspaceShell } from "@/components/layout/workspace-shell";
 
 async function WorkspacePageBody({
   params,

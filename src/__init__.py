@@ -1,5 +1,3 @@
-"""DataMate Agent - Zalo AI Challenge 2026.
-End-to-end intelligent Text-to-SQL system with dynamic semantic modeling and multi-sample consensus voting.
-"""
+"""SheetProof — Verifiable spreadsheet intelligence with read-only DuckDB SQL proof."""
 
 __version__ = "1.0.0"

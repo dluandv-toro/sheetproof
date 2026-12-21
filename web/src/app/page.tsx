@@ -1,5 +1,5 @@
-import { WorkspaceHome } from "@/components/sheetproof/workspace-home";
-import { WorkspaceShell } from "@/components/sheetproof/workspace-shell";
+import { WorkspaceHome } from "@/components/home/workspace-home";
+import { WorkspaceShell } from "@/components/layout/workspace-shell";
 
 export default function HomePage() {
   return (

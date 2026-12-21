@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { WorkspaceShell } from "@/components/sheetproof/workspace-shell";
-import { WorkspaceSqlView } from "@/components/sheetproof/workspace-sql-view";
+import { WorkspaceShell } from "@/components/layout/workspace-shell";
+import { WorkspaceSqlView } from "@/components/sql/workspace-sql-view";
 
 async function WorkspaceSqlBody({
   params,

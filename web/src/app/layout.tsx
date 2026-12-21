@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Newsreader } from "next/font/google";
-import { MotionProvider } from "@/components/sheetproof/motion-provider";
+import { MotionProvider } from "@/components/layout/motion-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";

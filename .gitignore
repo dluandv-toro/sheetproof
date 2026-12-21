@@ -25,12 +25,17 @@ runs/
 
 # Model weights
 weights/
-models/*
-!models/.gitkeep
+models/
 *.bin
 *.pt
 *.safetensors
 *.gguf
+
+# AI & Local Reference Files
+.agents/
+AGENTS.md
+docs/sheetproof/
+groundtruth/
 
 # IDE & OS
 .vscode/
@@ -45,3 +50,5 @@ CONTEXT.md
 web/node_modules/
 web/.next/
 web/out/
+web/tsconfig.tsbuildinfo
+web/next-env.d.ts

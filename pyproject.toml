@@ -1,7 +1,7 @@
 [project]
-name = "datamate"
+name = "sheetproof"
 version = "0.1.0"
-description = "Agentic Tabular QA System for Zalo AI Challenge 2026"
+description = "Verifiable spreadsheet Q&A with read-only DuckDB SQL proof and data-trap auditing"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

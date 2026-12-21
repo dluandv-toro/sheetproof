@@ -308,7 +308,7 @@ def print_report(metrics: dict, details: list, top_n: int = 10) -> None:
 # ---------------------------------------------------------------------------
 
 def _cli():
-    p = argparse.ArgumentParser(description="DataMate local evaluation (Penalized Accuracy)")
+    p = argparse.ArgumentParser(description="SheetProof local evaluation (Penalized Accuracy)")
     p.add_argument("--submission", type=Path, required=True, help="submission.jsonl from inference")
     p.add_argument("--questions", type=Path, required=True, help="questions.jsonl")
     p.add_argument("--answers", type=Path, required=True, help="answers.jsonl (ground truth)")

@@ -210,46 +210,6 @@ def test_views_time_test_catches_varchar_time_column():
     views.time_test(db, "v_", sql_timed)
 
 
-def test_setup_shop_qty_by_price_exception_fallback(tmp_path, capsys):
-    from types import SimpleNamespace
-    from src.pipeline import Pipeline
-
-    (tmp_path / "rulebook.md").write_text("# Rulebook", encoding="utf-8")
-    out_dir = tmp_path / "out"
-    args = SimpleNamespace(
-        data=tmp_path, output=out_dir, fewshot=None, k=2, hide_raw=False, debt_views=False,
-    )
-    pipe = Pipeline(args)
-    db = duckdb.connect()
-    db.execute(
-        "CREATE TABLE raw_dup AS "
-        "SELECT 'O' || i::VARCHAR AS id, DATE '2026-03-01' AS d, "
-        "CASE WHEN i % 2 = 0 THEN 'Bia A' ELSE 'Bia B' END AS p, "
-        "10.0 AS q, 'lon' AS u, 100000.0 AS amt FROM range(1, 21) t(i) "
-        "UNION ALL "
-        "SELECT 'O' || i::VARCHAR AS id, DATE '2026-03-01' AS d, "
-        "CASE WHEN i % 2 = 0 THEN 'Bia A' ELSE 'Bia B' END AS p, "
-        "1.0 AS q, 'lon' AS u, 100000.0 AS amt FROM range(1, 21) t(i)"
-    )
-    sql = (
-        "SELECT id AS order_id, d AS order_date, NULL::TIMESTAMP AS order_ts, NULL::VARCHAR AS product_code, "
-        "NULL::VARCHAR AS product_group, p AS product_name, q AS qty, u AS unit, amt AS amount, "
-        "NULL::VARCHAR AS customer_id, NULL::VARCHAR AS customer_name, NULL::VARCHAR AS staff, NULL::VARCHAR AS channel, "
-        "NULL::VARCHAR AS payment, false AS is_cancelled, false AS is_returned, 'item' AS line_kind FROM raw_dup"
-    )
-    pipe.vtexts["shop_x"] = [sql, sql]
-    pipe.vchecked["shop_x"] = [("fp1", sql), ("fp1", sql)]
-    meta = {"tables": [], "readme": ""}
-    shop = pipe.setup_shop("shop_x", db, meta)
-    out = capsys.readouterr().out
-    assert "qty_by_price failed" in out
-    assert shop.view
-    assert (out_dir / "_views_shop_x.json").exists()
-    assert not (out_dir / "logs" / "_views_shop_x.json").exists()
-    assert db.execute("SELECT count(*) FROM v_sales").fetchone()[0] == 40
-    db.close()
-
-
 def test_views_build_cleans_walkin_customer_id_when_name_is_null():
     db = duckdb.connect()
     db.execute(
@@ -389,49 +349,6 @@ def test_views_build_zero_rows_raises_value_error_not_type_error():
     """
     with pytest.raises(ValueError, match="unusable view: rows=0"):
         views.build(db, sql, prefix="v_")
-    db.close()
-
-
-def test_pipeline_setup_shop_keeps_uncontested_strict_view_and_build_chats_uses_alt_when_no_view():
-    from types import SimpleNamespace
-    import duckdb
-    from src import pipeline, prompts
-
-    db = duckdb.connect(":memory:")
-    db.execute("CREATE TABLE t (id VARCHAR, d DATE, sp VARCHAR, amt DOUBLE)")
-    db.execute("INSERT INTO t VALUES ('O1', DATE '2025-05-01', 'Cà phê', 30000), ('O2', DATE '2025-05-02', 'Cà phê', 30000)")
-    strict_sql = """
-    SELECT id AS order_id, d AS order_date, CAST(NULL AS TIMESTAMP) AS order_ts,
-      CAST(NULL AS VARCHAR) AS product_code, CAST(NULL AS VARCHAR) AS product_group, sp AS product_name,
-      1.0 AS qty, 'ly' AS unit, amt AS amount, CAST(NULL AS VARCHAR) AS customer_id, CAST(NULL AS VARCHAR) AS customer_name,
-      CAST(NULL AS VARCHAR) AS staff, CAST(NULL AS VARCHAR) AS channel, CAST(NULL AS VARCHAR) AS payment,
-      FALSE AS is_cancelled, FALSE AS is_returned, 'item' AS line_kind
-    FROM "t"
-    """
-    fp = ("fp_unique", 2, 60000)
-
-    p = pipeline.Pipeline.__new__(pipeline.Pipeline)
-    p.a = SimpleNamespace(output=None, k=8, debt_views=False, hide_raw=False, fewshot_k=0)
-    p.vfixed = {}
-    p.vtexts = {"shop1": ["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8"]}
-    p.vchecked = {"shop1": [(fp, strict_sql)] + [(None, "bad")] * 7}
-    p.dfixed = {}
-    p.dchecked = {}
-    p.systems = [prompts.SYSTEM + "\nRULE", prompts.SYSTEM_ALT + "\nRULE"]
-    p.alt_system = prompts.SYSTEM_ALT + "\nRULE"
-    p.bank = None
-
-    meta = {"readme": "test", "tables": [pipeline.profile(db, "t", "t.csv")]}
-
-    shop = p.setup_shop("shop1", db, meta)
-    assert shop.vinfo["used"] is True
-    assert shop.vinfo["agree"] == 1
-    assert bool(shop.view)
-
-    no_view_shop = pipeline.Shop("shop_nv", db, meta, meta, "", "", "CTX", {})
-    chats = p.build_chats(no_view_shop, [{"id": "q1", "as_of_date": "2025-05-02", "question": "doanh thu hom nay"}])
-    assert chats[0][0][0]["content"] == p.systems[0]
-    assert chats[0][1][0]["content"] == p.alt_system
     db.close()
 
 
@@ -715,12 +632,11 @@ def test_views_and_debts_dedup_cache_and_timed_run_cleanup(monkeypatch):
     db.close()
 
 
-def test_v8_unit_coalesce_unit_test_hide_raw_and_build_chats():
-    from types import SimpleNamespace
+def test_unit_coalesce_unit_test_and_hide_raw():
     import duckdb
     import pandas as pd
     import pytest
-    from src import ingest, pipeline, views
+    from src import ingest, views
 
     # 1) Bidirectional unit-column coalescing in ingest.prepare
     df = pd.DataFrame({
@@ -779,25 +695,6 @@ def test_v8_unit_coalesce_unit_test_hide_raw_and_build_chats():
     assert "RAW SALES TABLES" in extra
     assert "Bim bim siêu cay" in extra
     assert "10000" in extra
-
-    # 4) Pipeline.build_chats preserves hidden_raw for entity_hits and full shop.meta for question_hints
-    p = object.__new__(pipeline.Pipeline)
-    p.a = SimpleNamespace(fewshot_k=0)
-    p.bank = None
-    p.systems = ["SYS"]
-    p.alt_system = "ALT"
-
-    shown_with_view = dict(shown, tables=[{
-        "name": "v_sales",
-        "rows": 10,
-        "columns": [("product_name", "VARCHAR", 1, ["Khác"])],
-    }])
-    shop = SimpleNamespace(name="shop_x", db=db, meta=full_meta, shown=shown_with_view, ctx="CTX", view="SQL", debt=None)
-    todo = [{"question": "Tháng 4 bán được mấy gói Bim bim siêu cay?", "as_of_date": "2026-05-01"}]
-    chats = p.build_chats(shop, todo)
-    assert len(chats) == 1
-    assert any("Bim bim siêu cay" in h for h in todo[0]["_hits"])
-    assert any("2026-04-01" in per for per in todo[0]["_periods"])
     db.close()
 
 

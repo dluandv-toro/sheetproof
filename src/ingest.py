@@ -484,14 +484,14 @@ def canon_spellings(db, tables):
         return 0
     db.register("_m", pd.DataFrame({"v": list(mapping), "c": list(mapping.values())}))
     try:
-        db.execute("CREATE OR REPLACE TEMP TABLE _datamate_spell AS SELECT * FROM _m")
+        db.execute("CREATE OR REPLACE TEMP TABLE _sp_spell AS SELECT * FROM _m")
     finally:
         db.unregister("_m")
     try:
         by_table = defaultdict(list)
         changed = 0
         for t, col in cols:
-            n = db.execute(f"SELECT count(*) FROM {quote(t)} x JOIN _datamate_spell m ON x.{quote(col)} = m.v").fetchone()[0]
+            n = db.execute(f"SELECT count(*) FROM {quote(t)} x JOIN _sp_spell m ON x.{quote(col)} = m.v").fetchone()[0]
             if n:
                 by_table[t].append(col)
                 changed += n
@@ -506,19 +506,19 @@ def canon_spellings(db, tables):
                 qc = quote(col)
                 if col in rep_set:
                     alias = f"__sp_{idx}"
-                    joins.append(f"LEFT JOIN _datamate_spell AS {alias} ON __datamate_src.{qc} = {alias}.v")
-                    selects.append(f"coalesce({alias}.c, __datamate_src.{qc}) AS {qc}")
+                    joins.append(f"LEFT JOIN _sp_spell AS {alias} ON __sp_src.{qc} = {alias}.v")
+                    selects.append(f"coalesce({alias}.c, __sp_src.{qc}) AS {qc}")
                 else:
-                    selects.append(f"__datamate_src.{qc}")
-            order = "" if any(c.lower() == "rowid" for c in all_cols) else " ORDER BY __datamate_src.rowid"
+                    selects.append(f"__sp_src.{qc}")
+            order = "" if any(c.lower() == "rowid" for c in all_cols) else " ORDER BY __sp_src.rowid"
             kind = "TEMP TABLE" if t in temp_tables else "TABLE"
             # Rebuild affected tables via CREATE OR REPLACE instead of in-place UPDATE to prevent DuckDB UpdateSegment<string_t> segfaults.
             db.execute(
                 f"CREATE OR REPLACE {kind} {quote(t)} AS "
-                f"SELECT {', '.join(selects)} FROM {quote(t)} AS __datamate_src {' '.join(joins)}{order}"
+                f"SELECT {', '.join(selects)} FROM {quote(t)} AS __sp_src {' '.join(joins)}{order}"
             )
     finally:
-        db.execute("DROP TABLE IF EXISTS _datamate_spell")
+        db.execute("DROP TABLE IF EXISTS _sp_spell")
     return changed
 
 
@@ -553,7 +553,7 @@ def canon_staff(db, tables):
         pd.DataFrame(rows_to_map, columns=["tbl", "col", "v", "c"]),
     )
     try:
-        db.execute("CREATE OR REPLACE TEMP TABLE _datamate_staff AS SELECT * FROM _ms")
+        db.execute("CREATE OR REPLACE TEMP TABLE _sp_staff AS SELECT * FROM _ms")
     finally:
         db.unregister("_ms")
 
@@ -564,7 +564,7 @@ def canon_staff(db, tables):
             table_changed = 0
             for col in rep_cols:
                 table_changed += db.execute(
-                    f"SELECT count(*) FROM {quote(t)} x JOIN _datamate_staff m "
+                    f"SELECT count(*) FROM {quote(t)} x JOIN _sp_staff m "
                     f"ON m.tbl = ? AND m.col = ? AND x.{quote(col)} = m.v",
                     [t, col],
                 ).fetchone()[0]
@@ -580,21 +580,21 @@ def canon_staff(db, tables):
                     alias = f"__st_{idx}"
                     c_lit = col.replace("'", "''")
                     joins.append(
-                        f"LEFT JOIN _datamate_staff AS {alias} "
-                        f"ON {alias}.tbl = '{t_lit}' AND {alias}.col = '{c_lit}' AND __datamate_src.{qc} = {alias}.v"
+                        f"LEFT JOIN _sp_staff AS {alias} "
+                        f"ON {alias}.tbl = '{t_lit}' AND {alias}.col = '{c_lit}' AND __sp_src.{qc} = {alias}.v"
                     )
-                    selects.append(f"coalesce({alias}.c, __datamate_src.{qc}) AS {qc}")
+                    selects.append(f"coalesce({alias}.c, __sp_src.{qc}) AS {qc}")
                 else:
-                    selects.append(f"__datamate_src.{qc}")
-            order = "" if any(c.lower() == "rowid" for c in all_cols) else " ORDER BY __datamate_src.rowid"
+                    selects.append(f"__sp_src.{qc}")
+            order = "" if any(c.lower() == "rowid" for c in all_cols) else " ORDER BY __sp_src.rowid"
             kind = "TEMP TABLE" if t in temp_tables else "TABLE"
             # Rebuild table cleanly to avoid DuckDB 2.0 UpdateSegment<string_t> crashes.
             db.execute(
                 f"CREATE OR REPLACE {kind} {quote(t)} AS "
-                f"SELECT {', '.join(selects)} FROM {quote(t)} AS __datamate_src {' '.join(joins)}{order}"
+                f"SELECT {', '.join(selects)} FROM {quote(t)} AS __sp_src {' '.join(joins)}{order}"
             )
     finally:
-        db.execute("DROP TABLE IF EXISTS _datamate_staff")
+        db.execute("DROP TABLE IF EXISTS _sp_staff")
     return changed
 
 

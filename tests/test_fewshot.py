@@ -94,7 +94,7 @@ def test_assets_fewshot_bank_canonical_and_shop_coverage():
     from pathlib import Path
     from src import fewshot
 
-    bank_path = Path("/home/diluan/Zalo AIC/datamate-agent-zalo2026/assets/fewshot_bank.jsonl")
+    bank_path = Path(__file__).resolve().parent.parent / "assets" / "fewshot_bank.jsonl"
     assert bank_path.exists()
     rows = [json.loads(line) for line in bank_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     ids = [r["id"] for r in rows]

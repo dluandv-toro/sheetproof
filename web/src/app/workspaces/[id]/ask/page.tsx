@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { QaWorkbench } from "@/components/sheetproof/qa-workbench";
-import { WorkspaceShell } from "@/components/sheetproof/workspace-shell";
+import { QaWorkbench } from "@/components/ask/qa-workbench";
+import { WorkspaceShell } from "@/components/layout/workspace-shell";
 
 async function WorkspaceAskBody({
   params,
