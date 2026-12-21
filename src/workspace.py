@@ -14,21 +14,12 @@ from typing import Any, Iterable
 
 import duckdb
 
-from . import debts, ingest, traps, views
+from . import debts, ingest, sqlexec, traps, views
 from .contracts import TrapWarning, _json_safe
+from .store import ControlPlaneStore, _compute_row_count
 from .utils import norm, quote
 
 _WORKSPACE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-# Keep bare `replace` out of the denylist so Vietnamese `replace(strip_accents(...), 'đ', 'd')` works.
-# Standalone `SET ...` statements are still rejected by `^(?:with|select)\b` and multi-statement `;` checks.
-_READONLY_DENYLIST = re.compile(
-    r"(?i)\b("
-    r"insert|update|delete|create|drop|alter|merge|truncate|"
-    r"copy|attach|detach|install|load|pragma|export|import|call|"
-    r"read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|"
-    r"read_blob|read_text|parquet_scan|scan_csv|glob"
-    r")\b"
-)
 _SUPPORTED_DATA_EXTS = frozenset({".xlsx", ".csv", ".db", ".sqlite", ".sqlite3"})
 
 
@@ -54,87 +45,12 @@ def _validate_display_name(display_name: str) -> str:
     return cleaned
 
 
-def _strip_comments_and_mask_strings(sql: str) -> tuple[str, str]:
-    """Return `(sql_without_comments, sql_without_comments_and_masked_string_literals)`."""
-    no_comments: list[str] = []
-    masked: list[str] = []
-    i = 0
-    n = len(sql)
-    while i < n:
-        ch = sql[i]
-        nxt = sql[i + 1] if i + 1 < n else ""
-        # Line comment: -- ... \n
-        if ch == "-" and nxt == "-":
-            i += 2
-            while i < n and sql[i] != "\n":
-                i += 1
-            no_comments.append(" ")
-            masked.append(" ")
-            continue
-        # Block comment: /* ... */
-        if ch == "/" and nxt == "*":
-            i += 2
-            while i + 1 < n and not (sql[i] == "*" and sql[i + 1] == "/"):
-                i += 1
-            i += 2 if i + 1 < n else n - i
-            no_comments.append(" ")
-            masked.append(" ")
-            continue
-        # Single-quoted string literal ('' escaped quote)
-        if ch == "'":
-            start = i
-            i += 1
-            while i < n:
-                if sql[i] == "'":
-                    if i + 1 < n and sql[i + 1] == "'":
-                        i += 2
-                        continue
-                    i += 1
-                    break
-                i += 1
-            literal = sql[start:i]
-            no_comments.append(literal)
-            masked.append("''")
-            continue
-        # Double-quoted identifier ("" escaped quote)
-        if ch == '"':
-            start = i
-            i += 1
-            while i < n:
-                if sql[i] == '"':
-                    if i + 1 < n and sql[i + 1] == '"':
-                        i += 2
-                        continue
-                    i += 1
-                    break
-                i += 1
-            ident = sql[start:i]
-            no_comments.append(ident)
-            masked.append(ident)
-            continue
-        no_comments.append(ch)
-        masked.append(ch)
-        i += 1
-    return "".join(no_comments), "".join(masked)
+_strip_comments_and_mask_strings = sqlexec._strip_comments_and_mask_strings
 
 
 def validate_readonly_sql(sql: str) -> str:
     """Validate that `sql` is a single read-only SELECT/WITH statement (Guard 2)."""
-    if not isinstance(sql, str) or not sql.strip():
-        raise ValueError("SQL query must be a non-empty string")
-    no_comments, masked = _strip_comments_and_mask_strings(sql)
-    clean_masked = masked.strip().rstrip(";").strip()
-    clean_sql = no_comments.strip().rstrip(";").strip()
-    if not clean_masked:
-        raise ValueError("SQL query must be a non-empty SELECT/WITH statement")
-    if ";" in clean_masked:
-        raise ValueError("Multiple SQL statements are not allowed in read-only sandbox")
-    if not re.match(r"(?is)^(?:with|select)\b", clean_masked):
-        raise ValueError("Only read-only SELECT or WITH statements are allowed")
-    bad = _READONLY_DENYLIST.search(clean_masked)
-    if bad:
-        raise ValueError(f"Blocked forbidden SQL keyword/function in read-only sandbox: {bad.group(1)}")
-    return clean_sql
+    return sqlexec.validate_readonly_sql(sql, allow_from_first=False)
 
 
 def _run_readonly_sql(
@@ -222,6 +138,49 @@ class WorkspaceManager:
         self.base_dir = Path(base_dir)
         self._history_lock = threading.Lock()
         self._meta_lock = threading.Lock()
+        self._store_instance: ControlPlaneStore | None = None
+
+    @property
+    def store(self) -> ControlPlaneStore:
+        if self._store_instance is None:
+            self._store_instance = ControlPlaneStore(self.base_dir / "app.db")
+        return self._store_instance
+
+    def _has_store_db(self) -> bool:
+        return self._store_instance is not None or (self.base_dir / "app.db").is_file()
+
+    def _ensure_synced(self, ws_id: str) -> None:
+        ws_dir = self.base_dir / ws_id
+        if (ws_dir / "shop.duckdb").is_file() and (ws_dir / "meta.json").is_file():
+            self.store.import_legacy_workspace(ws_id, ws_dir)
+
+    def _sync_workspace_from_meta(
+        self,
+        ws_id: str,
+        meta: dict[str, Any],
+        traps_list: list[Any],
+        *,
+        history_imported: bool | None = None,
+    ) -> dict[str, Any]:
+        semantic = meta.get("semantic_layer") or {}
+        high_count = sum(
+            1
+            for t in traps_list
+            if (t.severity if hasattr(t, "severity") else (t.get("severity") if isinstance(t, dict) else None)) == "high"
+        )
+        return self.store.upsert_workspace(
+            ws_id,
+            display_name=meta.get("display_name") or None,
+            has_rulebook=bool(meta.get("has_rulebook")),
+            rulebook_sha256=meta.get("rulebook_sha256"),
+            has_views=bool(semantic.get("has_views")),
+            has_debts=bool(semantic.get("has_debts")),
+            table_count=len(meta.get("tables") or []),
+            row_count=_compute_row_count(meta),
+            trap_count=len(traps_list),
+            high_trap_count=high_count,
+            history_imported=history_imported,
+        )
 
     def workspace_dir(self, workspace_id: str) -> Path:
         return self.base_dir / _validate_workspace_id(workspace_id)
@@ -238,17 +197,21 @@ class WorkspaceManager:
             if entry.is_dir() and _WORKSPACE_ID_RE.fullmatch(entry.name) and ".." not in entry.name:
                 if (entry / "shop.duckdb").is_file() and (entry / "meta.json").is_file():
                     found.append(entry.name)
+                    self._ensure_synced(entry.name)
         return found
 
     def delete(self, workspace_id: str) -> bool:
-        ws_dir = self.workspace_dir(workspace_id)
-        if not ws_dir.exists():
-            return False
-        shutil.rmtree(ws_dir)
-        return True
+        ws_id = _validate_workspace_id(workspace_id)
+        ws_dir = self.base_dir / ws_id
+        existed = ws_dir.exists()
+        if existed:
+            shutil.rmtree(ws_dir)
+        if self._has_store_db():
+            self.store.delete_workspace(ws_id)
+        return existed
 
     def rename(self, workspace_id: str, display_name: str) -> dict[str, Any]:
-        """Update only `meta.json['display_name']` without modifying ID, folder, DB, or rulebook."""
+        """Update only `meta.json['display_name']` and SQLite control-plane metadata."""
         ws_id = _validate_workspace_id(workspace_id)
         cleaned = _validate_display_name(display_name)
         ws_dir = self.base_dir / ws_id
@@ -265,6 +228,8 @@ class WorkspaceManager:
                 encoding="utf-8",
             )
             tmp_path.replace(meta_path)
+        self._ensure_synced(ws_id)
+        self.store.update_display_name(ws_id, cleaned)
         return meta
 
     def _collect_source_files(self, source_paths: str | Path | Iterable[str | Path]) -> list[Path]:
@@ -629,6 +594,9 @@ class WorkspaceManager:
                 json.dumps([w.to_dict() for w in all_traps], ensure_ascii=False, allow_nan=False, indent=2),
                 encoding="utf-8",
             )
+            if overwrite and self._has_store_db():
+                self.store.delete_workspace(ws_id)
+            self._sync_workspace_from_meta(ws_id, meta, all_traps, history_imported=True)
         except Exception:
             shutil.rmtree(ws_dir, ignore_errors=True)
             raise
@@ -695,69 +663,102 @@ class WorkspaceManager:
             json.dumps([w.to_dict() for w in all_traps], ensure_ascii=False, allow_nan=False, indent=2),
             encoding="utf-8",
         )
+        self._sync_workspace_from_meta(ws_id, meta, all_traps)
         return self.open(ws_id)
 
-    def read_history(self, workspace_id: str) -> list[dict[str, Any]]:
-        ws_dir = self.workspace_dir(workspace_id)
-        if not (ws_dir / "meta.json").is_file():
-            raise FileNotFoundError(f"Workspace {workspace_id!r} not found in {self.base_dir}")
-        history_path = ws_dir / "history.jsonl"
-        if not history_path.is_file():
-            return []
-        turns: list[dict[str, Any]] = []
-        with self._history_lock:
-            for line in history_path.read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
-                try:
-                    item = json.loads(line)
-                    if isinstance(item, dict):
-                        turns.append(item)
-                except json.JSONDecodeError:
-                    continue
-        return turns
+    def get_workspace_summary(self, workspace_id: str) -> dict[str, Any]:
+        ws_id = _validate_workspace_id(workspace_id)
+        ws_dir = self.base_dir / ws_id
+        meta_path = ws_dir / "meta.json"
+        if not (ws_dir / "shop.duckdb").is_file() or not meta_path.is_file():
+            raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
+        self._ensure_synced(ws_id)
+        row = self.store.get_workspace(ws_id)
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        semantic = meta.get("semantic_layer") or {
+            "has_views": bool(row["has_views"]) if row else False,
+            "has_debts": bool(row["has_debts"]) if row else False,
+        }
+        return {
+            "workspace_id": ws_id,
+            "display_name": row["display_name"] if row else (meta.get("display_name") or None),
+            "table_count": int(row["table_count"]) if row else len(meta.get("tables") or []),
+            "row_count": int(row["row_count"]) if row else _compute_row_count(meta),
+            "trap_count": int(row["trap_count"]) if row else 0,
+            "high_trap_count": int(row["high_trap_count"]) if row else 0,
+            "has_rulebook": bool(row["has_rulebook"]) if row else bool(meta.get("has_rulebook")),
+            "semantic_layer": semantic,
+            "created_at": row["created_at"] if row else None,
+            "updated_at": row["updated_at"] if row else None,
+        }
+
+    def list_conversations(self, workspace_id: str) -> list[dict[str, Any]]:
+        ws_id = _validate_workspace_id(workspace_id)
+        if not self.exists(ws_id):
+            raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
+        self._ensure_synced(ws_id)
+        return self.store.list_conversations(ws_id)
+
+    def create_conversation(self, workspace_id: str, title: str = "") -> dict[str, Any]:
+        ws_id = _validate_workspace_id(workspace_id)
+        if not self.exists(ws_id):
+            raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
+        self._ensure_synced(ws_id)
+        return self.store.create_conversation(ws_id, title=title)
+
+    def get_conversation(self, conv_id: str) -> dict[str, Any] | None:
+        return self.store.get_conversation(conv_id)
+
+    def get_or_create_default_conversation(self, workspace_id: str) -> dict[str, Any]:
+        ws_id = _validate_workspace_id(workspace_id)
+        if not self.exists(ws_id):
+            raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
+        self._ensure_synced(ws_id)
+        return self.store.get_or_create_default_conversation(ws_id)
+
+    def delete_conversation(self, conv_id: str) -> bool:
+        return self.store.delete_conversation(conv_id)
+
+    def list_messages(self, conv_id: str) -> list[dict[str, Any]]:
+        return self.store.list_messages(conv_id)
+
+    def read_history(
+        self,
+        workspace_id: str,
+        *,
+        conversation_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        ws_id = _validate_workspace_id(workspace_id)
+        if not self.exists(ws_id):
+            raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
+        self._ensure_synced(ws_id)
+        return self.store.read_turns(ws_id, conversation_id=conversation_id)
 
     def append_history(
         self,
         workspace_id: str,
         entry: dict[str, Any],
         *,
+        conversation_id: str | None = None,
         max_entries: int = 100,
     ) -> dict[str, Any]:
-        ws_dir = self.workspace_dir(workspace_id)
-        if not (ws_dir / "meta.json").is_file():
-            raise FileNotFoundError(f"Workspace {workspace_id!r} not found in {self.base_dir}")
-        history_path = ws_dir / "history.jsonl"
-        safe_entry = _json_safe(entry)
-        with self._history_lock:
-            items: list[dict[str, Any]] = []
-            if history_path.is_file():
-                for line in history_path.read_text(encoding="utf-8").splitlines():
-                    if not line.strip():
-                        continue
-                    try:
-                        parsed = json.loads(line)
-                        if isinstance(parsed, dict):
-                            items.append(parsed)
-                    except json.JSONDecodeError:
-                        continue
-            items.append(safe_entry)
-            if len(items) > max_entries:
-                items = items[-max_entries:]
-            history_path.write_text(
-                "\n".join(json.dumps(x, ensure_ascii=False, allow_nan=False) for x in items) + "\n",
-                encoding="utf-8",
-            )
-        return safe_entry
+        ws_id = _validate_workspace_id(workspace_id)
+        if not self.exists(ws_id):
+            raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
+        self._ensure_synced(ws_id)
+        return self.store.append_turn(
+            ws_id,
+            entry,
+            conversation_id=conversation_id,
+            max_turns=max_entries,
+        )
 
     def clear_history(self, workspace_id: str) -> None:
-        ws_dir = self.workspace_dir(workspace_id)
-        if not (ws_dir / "meta.json").is_file():
-            raise FileNotFoundError(f"Workspace {workspace_id!r} not found in {self.base_dir}")
-        history_path = ws_dir / "history.jsonl"
-        with self._history_lock:
-            if history_path.is_file():
-                history_path.unlink()
+        ws_id = _validate_workspace_id(workspace_id)
+        if not self.exists(ws_id):
+            raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
+        self._ensure_synced(ws_id)
+        self.store.clear_default_conversation(ws_id)
 
     def open(
         self,
@@ -773,6 +774,7 @@ class WorkspaceManager:
         if not db_path.is_file() or not meta_path.is_file():
             raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
 
+        self._ensure_synced(ws_id)
         t0 = time.perf_counter()
         db = duckdb.connect(str(db_path), read_only=True)
         sandbox_meta: dict[str, Any] = {}

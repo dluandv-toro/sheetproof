@@ -463,7 +463,7 @@ def test_history_jsonl_append_read_clear_and_validation(tmp_path):
     assert turns[0]["question"] == "Doanh thu?"
     assert turns[0]["mode"] == "fast"
     assert turns[0]["response"]["question_id"] == ask_payload["question_id"]
-    assert (tmp_path / "ws_hist" / "hist_ws" / "history.jsonl").is_file()
+    assert (tmp_path / "ws_hist" / "app.db").is_file()
 
     # Clear removes history cleanly
     r_del = client.delete("/api/workspaces/hist_ws/history")
@@ -798,3 +798,50 @@ def test_patch_rename_workspace(tmp_path):
     assert client.patch("/api/workspaces/banggia_test", json={"display_name": "a\nb"}).status_code == 400
     assert client.patch("/api/workspaces/..bad", json={"display_name": "Nope"}).status_code == 400
     assert client.patch("/api/workspaces/missing_ws", json={"display_name": "Nope"}).status_code == 404
+
+
+def test_conversations_crud_and_isolated_multiturn_api(tmp_path):
+    mock_eng = _MockConsensusEngine("TYPE: number\n```sql\nSELECT 125000 AS total\n```")
+    app = api.create_app(
+        settings=_make_settings(
+            tmp_path,
+            openai_base_url="http://mock.local/v1",
+            model_name="mock-model",
+        ),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_convs"),
+        engine=mock_eng,
+    )
+    client = TestClient(app)
+    assert _upload_sample(client, workspace_id="conv_ws").status_code == 201
+
+    assert client.get("/api/workspaces/conv_ws/conversations").json()["conversations"] == []
+
+    r_c1 = client.post("/api/workspaces/conv_ws/conversations", json={"title": "First"})
+    assert r_c1.status_code == 201
+    c1_id = r_c1.json()["id"]
+    r_c2 = client.post("/api/workspaces/conv_ws/conversations", json={"title": "Second"})
+    assert r_c2.status_code == 201
+    c2_id = r_c2.json()["id"]
+
+    r_ask = client.post(
+        "/api/workspaces/conv_ws/ask",
+        json={"question": "Doanh thu?", "conversation_id": c1_id},
+    )
+    assert r_ask.status_code == 200
+    assert r_ask.json()["answer"] == 125000
+
+    # Messages scoped strictly to c1
+    msgs_c1 = client.get(f"/api/conversations/{c1_id}/messages").json()["messages"]
+    assert len(msgs_c1) == 2
+    assert client.get(f"/api/conversations/{c2_id}/messages").json()["messages"] == []
+    assert client.get("/api/workspaces/conv_ws/history").json()["turns"] == []
+
+    # Cross-workspace or invalid conversation_id rejected
+    assert client.post(
+        "/api/workspaces/conv_ws/ask",
+        json={"question": "hi", "conversation_id": "conv_missing"},
+    ).status_code == 404
+    assert client.delete(f"/api/conversations/{c1_id}").status_code == 200
+    assert client.get(f"/api/conversations/{c1_id}/messages").status_code == 404
+    assert client.delete("/api/conversations/..bad").status_code == 400
+    assert client.get("/api/workspaces/missing_ws/conversations").status_code == 404

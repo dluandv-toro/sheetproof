@@ -1,6 +1,7 @@
 """Thin, stateless FastAPI backend wrapping SheetProof's WorkspaceManager and ProofEngine."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import tempfile
@@ -11,13 +12,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 import requests
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from . import sqlexec, workspace
+from . import sqlexec, store, workspace
 from .contracts import FAST_BUDGET, SqlExecutionProof
 from .engine import ProofEngine
 from .llm import LLMError, LLMTimeoutError, create_engine
@@ -104,6 +105,13 @@ class AskRequest(BaseModel):
     mode: Literal["fast", "thorough"] = "fast"
     question_id: str | None = Field(default=None, max_length=64)
     use_history: bool = True
+    conversation_id: str | None = Field(default=None, max_length=64)
+
+
+class CreateConversationRequest(BaseModel):
+    """Request body for creating a new conversation thread in a workspace."""
+
+    title: str = Field(default="", max_length=120)
 
 
 class SqlRequest(BaseModel):
@@ -298,21 +306,25 @@ def _serialize_workspace(ws: Workspace) -> dict[str, Any]:
     }
 
 
+def _validate_conv_id_or_400(conv_id: str) -> str:
+    try:
+        return store.validate_conversation_id(conv_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _resolve_conversation_id(mgr: WorkspaceManager, ws_id: str, conv_id: str | None) -> str:
+    if conv_id is None or not conv_id.strip():
+        return str(mgr.get_or_create_default_conversation(ws_id)["id"])
+    clean_cid = _validate_conv_id_or_400(conv_id)
+    conv = mgr.get_conversation(clean_cid)
+    if conv is None or conv.get("workspace_id") != ws_id:
+        raise HTTPException(status_code=404, detail=f"Conversation {clean_cid!r} not found in workspace {ws_id!r}")
+    return clean_cid
+
+
 def _summarize_workspace(mgr: WorkspaceManager, ws_id: str) -> dict[str, Any]:
-    ws_dir = mgr.workspace_dir(ws_id)
-    meta = json.loads((ws_dir / "meta.json").read_text(encoding="utf-8"))
-    traps_path = ws_dir / "traps.json"
-    raw_traps = json.loads(traps_path.read_text(encoding="utf-8")) if traps_path.is_file() else []
-    high_count = sum(1 for t in raw_traps if isinstance(t, dict) and t.get("severity") == "high")
-    return {
-        "workspace_id": ws_id,
-        "display_name": meta.get("display_name") or None,
-        "table_count": len(meta.get("tables") or []),
-        "trap_count": len(raw_traps),
-        "high_trap_count": high_count,
-        "has_rulebook": bool(meta.get("has_rulebook")),
-        "semantic_layer": meta.get("semantic_layer") or {"has_views": False, "has_debts": False},
-    }
+    return mgr.get_workspace_summary(ws_id)
 
 
 def create_app(
@@ -623,6 +635,43 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found") from exc
         return {"workspace_id": ws_id, "deleted": True}
 
+    @app.get("/api/workspaces/{workspace_id}/conversations")
+    def list_conversations(workspace_id: str) -> dict[str, Any]:
+        ws_id = _validate_ws_id_or_400(workspace_id)
+        try:
+            items = mgr.list_conversations(ws_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found") from exc
+        return {"workspace_id": ws_id, "conversations": items}
+
+    @app.post("/api/workspaces/{workspace_id}/conversations", status_code=201)
+    def create_conversation(workspace_id: str, body: CreateConversationRequest | None = None) -> dict[str, Any]:
+        ws_id = _validate_ws_id_or_400(workspace_id)
+        title = body.title if body is not None else ""
+        try:
+            return mgr.create_conversation(ws_id, title=title)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found") from exc
+
+    @app.get("/api/conversations/{conv_id}/messages")
+    def list_conversation_messages(conv_id: str) -> dict[str, Any]:
+        clean_cid = _validate_conv_id_or_400(conv_id)
+        conv = mgr.get_conversation(clean_cid)
+        if conv is None:
+            raise HTTPException(status_code=404, detail=f"Conversation {clean_cid!r} not found")
+        return {
+            "conversation": conv,
+            "messages": mgr.list_messages(clean_cid),
+        }
+
+    @app.delete("/api/conversations/{conv_id}")
+    def delete_conversation(conv_id: str) -> dict[str, Any]:
+        clean_cid = _validate_conv_id_or_400(conv_id)
+        deleted = mgr.delete_conversation(clean_cid)
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"Conversation {clean_cid!r} not found")
+        return {"conversation_id": clean_cid, "deleted": True}
+
     @app.post("/api/workspaces/{workspace_id}/ask")
     def ask_workspace(workspace_id: str, body: AskRequest) -> dict[str, Any]:
         ws_id = _validate_ws_id_or_400(workspace_id)
@@ -632,9 +681,14 @@ def create_app(
         resolved_date = _validate_iso_date_or_400(body.as_of_date)
         if not mgr.exists(ws_id):
             raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found")
+        conv_id = _resolve_conversation_id(mgr, ws_id, body.conversation_id)
         pe = _get_proof_engine(require_llm=True)
         try:
-            recent_history = mgr.read_history(ws_id)[-3:] if body.use_history else None
+            recent_history = (
+                mgr.read_history(ws_id, conversation_id=conv_id)[-3:]
+                if body.use_history
+                else None
+            )
             with mgr.open(ws_id) as ws:
                 resp = pe.ask(
                     ws,
@@ -658,8 +712,114 @@ def create_app(
                 "as_of_date": resp.as_of_date,
                 "response": payload,
             },
+            conversation_id=conv_id,
         )
         return payload
+
+    @app.post("/api/workspaces/{workspace_id}/ask/stream")
+    async def ask_workspace_stream(
+        workspace_id: str,
+        body: AskRequest,
+        request: Request,
+    ) -> StreamingResponse:
+        ws_id = _validate_ws_id_or_400(workspace_id)
+        question = body.question.strip()
+        if not question:
+            raise HTTPException(status_code=400, detail="Question must not be empty")
+        resolved_date = _validate_iso_date_or_400(body.as_of_date)
+        if not mgr.exists(ws_id):
+            raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found")
+        conv_id = _resolve_conversation_id(mgr, ws_id, body.conversation_id)
+        pe = _get_proof_engine(require_llm=True)
+        recent_history = (
+            mgr.read_history(ws_id, conversation_id=conv_id)[-3:]
+            if body.use_history
+            else None
+        )
+
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[tuple[str, dict[str, Any]] | None] = asyncio.Queue()
+        cancel_event = threading.Event()
+
+        def _push(item: tuple[str, dict[str, Any]] | None) -> None:
+            try:
+                loop.call_soon_threadsafe(queue.put_nowait, item)
+            except RuntimeError:
+                pass
+
+        def _worker() -> None:
+            try:
+                with mgr.open(ws_id) as ws:
+                    for ev in pe.ask_stream(
+                        ws,
+                        question,
+                        as_of_date=resolved_date,
+                        mode=body.mode,
+                        question_id=body.question_id,
+                        history=recent_history,
+                        cancel_event=cancel_event,
+                    ):
+                        if cancel_event.is_set():
+                            break
+                        event_name = str(ev.get("event") or "message")
+                        data = ev.get("data") if isinstance(ev.get("data"), dict) else {}
+                        if event_name == "final" and not cancel_event.is_set():
+                            mgr.append_history(
+                                ws_id,
+                                {
+                                    "id": str(data.get("question_id") or body.question_id or f"q_{uuid.uuid4().hex[:8]}"),
+                                    "created_at": datetime.now(timezone.utc).isoformat(),
+                                    "question": question,
+                                    "resolved_question": data.get("resolved_question"),
+                                    "mode": body.mode,
+                                    "as_of_date": data.get("as_of_date"),
+                                    "response": data,
+                                },
+                                conversation_id=conv_id,
+                            )
+                        _push((event_name, data))
+            except Exception as exc:
+                if not cancel_event.is_set():
+                    _push(
+                        (
+                            "error",
+                            {"code": "internal_error", "detail": str(exc), "status_code": 500},
+                        )
+                    )
+            finally:
+                _push(None)
+
+        thread = threading.Thread(target=_worker, name=f"sp-sse-{ws_id}", daemon=True)
+        thread.start()
+
+        async def _event_stream():
+            try:
+                while True:
+                    try:
+                        item = await asyncio.wait_for(queue.get(), timeout=0.5)
+                    except asyncio.TimeoutError:
+                        if await request.is_disconnected():
+                            cancel_event.set()
+                            break
+                        continue
+                    if item is None:
+                        break
+                    event_name, data = item
+                    payload = json.dumps(data, ensure_ascii=False, allow_nan=False)
+                    yield f"event: {event_name}\ndata: {payload}\n\n"
+            finally:
+                cancel_event.set()
+
+        return StreamingResponse(
+            _event_stream(),
+            media_type="text/event-stream; charset=utf-8",
+            headers={
+                "Cache-Control": "no-cache, no-transform",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+                "X-Conversation-Id": conv_id,
+            },
+        )
 
     @app.post("/api/workspaces/{workspace_id}/transcribe")
     def transcribe_audio(workspace_id: str, audio: UploadFile = File(...)) -> dict[str, Any]:

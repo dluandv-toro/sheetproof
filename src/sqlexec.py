@@ -7,22 +7,150 @@ import time
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 
+import sqlglot
+from sqlglot import errors as sqlglot_errors, exp
+
 from .contracts import TrapWarning
 from .hints import DEBT_WORDS, GROSS_PROFIT, NET_PROFIT, PERCENT_CUE
 from .utils import norm
-from .workspace import _strip_comments_and_mask_strings
 
 DEBT_CALL = re.compile(r"debt_(at|new|repaid)\s*\(")
 TYPES = ("number", "percent", "string", "date", "boolean", "list", "table", "unanswerable")
-# Keep bare `replace` out of the denylist so Vietnamese `replace(strip_accents(...), 'đ', 'd')` works.
-_READONLY_DENYLIST = re.compile(
-    r"(?i)\b("
-    r"insert|update|delete|create|drop|alter|merge|truncate|"
-    r"copy|attach|detach|install|load|pragma|export|import|call|"
-    r"read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|"
-    r"read_blob|read_text|parquet_scan|scan_csv|glob"
-    r")\b"
+
+_READONLY_ROOT_TYPES = tuple(
+    cls
+    for cls in (
+        getattr(exp, name, None)
+        for name in ("Select", "Union", "Intersect", "Except", "Subquery")
+    )
+    if cls is not None
 )
+
+# Resolve dynamically so upgrades/downgrades of sqlglot never raise AttributeError.
+_FORBIDDEN_AST_NODE_NAMES = (
+    "Insert", "Update", "Delete", "Create", "Drop", "Alter", "AlterColumn",
+    "AlterIndex", "AlterSet", "Merge", "TruncateTable", "Copy", "Attach",
+    "Detach", "Pragma", "Set", "SetItem", "Command", "LoadData", "Grant",
+    "Revoke", "Transaction", "Commit", "Rollback", "Use", "Into", "Export",
+    "Import", "Install", "Load", "Call", "Analyze", "Vacuum", "Refresh",
+    "Execute", "Prepare", "Deallocate", "Describe", "Show",
+)
+_FORBIDDEN_AST_NODES = tuple(
+    cls
+    for cls in (getattr(exp, name, None) for name in _FORBIDDEN_AST_NODE_NAMES)
+    if cls is not None
+)
+
+_FORBIDDEN_FUNCTIONS = frozenset({
+    "read_csv", "read_csv_auto", "read_parquet", "read_json", "read_json_auto",
+    "read_json_objects", "read_json_objects_auto", "read_ndjson", "read_ndjson_auto",
+    "read_ndjson_objects", "read_blob", "read_text", "read_excel", "read_xlsx",
+    "read_avro", "read_orc", "read_xml", "parquet_scan", "parquet_metadata",
+    "parquet_schema", "parquet_file_metadata", "parquet_kv_metadata", "csv_scan",
+    "scan_csv", "json_scan", "sqlite_scan", "sqlite_attach", "postgres_scan",
+    "postgres_query", "mysql_scan", "mysql_query", "odbc_scan", "httpfs", "glob",
+    "duckdb_extensions", "duckdb_settings", "duckdb_secrets", "duckdb_databases",
+    "duckdb_logs", "duckdb_temporary_files", "duckdb_memory", "which_secret",
+    "current_setting", "set_config", "getenv", "load_aws_credentials", "st_read",
+    "st_readosm", "sniff_csv", "query", "query_table", "copy_to", "export_database",
+    "import_database", "install", "load", "attach", "detach", "pragma", "call",
+})
+_FORBIDDEN_FUNC_PREFIXES = ("read_", "pragma_", "iceberg_", "delta_", "excel_")
+_FORBIDDEN_FUNC_SUFFIXES = ("_scan",)
+_SERIES_TABLE_FUNCS = frozenset({"generate_series", "range"})
+
+
+def _strip_comments_and_mask_strings(sql: str) -> tuple[str, str]:
+    """Return `(sql_without_comments, sql_without_comments_and_masked_string_literals)`."""
+    no_comments: list[str] = []
+    masked: list[str] = []
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        nxt = sql[i + 1] if i + 1 < n else ""
+        # Line comment: -- ... \n
+        if ch == "-" and nxt == "-":
+            i += 2
+            while i < n and sql[i] != "\n":
+                i += 1
+            no_comments.append(" ")
+            masked.append(" ")
+            continue
+        # Block comment: /* ... */
+        if ch == "/" and nxt == "*":
+            i += 2
+            while i + 1 < n and not (sql[i] == "*" and sql[i + 1] == "/"):
+                i += 1
+            i += 2 if i + 1 < n else n - i
+            no_comments.append(" ")
+            masked.append(" ")
+            continue
+        # Single-quoted string literal ('' escaped quote)
+        if ch == "'":
+            start = i
+            i += 1
+            while i < n:
+                if sql[i] == "'":
+                    if i + 1 < n and sql[i + 1] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            literal = sql[start:i]
+            no_comments.append(literal)
+            masked.append("''")
+            continue
+        # Double-quoted identifier ("" escaped quote)
+        if ch == '"':
+            start = i
+            i += 1
+            while i < n:
+                if sql[i] == '"':
+                    if i + 1 < n and sql[i + 1] == '"':
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            ident = sql[start:i]
+            no_comments.append(ident)
+            masked.append(ident)
+            continue
+        no_comments.append(ch)
+        masked.append(ch)
+        i += 1
+    return "".join(no_comments), "".join(masked)
+
+
+def _is_forbidden_function_name(name: str) -> bool:
+    low = (name or "").strip().lower()
+    if not low or low == "anonymous":
+        return False
+    if low in _FORBIDDEN_FUNCTIONS:
+        return True
+    if low.startswith(_FORBIDDEN_FUNC_PREFIXES) or low.endswith(_FORBIDDEN_FUNC_SUFFIXES):
+        return True
+    return False
+
+
+def _candidate_func_names(node: exp.Expression) -> list[str]:
+    names: list[str] = []
+    if isinstance(node, exp.Anonymous):
+        if isinstance(node.name, str) and node.name:
+            names.append(node.name)
+    else:
+        try:
+            sql_name = node.sql_name()
+            if isinstance(sql_name, str) and sql_name:
+                names.append(sql_name)
+        except Exception:
+            pass
+        cls_name = type(node).__name__
+        if cls_name:
+            names.append(cls_name)
+    return names
 
 
 def parse(text):
@@ -136,7 +264,7 @@ def asks_change(question: str) -> bool:
 
 
 def validate_readonly_sql(sql: str, *, allow_from_first: bool = True) -> str:
-    """Validate that `sql` is a single read-only query safe to run in DuckDB sandbox (Guard 2)."""
+    """Validate that `sql` is a single read-only query via sqlglot DuckDB AST (Guard 2)."""
     if not isinstance(sql, str) or not sql.strip():
         raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
     no_comments, masked = _strip_comments_and_mask_strings(sql)
@@ -146,15 +274,123 @@ def validate_readonly_sql(sql: str, *, allow_from_first: bool = True) -> str:
         raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
     if ";" in clean_masked:
         raise ValueError("multiple SQL statements are not allowed in read-only sandbox")
-    start_pat = r"(?is)^(?:with|select|from)\b" if allow_from_first else r"(?is)^(?:with|select)\b"
+    start_pat = r"(?is)^(?:with|select|from|\()" if allow_from_first else r"(?is)^(?:with|select|\()"
     if not re.match(start_pat, clean_masked):
         raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
-    bad = _READONLY_DENYLIST.search(clean_masked)
-    if bad:
+
+    # Parse clean_masked so single-quoted file replacement scans (e.g. FROM '/etc/hosts')
+    # become empty quoted identifiers Table(this=Identifier(this='', quoted=True)) and are blocked.
+    try:
+        raw_stmts = sqlglot.parse(clean_masked, read="duckdb")
+    except sqlglot_errors.SqlglotError as exc:
+        raise ValueError(f"blocked invalid or unparseable SQL in read-only sandbox: {exc}") from exc
+    except Exception as exc:
+        raise ValueError(f"blocked invalid or unparseable SQL in read-only sandbox: {exc}") from exc
+
+    stmts = [s for s in raw_stmts if s is not None]
+    if len(stmts) != 1:
+        raise ValueError("multiple SQL statements are not allowed in read-only sandbox")
+    stmt = stmts[0]
+    if not isinstance(stmt, _READONLY_ROOT_TYPES):
         raise ValueError(
-            f"blocked forbidden SQL operation '{bad.group(1)}' (need one read-only SELECT query)"
+            f"blocked forbidden SQL operation '{type(stmt).__name__}' (need one read-only SELECT query)"
         )
+
+    # Also parse the unmasked SQL to ensure real AST structure is valid and catch dialect edge cases.
+    try:
+        unmasked_stmts = [s for s in sqlglot.parse(clean_sql, read="duckdb") if s is not None]
+    except Exception as exc:
+        raise ValueError(f"blocked invalid or unparseable SQL in read-only sandbox: {exc}") from exc
+    if len(unmasked_stmts) != 1 or not isinstance(unmasked_stmts[0], _READONLY_ROOT_TYPES):
+        raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
+
+    for tree in (stmt, unmasked_stmts[0]):
+        is_masked_tree = tree is stmt
+        for node in tree.walk():
+            if isinstance(node, _FORBIDDEN_AST_NODES):
+                raise ValueError(
+                    f"blocked forbidden SQL operation '{type(node).__name__}' (need one read-only SELECT query)"
+                )
+            if isinstance(node, exp.Select) and node.args.get("into") is not None:
+                raise ValueError("blocked forbidden SELECT INTO operation in read-only sandbox")
+            if isinstance(node, exp.Table):
+                tbl_this = node.this
+                if isinstance(tbl_this, exp.Literal):
+                    raise ValueError("blocked file-path table scan in read-only sandbox")
+                if is_masked_tree and isinstance(tbl_this, exp.Identifier) and tbl_this.quoted and tbl_this.this == "":
+                    raise ValueError("blocked file-path table scan in read-only sandbox")
+            if isinstance(node, (exp.Func, exp.Anonymous)):
+                for fname in _candidate_func_names(node):
+                    if _is_forbidden_function_name(fname):
+                        raise ValueError(
+                            f"blocked forbidden SQL function '{fname}' (need one read-only SELECT query)"
+                        )
+
     return clean_sql
+
+
+def extract_sql_lineage(sql: str) -> dict[str, list[str]]:
+    """Extract deduplicated source tables and columns from DuckDB SQL via sqlglot AST.
+
+    Never raises: returns empty lists when `sql` is empty or cannot be parsed.
+    """
+    if not isinstance(sql, str) or not sql.strip():
+        return {"tables": [], "columns": []}
+    try:
+        expr = sqlglot.parse_one(sql, read="duckdb")
+    except Exception:
+        return {"tables": [], "columns": []}
+    if expr is None:
+        return {"tables": [], "columns": []}
+
+    cte_names = {
+        cte.alias_or_name.lower()
+        for cte in expr.find_all(exp.CTE)
+        if getattr(cte, "alias_or_name", None)
+    }
+    tables: list[str] = []
+    seen_tables: set[str] = set()
+    for tbl in expr.find_all(exp.Table):
+        tbl_this = tbl.this
+        if isinstance(tbl_this, exp.Literal):
+            continue
+        if isinstance(tbl_this, exp.Anonymous):
+            fn = str(tbl_this.name or "").strip()
+            if fn and fn.lower() not in _SERIES_TABLE_FUNCS and fn.lower() not in seen_tables:
+                seen_tables.add(fn.lower())
+                tables.append(fn)
+            continue
+        if isinstance(tbl_this, exp.Func):
+            try:
+                fn = str(tbl_this.sql_name() or "").strip()
+            except Exception:
+                fn = ""
+            if fn and fn.lower() not in _SERIES_TABLE_FUNCS and fn.lower() not in seen_tables:
+                seen_tables.add(fn.lower())
+                tables.append(fn)
+            continue
+        name = str(tbl.name or "").strip()
+        if not name:
+            continue
+        if not tbl.db and name.lower() in cte_names:
+            continue
+        full = f"{tbl.db}.{name}" if tbl.db else name
+        key = full.lower()
+        if key not in seen_tables:
+            seen_tables.add(key)
+            tables.append(full)
+
+    columns: list[str] = []
+    seen_cols: set[str] = set()
+    for col in expr.find_all(exp.Column):
+        cname = str(col.name or "").strip()
+        if not cname or cname == "*":
+            continue
+        if cname.lower() not in seen_cols:
+            seen_cols.add(cname.lower())
+            columns.append(cname)
+
+    return {"tables": tables, "columns": columns}
 
 
 def answer_warnings(kind: str, answer) -> list[TrapWarning]:
@@ -266,6 +502,7 @@ def execute(db, text, question="", trace=None, *, timeout=20):
     executed_sql = sql.rstrip(";").strip()
     if trace is not None:
         trace["sql"] = executed_sql
+        trace["lineage"] = extract_sql_lineage(executed_sql)
     qn = norm(question) if question else ""
     if kind == "percent" and question.strip() and not (PERCENT_CUE.search(question) or PERCENT_CUE.search(qn)):
         raise ValueError("this question does not ask for a percentage (TYPE: percent); use TYPE: number for counts, quantities or money")

@@ -183,6 +183,7 @@ class SqlExecutionProof:
     error: str | None = None
     missing_filter_values: list[dict[str, Any]] = field(default_factory=list)
     sample_index: int | None = None
+    lineage: dict[str, list[str]] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -194,10 +195,20 @@ class SqlExecutionProof:
             "error": self.error,
             "missing_filter_values": _json_safe(self.missing_filter_values),
             "sample_index": self.sample_index,
+            "lineage": _json_safe(self.lineage),
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SqlExecutionProof:
+        raw_lineage = data.get("lineage")
+        lineage = (
+            {
+                "tables": [str(t) for t in (raw_lineage.get("tables") or [])],
+                "columns": [str(c) for c in (raw_lineage.get("columns") or [])],
+            }
+            if isinstance(raw_lineage, dict)
+            else None
+        )
         return cls(
             sql=str(data["sql"]),
             columns=[str(c) for c in (data.get("columns") or [])],
@@ -207,6 +218,7 @@ class SqlExecutionProof:
             error=data.get("error"),
             missing_filter_values=list(data.get("missing_filter_values") or []),
             sample_index=data.get("sample_index"),
+            lineage=lineage,
         )
 
 

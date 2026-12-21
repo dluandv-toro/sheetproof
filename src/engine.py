@@ -4,12 +4,13 @@ from __future__ import annotations
 import hashlib
 import inspect
 import re
+import threading
 import time
 import uuid
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Iterator, Sequence
 
 from . import context, fewshot, hints, ingest, prompts, sqlexec, values, views, voting
 from .contracts import (
@@ -17,9 +18,10 @@ from .contracts import (
     ProofResponse,
     SqlExecutionProof,
     TrapWarning,
+    _json_safe,
     get_budget,
 )
-from .llm import LLMTimeoutError, OpenAICompatEngine
+from .llm import LLMError, LLMTimeoutError, OpenAICompatEngine
 from .workspace import Workspace
 
 _THINK_RE = re.compile(r"<think>(.*?)</think>", re.DOTALL)
@@ -95,6 +97,45 @@ def _normalize_choice(choice: Any) -> tuple[str, str]:
     text = str(getattr(choice, "text", "") or "")
     reasoning = str(getattr(choice, "reasoning", "") or "")
     return text, reasoning
+
+
+def _preview_answer(pred: dict[str, Any] | None) -> Any:
+    if not isinstance(pred, dict):
+        return None
+    ans = pred.get("answer")
+    if isinstance(ans, dict) and "columns" in ans and "rows" in ans:
+        cols = [str(c) for c in (ans.get("columns") or [])]
+        rows = ans.get("rows") or []
+        return {"columns": cols[:6], "row_count": len(rows)}
+    if isinstance(ans, list):
+        return _json_safe(ans[:5])
+    return _json_safe(ans)
+
+
+def _preview_sql(sql: str, limit: int = 240) -> str:
+    clean = " ".join(str(sql or "").split()).strip()
+    if len(clean) <= limit:
+        return clean
+    return clean[: max(0, limit - 1)].rstrip() + "…"
+
+
+def _build_vote_groups(samples: list[dict[str, Any]]) -> tuple[dict[str, list[dict[str, Any]]], list[tuple[str, list[dict[str, Any]]]], list[dict[str, Any]]]:
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for s in samples:
+        if s["pred"] is not None:
+            grouped[voting.answer_key(s["pred"])].append(s)
+    sorted_groups = sorted(grouped.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    vote_groups = [
+        {
+            "key": key,
+            "type": grp[0]["pred"]["type"],
+            "answer": _json_safe(grp[0]["pred"].get("answer")),
+            "count": len(grp),
+            "sample_indices": [s["index"] for s in grp],
+        }
+        for key, grp in sorted_groups
+    ]
+    return grouped, sorted_groups, vote_groups
 
 
 class ProofEngine:
@@ -193,7 +234,7 @@ class ProofEngine:
 
         return sys_main, biz_ctx_main, sys_alt, biz_ctx_alt, q_dict, applied_rules, out_of_range, shots, has_views
 
-    def ask(
+    def _ask_events(
         self,
         workspace: Workspace,
         question: str,
@@ -203,7 +244,12 @@ class ProofEngine:
         question_id: str | None = None,
         budget: InferenceBudget | None = None,
         history: Sequence[dict[str, Any]] | None = None,
-    ) -> ProofResponse:
+        cancel_event: threading.Event | None = None,
+        raise_on_error: bool = False,
+    ) -> Iterator[tuple[str, dict[str, Any], ProofResponse | None]]:
+        def _cancelled() -> bool:
+            return cancel_event is not None and cancel_event.is_set()
+
         t0 = time.perf_counter()
         cfg = budget if budget is not None else get_budget(mode)
         deadline = time.monotonic() + cfg.total_timeout_s
@@ -213,6 +259,9 @@ class ProofEngine:
 
         llm_calls_used = 0
         resolved_question: str | None = None
+        if _cancelled():
+            return
+
         if history and context.looks_followup(question):
             rem_calls = cfg.max_llm_calls - llm_calls_used
             rem_time = deadline - time.monotonic()
@@ -229,6 +278,19 @@ class ProofEngine:
                     llm_calls_used += 1
                 if rewritten.strip() and not context.same_question_text(rewritten, question):
                     resolved_question = rewritten.strip()
+                yield (
+                    "rewrite",
+                    {
+                        "original_question": question,
+                        "resolved_question": resolved_question,
+                        "rewritten": resolved_question is not None,
+                        "llm_calls_used": llm_calls_used,
+                    },
+                    None,
+                )
+
+        if _cancelled():
+            return
 
         effective_question = resolved_question or question
 
@@ -245,7 +307,7 @@ class ProofEngine:
         ) = self._build_contexts(workspace, effective_question, resolved_date)
 
         if out_of_range:
-            return ProofResponse(
+            resp = ProofResponse(
                 question_id=qid,
                 question=question,
                 as_of_date=resolved_date,
@@ -261,6 +323,8 @@ class ProofEngine:
                 abstain_reason=None,
                 total_samples=0,
             )
+            yield ("final", resp.to_dict(), resp)
+            return
 
         chat_main = prompts.chat(sys_main, biz_ctx_main, q_dict, shots=shots)
         chat_alt = prompts.chat(sys_alt, biz_ctx_alt, q_dict, shots="")
@@ -277,6 +341,7 @@ class ProofEngine:
                 sql_ran = str(tr.get("sql") or "")
                 mf = values.missing_filters(sql_ran, known) if sql_ran else []
                 rows_all = list(tr.get("rows") or [])
+                lineage = tr.get("lineage") or (sqlexec.extract_sql_lineage(sql_ran) if sql_ran else None)
                 proof = SqlExecutionProof(
                     sql=sql_ran,
                     columns=list(tr.get("columns") or []),
@@ -286,12 +351,14 @@ class ProofEngine:
                     error=None,
                     missing_filter_values=mf,
                     sample_index=sample_idx,
+                    lineage=lineage,
                 )
                 return pred, proof, None, mf
             except Exception as exc:
                 err_msg = str(exc)[:400]
                 sql_ran = str(tr.get("sql") or "")
                 mf = values.missing_filters(sql_ran, known) if sql_ran else []
+                lineage = tr.get("lineage") or (sqlexec.extract_sql_lineage(sql_ran) if sql_ran else None)
                 proof = SqlExecutionProof(
                     sql=sql_ran,
                     columns=[],
@@ -301,8 +368,43 @@ class ProofEngine:
                     error=err_msg,
                     missing_filter_values=mf,
                     sample_index=sample_idx,
+                    lineage=lineage,
                 )
                 return None, proof, err_msg, mf
+
+        def _sample_event(wave: int, idx: int, *, repaired: bool) -> dict[str, Any]:
+            s = samples[idx]
+            proof: SqlExecutionProof | None = s["proof"]
+            pred: dict[str, Any] | None = s["pred"]
+            return {
+                "wave": wave,
+                "sample_index": idx,
+                "repaired": repaired,
+                "ok": pred is not None,
+                "elapsed_ms": float(proof.elapsed_ms if proof is not None else 0.0),
+                "error": s["error"],
+                "answer_type": pred.get("type") if isinstance(pred, dict) else None,
+                "answer_preview": _preview_answer(pred),
+                "sql_preview": _preview_sql(proof.sql if proof is not None else ""),
+            }
+
+        def _vote_event(wave: int, *, early_stop_flag: bool) -> dict[str, Any]:
+            preds_now = [s["pred"] for s in samples]
+            _, _, vg = _build_vote_groups(samples)
+            if preds_now:
+                lead, lead_conf = voting.vote(preds_now, len(preds_now), effective_question)
+            else:
+                lead, lead_conf = {"type": "abstain"}, 0.0
+            return {
+                "wave": wave,
+                "early_stop": early_stop_flag,
+                "total_samples": len(samples),
+                "valid_samples": sum(1 for p in preds_now if p is not None),
+                "confidence": round(float(lead_conf), 4),
+                "leading_type": lead.get("type"),
+                "leading_answer": _preview_answer(lead),
+                "vote_groups": vg,
+            }
 
         def _append_sample(prompt_chat: list[dict[str, Any]], text: str, raw_reasoning: str) -> int:
             idx = len(samples)
@@ -321,9 +423,11 @@ class ProofEngine:
             )
             return idx
 
-        def _repair_indices(indices: list[int]) -> None:
+        def _repair_indices(wave: int, indices: list[int]) -> Iterator[dict[str, Any]]:
             nonlocal llm_calls_used, timed_out
             for _ in range(cfg.max_repairs):
+                if _cancelled():
+                    return
                 rem_calls = cfg.max_llm_calls - llm_calls_used
                 rem_time = deadline - time.monotonic()
                 if rem_calls <= 0 or rem_time <= 0:
@@ -364,6 +468,8 @@ class ProofEngine:
                     timed_out = True
                     break
                 for idx, out in zip(batch, routs):
+                    if _cancelled():
+                        return
                     if not out.outputs:
                         continue
                     rtext, rreason = _normalize_choice(out.outputs[0])
@@ -375,113 +481,178 @@ class ProofEngine:
                     samples[idx]["proof"] = proof
                     samples[idx]["error"] = err
                     samples[idx]["missing_filters"] = mf
+                    yield _sample_event(wave, idx, repaired=True)
 
-        # --- Wave 1 ---
-        w1_indices: list[int] = []
-        n_w1 = min(cfg.wave1_samples, cfg.max_llm_calls - llm_calls_used)
-        if n_w1 > 0:
-            n_main = (n_w1 + 1) // 2 if has_views else n_w1
-            n_alt = (n_w1 - n_main) if has_views else 0
-            wave1_specs: list[tuple[list[dict[str, Any]], int]] = [(chat_main, n_main)]
-            if n_alt > 0:
-                wave1_specs.append((chat_alt, n_alt))
+        try:
+            # --- Wave 1 ---
+            w1_indices: list[int] = []
+            n_w1 = min(cfg.wave1_samples, cfg.max_llm_calls - llm_calls_used)
+            if n_w1 > 0 and not _cancelled():
+                yield (
+                    "wave_start",
+                    {
+                        "wave": 1,
+                        "target_samples": n_w1,
+                        "thinking": False,
+                        "llm_calls_used": llm_calls_used,
+                    },
+                    None,
+                )
+                n_main = (n_w1 + 1) // 2 if has_views else n_w1
+                n_alt = (n_w1 - n_main) if has_views else 0
+                wave1_specs: list[tuple[list[dict[str, Any]], int]] = [(chat_main, n_main)]
+                if n_alt > 0:
+                    wave1_specs.append((chat_alt, n_alt))
 
-            for prompt_chat, n_req in wave1_specs:
+                for prompt_chat, n_req in wave1_specs:
+                    if _cancelled():
+                        return
+                    rem_calls = cfg.max_llm_calls - llm_calls_used
+                    rem_time = deadline - time.monotonic()
+                    if rem_calls <= 0 or rem_time <= 0:
+                        if rem_time <= 0:
+                            timed_out = True
+                        break
+                    n_use = min(n_req, rem_calls)
+                    llm_calls_used += n_use
+                    try:
+                        outs = _call_engine(
+                            self.engine,
+                            [prompt_chat],
+                            self.engine.params(n=n_use, temperature=0.2 if n_use > 1 else 0.0, top_p=0.95, max_tokens=2048, seed=0),
+                            thinking=False,
+                            call_timeout_s=cfg.call_timeout_s,
+                            remaining_s=rem_time,
+                        )
+                    except LLMTimeoutError:
+                        timed_out = True
+                        break
+                    if outs and outs[0].outputs:
+                        for ch in outs[0].outputs[:n_use]:
+                            if _cancelled():
+                                return
+                            text, raw_reason = _normalize_choice(ch)
+                            idx = _append_sample(prompt_chat, text, raw_reason)
+                            w1_indices.append(idx)
+                            yield ("sample_done", _sample_event(1, idx, repaired=False), None)
+
+            if _cancelled():
+                return
+
+            if w1_indices:
+                for ev in _repair_indices(1, w1_indices):
+                    yield ("sample_done", ev, None)
+
+            if _cancelled():
+                return
+
+            # --- Anytime Early-Stop check (fast mode) ---
+            early_stop = False
+            if cfg.mode == "fast" and len(samples) >= cfg.wave1_samples and all(s["pred"] is not None for s in samples):
+                w1_preds = [s["pred"] for s in samples]
+                w1_ans, w1_conf = voting.vote(w1_preds, len(w1_preds), effective_question)
+                if w1_conf >= 1.0 - 1e-9 and w1_ans.get("type") != "abstain":
+                    w1_anomalies = (
+                        sqlexec.answer_warnings(w1_ans["type"], w1_ans.get("answer"))
+                        if w1_ans["type"] != "unanswerable"
+                        else []
+                    )
+                    w1_key = voting.answer_key(w1_ans)
+                    w1_has_mf = any(
+                        s["missing_filters"]
+                        for s in samples
+                        if s["pred"] is not None and voting.answer_key(s["pred"]) == w1_key
+                    )
+                    if not w1_anomalies and not w1_has_mf:
+                        early_stop = True
+
+            if w1_indices or timed_out:
+                yield ("vote_update", _vote_event(1, early_stop_flag=early_stop), None)
+
+            if _cancelled():
+                return
+
+            # --- Wave 2 escalation ---
+            w2_indices: list[int] = []
+            if not early_stop and cfg.wave2_samples > 0:
                 rem_calls = cfg.max_llm_calls - llm_calls_used
                 rem_time = deadline - time.monotonic()
-                if rem_calls <= 0 or rem_time <= 0:
-                    if rem_time <= 0:
+                if rem_calls > 0 and rem_time > 0:
+                    n_w2 = min(cfg.wave2_samples, rem_calls)
+                    yield (
+                        "wave_start",
+                        {
+                            "wave": 2,
+                            "target_samples": n_w2,
+                            "thinking": True,
+                            "llm_calls_used": llm_calls_used,
+                        },
+                        None,
+                    )
+                    llm_calls_used += n_w2
+                    try:
+                        outs2 = _call_engine(
+                            self.engine,
+                            [chat_main],
+                            self.engine.params(n=n_w2, temperature=0.6, top_p=0.95, max_tokens=4096, seed=1),
+                            thinking=True,
+                            call_timeout_s=cfg.call_timeout_s,
+                            remaining_s=rem_time,
+                        )
+                        if outs2 and outs2[0].outputs:
+                            for ch in outs2[0].outputs[:n_w2]:
+                                if _cancelled():
+                                    return
+                                text, raw_reason = _normalize_choice(ch)
+                                idx = _append_sample(chat_main, text, raw_reason)
+                                w2_indices.append(idx)
+                                yield ("sample_done", _sample_event(2, idx, repaired=False), None)
+                    except LLMTimeoutError:
                         timed_out = True
-                    break
-                n_use = min(n_req, rem_calls)
-                llm_calls_used += n_use
-                try:
-                    outs = _call_engine(
-                        self.engine,
-                        [prompt_chat],
-                        self.engine.params(n=n_use, temperature=0.2 if n_use > 1 else 0.0, top_p=0.95, max_tokens=2048, seed=0),
-                        thinking=False,
-                        call_timeout_s=cfg.call_timeout_s,
-                        remaining_s=rem_time,
-                    )
-                except LLMTimeoutError:
+                elif rem_time <= 0:
                     timed_out = True
-                    break
-                if outs and outs[0].outputs:
-                    for ch in outs[0].outputs[:n_use]:
-                        text, raw_reason = _normalize_choice(ch)
-                        w1_indices.append(_append_sample(prompt_chat, text, raw_reason))
 
-        if w1_indices:
-            _repair_indices(w1_indices)
+            if _cancelled():
+                return
 
-        # --- Anytime Early-Stop check (fast mode) ---
-        early_stop = False
-        if cfg.mode == "fast" and len(samples) >= cfg.wave1_samples and all(s["pred"] is not None for s in samples):
-            w1_preds = [s["pred"] for s in samples]
-            w1_ans, w1_conf = voting.vote(w1_preds, len(w1_preds), effective_question)
-            if w1_conf >= 1.0 - 1e-9 and w1_ans.get("type") != "abstain":
-                w1_anomalies = (
-                    sqlexec.answer_warnings(w1_ans["type"], w1_ans.get("answer"))
-                    if w1_ans["type"] != "unanswerable"
-                    else []
-                )
-                w1_key = voting.answer_key(w1_ans)
-                w1_has_mf = any(
-                    s["missing_filters"]
-                    for s in samples
-                    if s["pred"] is not None and voting.answer_key(s["pred"]) == w1_key
-                )
-                if not w1_anomalies and not w1_has_mf:
-                    early_stop = True
+            if w2_indices:
+                for ev in _repair_indices(2, w2_indices):
+                    yield ("sample_done", ev, None)
+                yield ("vote_update", _vote_event(2, early_stop_flag=False), None)
 
-        # --- Wave 2 escalation ---
-        w2_indices: list[int] = []
-        if not early_stop and cfg.wave2_samples > 0:
-            rem_calls = cfg.max_llm_calls - llm_calls_used
-            rem_time = deadline - time.monotonic()
-            if rem_calls > 0 and rem_time > 0:
-                n_w2 = min(cfg.wave2_samples, rem_calls)
-                llm_calls_used += n_w2
-                try:
-                    outs2 = _call_engine(
-                        self.engine,
-                        [chat_main],
-                        self.engine.params(n=n_w2, temperature=0.6, top_p=0.95, max_tokens=4096, seed=1),
-                        thinking=True,
-                        call_timeout_s=cfg.call_timeout_s,
-                        remaining_s=rem_time,
-                    )
-                    if outs2 and outs2[0].outputs:
-                        for ch in outs2[0].outputs[:n_w2]:
-                            text, raw_reason = _normalize_choice(ch)
-                            w2_indices.append(_append_sample(chat_main, text, raw_reason))
-                except LLMTimeoutError:
-                    timed_out = True
-            elif rem_time <= 0:
-                timed_out = True
-
-        if w2_indices:
-            _repair_indices(w2_indices)
+            if _cancelled():
+                return
+        except LLMTimeoutError as exc:
+            if raise_on_error:
+                raise
+            yield (
+                "error",
+                {"code": "llm_timeout", "detail": str(exc), "status_code": 504},
+                None,
+            )
+            return
+        except LLMError as exc:
+            if raise_on_error:
+                raise
+            yield (
+                "error",
+                {"code": "llm_error", "detail": str(exc), "status_code": 502},
+                None,
+            )
+            return
+        except Exception as exc:
+            if raise_on_error:
+                raise
+            yield (
+                "error",
+                {"code": "internal_error", "detail": str(exc), "status_code": 500},
+                None,
+            )
+            return
 
         # --- Consensus voting & ProofResponse assembly ---
         preds = [s["pred"] for s in samples]
-        grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        for s in samples:
-            if s["pred"] is not None:
-                grouped[voting.answer_key(s["pred"])].append(s)
-
-        sorted_groups = sorted(grouped.items(), key=lambda kv: (-len(kv[1]), kv[0]))
-        vote_groups = [
-            {
-                "key": key,
-                "type": grp[0]["pred"]["type"],
-                "answer": grp[0]["pred"].get("answer"),
-                "count": len(grp),
-                "sample_indices": [s["index"] for s in grp],
-            }
-            for key, grp in sorted_groups
-        ]
+        grouped, sorted_groups, vote_groups = _build_vote_groups(samples)
 
         if preds:
             ans, conf = voting.vote(preds, len(preds), effective_question)
@@ -585,7 +756,7 @@ class ProofEngine:
                 )
             )
 
-        return ProofResponse(
+        resp = ProofResponse(
             question_id=qid,
             question=question,
             as_of_date=resolved_date,
@@ -605,6 +776,62 @@ class ProofEngine:
             abstain_reason=abstain_reason,
             total_samples=total_samples,
         )
+        yield ("final", resp.to_dict(), resp)
+
+    def ask_stream(
+        self,
+        workspace: Workspace,
+        question: str,
+        as_of_date: str | None = None,
+        *,
+        mode: str = "fast",
+        question_id: str | None = None,
+        budget: InferenceBudget | None = None,
+        history: Sequence[dict[str, Any]] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        """Yield structured Anytime Wave Voting progress events ending in `final` or `error`."""
+        for event_name, data, _ in self._ask_events(
+            workspace,
+            question,
+            as_of_date=as_of_date,
+            mode=mode,
+            question_id=question_id,
+            budget=budget,
+            history=history,
+            cancel_event=cancel_event,
+            raise_on_error=False,
+        ):
+            yield {"event": event_name, "data": data}
+
+    def ask(
+        self,
+        workspace: Workspace,
+        question: str,
+        as_of_date: str | None = None,
+        *,
+        mode: str = "fast",
+        question_id: str | None = None,
+        budget: InferenceBudget | None = None,
+        history: Sequence[dict[str, Any]] | None = None,
+    ) -> ProofResponse:
+        final_resp: ProofResponse | None = None
+        for event_name, _data, resp in self._ask_events(
+            workspace,
+            question,
+            as_of_date=as_of_date,
+            mode=mode,
+            question_id=question_id,
+            budget=budget,
+            history=history,
+            cancel_event=None,
+            raise_on_error=True,
+        ):
+            if event_name == "final" and resp is not None:
+                final_resp = resp
+        if final_resp is None:
+            raise RuntimeError("ProofEngine did not emit a final response")
+        return final_resp
 
     def run_custom_sql(
         self,
@@ -627,6 +854,7 @@ class ProofEngine:
             )
 
         try:
+            lineage = sqlexec.extract_sql_lineage(clean_sql)
             names, rows = sqlexec.run_sql(workspace.db, clean_sql, timeout=eff_timeout)
             if len(rows) > max_rows:
                 raise ValueError(f"result too large (>{max_rows} rows)")
@@ -639,10 +867,12 @@ class ProofEngine:
                 elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
                 error=None,
                 missing_filter_values=mf,
+                lineage=lineage,
             )
         except Exception as exc:
             return SqlExecutionProof(
                 sql=clean_sql,
                 error=str(exc),
                 elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                lineage=sqlexec.extract_sql_lineage(clean_sql),
             )
