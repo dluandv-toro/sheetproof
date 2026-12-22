@@ -57,7 +57,7 @@ export function WorkspaceTopbar({
           />
           <span
             title={isRenamed ? `${displayName} (${workspaceId})` : workspaceId}
-            className={`max-w-[140px] truncate text-sm font-semibold text-ink sm:max-w-[220px] ${
+            className={`max-w-35 truncate text-sm font-semibold text-ink sm:max-w-55 ${
               isRenamed ? "font-sans" : "font-mono"
             }`}
           >

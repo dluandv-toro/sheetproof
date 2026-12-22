@@ -116,7 +116,7 @@ function ColumnRowsTable({
               </td>
               <td
                 className={`truncate border-b border-subtle-border px-3 py-2 font-mono text-[11px] text-ink-muted/90 ${
-                  wideSamples ? "max-w-[520px]" : "max-w-[230px]"
+                  wideSamples ? "max-w-130" : "max-w-57.5"
                 }`}
               >
                 {Array.isArray(samples) && samples.length > 0
@@ -193,7 +193,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
     <div className="space-y-4">
       {/* Compact toolbar: search + Main tables | Excluded rows */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-hairline bg-surface/85 px-3 py-2">
-        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+        <div className="relative min-w-50 flex-1 sm:max-w-xs">
           <Search
             className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-muted/75"
             strokeWidth={1.75}
@@ -418,24 +418,24 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                       <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between bg-surface-subtle px-3.5 py-2 text-xs text-ink-muted transition-colors hover:bg-recessed/50 hover:text-ink">
                         <span className="inline-flex items-center gap-1.5">
                           <Plus
-                            className="size-3 shrink-0 text-ink-muted group-data-[panel-open]:hidden"
+                            className="size-3 shrink-0 text-ink-muted group-data-panel-open:hidden"
                             aria-hidden="true"
                           />
                           <Minus
-                            className="hidden size-3 shrink-0 text-ink-muted group-data-[panel-open]:inline"
+                            className="hidden size-3 shrink-0 text-ink-muted group-data-panel-open:inline"
                             aria-hidden="true"
                           />
-                          <span className="group-data-[panel-open]:hidden">
+                          <span className="group-data-panel-open:hidden">
                             Show {formatNumber(systemCols.length)} system{" "}
                             {systemCols.length === 1 ? "column" : "columns"}
                           </span>
-                          <span className="hidden group-data-[panel-open]:inline">
+                          <span className="hidden group-data-panel-open:inline">
                             Hide {formatNumber(systemCols.length)} system{" "}
                             {systemCols.length === 1 ? "column" : "columns"}
                           </span>
                         </span>
                         <ChevronDown
-                          className="size-3.5 shrink-0 transition-transform group-data-[panel-open]:rotate-180"
+                          className="size-3.5 shrink-0 transition-transform group-data-panel-open:rotate-180"
                           aria-hidden="true"
                         />
                       </CollapsibleTrigger>

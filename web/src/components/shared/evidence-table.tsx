@@ -236,7 +236,7 @@ export function EvidenceTable({
             // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide/tall tables
             tabIndex={0}
             aria-label={ariaLabel}
-            className="scroll-shadow-y max-h-[380px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="scroll-shadow-y max-h-95 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <table className="w-full border-separate border-spacing-0 text-sm">
               <thead className="sticky top-0 z-10 bg-surface-subtle">

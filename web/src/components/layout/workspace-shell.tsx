@@ -995,7 +995,7 @@ export function WorkspaceShell({
         <Dialog open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
           <DialogContent
             showCloseButton={true}
-            className="top-0 left-0 flex h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-r border-hairline bg-sidebar p-0 sm:max-w-xs dark:ring-1 dark:ring-white/[0.06]"
+            className="top-0 left-0 flex h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-r border-hairline bg-sidebar p-0 sm:max-w-xs dark:ring-1 dark:ring-white/6"
           >
             <DialogHeader className="shrink-0 border-b border-subtle-border px-4 py-3">
               <DialogTitle className="flex items-center gap-2 font-serif text-[16px] font-medium text-ink">
@@ -1065,7 +1065,6 @@ export function WorkspaceShell({
           workspacesCount={workspaces.length}
           onEngineSwitched={() => {
             setExpandedWsIds({});
-            if (!isHome) void navigate({ to: "/" });
           }}
         />
 

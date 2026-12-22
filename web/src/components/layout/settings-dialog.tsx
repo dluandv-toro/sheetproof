@@ -1,5 +1,6 @@
 "use client";
 
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Eye, EyeOff, Monitor, Moon, RefreshCw, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -44,6 +45,8 @@ export function SettingsDialog({
   onEngineSwitched?: (mode: ExecutionMode) => void;
 }) {
   const { mode: engineMode, setMode: setEngineMode } = useExecutionMode();
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { preference, setPreference } = useThemePreference();
   const { defaultMode, setDefaultMode } = useDefaultAskMode();
   const byok = useByokConfig();
@@ -113,8 +116,11 @@ export function SettingsDialog({
       : "DuckDB-Wasm (IndexedDB)"
     : "DuckDB 2.0 · Read-only";
 
-  function handleSelectEngine(next: ExecutionMode) {
+  async function handleSelectEngine(next: ExecutionMode) {
     if (next === engineMode) return;
+    if (pathname.startsWith("/workspaces")) {
+      await navigate({ to: "/" });
+    }
     setEngineMode(next);
     onEngineSwitched?.(next);
   }
@@ -148,7 +154,7 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md border-hairline bg-surface p-0 sm:max-w-md dark:ring-1 dark:ring-white/[0.06]">
+      <DialogContent className="max-w-md border-hairline bg-surface p-0 sm:max-w-md dark:ring-1 dark:ring-white/6">
         <DialogHeader className="border-b border-subtle-border px-5 py-3.5">
           <DialogTitle className="font-serif text-lg font-normal tracking-[-0.015em] text-ink">
             Settings
@@ -171,7 +177,7 @@ export function SettingsDialog({
                     onClick={() => setPreference(value)}
                     className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-full px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       active
-                        ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/[0.06]"
+                        ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
                         : "text-ink-muted hover:text-ink"
                     }`}
                   >
@@ -210,7 +216,7 @@ export function SettingsDialog({
                     onClick={() => setDefaultMode(opt.value)}
                     className={`inline-flex cursor-pointer items-center justify-center rounded-full px-3 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       active
-                        ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/[0.06]"
+                        ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
                         : "text-ink-muted hover:text-ink"
                     }`}
                   >
@@ -241,10 +247,10 @@ export function SettingsDialog({
                     key={m}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => handleSelectEngine(m)}
+                    onClick={() => void handleSelectEngine(m)}
                     className={`inline-flex cursor-pointer items-center justify-center rounded-full px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       active
-                        ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/[0.06]"
+                        ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
                         : "text-ink-muted hover:text-ink"
                     }`}
                   >
@@ -278,7 +284,7 @@ export function SettingsDialog({
                         onClick={() => handleSelectPreset(p)}
                         className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors ${
                           active
-                            ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/[0.06]"
+                            ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
                             : "text-ink-muted hover:text-ink"
                         }`}
                       >
@@ -390,7 +396,7 @@ export function SettingsDialog({
           {/* Model */}
           <div className="flex items-center justify-between gap-4 py-3">
             <span className="text-xs font-medium text-ink">Model</span>
-            <span className="max-w-[220px] truncate font-mono text-xs text-ink">
+            <span className="max-w-55 truncate font-mono text-xs text-ink">
               {isBrowser
                 ? byok.configured
                   ? byok.config.model

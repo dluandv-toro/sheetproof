@@ -59,7 +59,7 @@ export function SqlPlayground({
     : "overflow-hidden rounded-lg border border-hairline bg-surface";
 
   const editorWrapClass = fullWidthLayout
-    ? "max-h-[45%] min-h-[160px] shrink-0 overflow-auto bg-surface"
+    ? "max-h-[45%] min-h-40 shrink-0 overflow-auto bg-surface"
     : "";
 
   const resultsWrapClass = fullWidthLayout
@@ -72,7 +72,7 @@ export function SqlPlayground({
       <div className={editorWrapClass}>
         <Suspense
           fallback={
-            <div className="flex h-[220px] items-center justify-center bg-surface text-xs text-ink-muted">
+            <div className="flex h-55 items-center justify-center bg-surface text-xs text-ink-muted">
               Loading SQL editor…
             </div>
           }

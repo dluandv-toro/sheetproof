@@ -37,7 +37,7 @@ export function InfoHint({
       <TooltipContent
         side={side}
         sideOffset={6}
-        className="max-w-[260px] text-[11px] leading-relaxed"
+        className="max-w-65 text-[11px] leading-relaxed"
       >
         {text}
       </TooltipContent>

@@ -117,7 +117,7 @@ export function HomeAmbientBackdrop({
                 ease: "easeInOut",
               }
         }
-        className="absolute top-1/2 left-1/2 h-[420px] w-[700px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-[0.08] blur-3xl dark:opacity-[0.14]"
+        className="absolute top-1/2 left-1/2 h-105 w-175 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-[0.08] blur-3xl dark:opacity-[0.14]"
         style={{
           background:
             "radial-gradient(ellipse at 42% 45%, var(--brand-accent) 0%, transparent 62%), radial-gradient(ellipse at 65% 58%, var(--status-verified) 0%, transparent 60%)",
@@ -127,7 +127,7 @@ export function HomeAmbientBackdrop({
       {/* Top-right contour cluster */}
       <motion.div
         style={reduced ? undefined : { x: trParallaxX, y: trParallaxY }}
-        className="absolute -top-6 -right-8 w-[300px] sm:w-[400px] lg:w-[440px]"
+        className="absolute -top-6 -right-8 w-75 sm:w-100 lg:w-110"
       >
         <motion.svg
           viewBox="0 0 440 340"
@@ -184,7 +184,7 @@ export function HomeAmbientBackdrop({
       {/* Bottom-left contour cluster */}
       <motion.div
         style={reduced ? undefined : { x: blParallaxX, y: blParallaxY }}
-        className="absolute -bottom-8 -left-8 w-[290px] sm:w-[390px] lg:w-[430px]"
+        className="absolute -bottom-8 -left-8 w-72.5 sm:w-97.5 lg:w-107.5"
       >
         <motion.svg
           viewBox="0 0 360 380"

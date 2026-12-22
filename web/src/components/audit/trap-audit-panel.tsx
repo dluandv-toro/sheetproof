@@ -69,7 +69,7 @@ function StatusFingerprintsTable({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide/tall tables
       tabIndex={0}
       aria-label={label}
-      className="max-h-[380px] overflow-auto border-t border-subtle-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="max-h-95 overflow-auto border-t border-subtle-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <table className="w-full border-separate border-spacing-0 text-xs">
         <thead className="sticky top-0 z-10 bg-surface-subtle">
@@ -168,7 +168,7 @@ function ExcludedRowsTable({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide/tall tables
       tabIndex={0}
       aria-label={label}
-      className={`max-h-[340px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+      className={`max-h-85 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
         borderlessTop ? "border-t-0" : "border-t border-subtle-border"
       }`}
     >
@@ -230,7 +230,7 @@ function ExcludedRowsTable({
                 {extraCols.map((col) => (
                   <td
                     key={col}
-                    className="max-w-[240px] truncate border-r border-b border-subtle-border px-3 py-2 text-ink-muted last:border-r-0"
+                    className="max-w-60 truncate border-r border-b border-subtle-border px-3 py-2 text-ink-muted last:border-r-0"
                   >
                     {formatCellValue(row[col])}
                   </td>
@@ -288,7 +288,7 @@ function GenericSampleTable({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide/tall tables
       tabIndex={0}
       aria-label={label}
-      className="max-h-[340px] overflow-auto border-t border-subtle-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="max-h-85 overflow-auto border-t border-subtle-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <table className="w-full border-separate border-spacing-0 text-xs">
         <thead className="sticky top-0 z-10 bg-surface-subtle">

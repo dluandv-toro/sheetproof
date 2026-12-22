@@ -1590,7 +1590,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                         });
                       }
                     }}
-                    className="max-w-[130px] cursor-pointer truncate bg-transparent pr-0.5 font-mono text-xs font-medium text-ink focus:outline-none"
+                    className="max-w-32.5 cursor-pointer truncate bg-transparent pr-0.5 font-mono text-xs font-medium text-ink focus:outline-none"
                   >
                     {(workspaces.length > 0
                       ? workspaces
@@ -1816,7 +1816,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           aria-label="Conversation"
           style={proofPaneOpen ? { width: `${chatWidthPct}%` } : undefined}
           className={`relative flex min-h-0 flex-col bg-canvas ${
-            proofPaneOpen ? "min-w-[340px] shrink-0" : "flex-1"
+            proofPaneOpen ? "min-w-85 shrink-0" : "flex-1"
           }`}
         >
           <div className="relative flex min-h-0 w-full flex-1 flex-col">
@@ -1837,7 +1837,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             </div>
 
             {showScrollToBottom && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-[132px] z-10 flex justify-center px-4">
+              <div className="pointer-events-none absolute inset-x-0 bottom-33 z-10 flex justify-center px-4">
                 <button
                   type="button"
                   aria-label="Scroll to latest message"
@@ -1897,7 +1897,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             initial={{ opacity: 0, x: 18 }}
             animate={{ opacity: 1, x: 0 }}
             transition={EDITORIAL_FAST}
-            className="flex min-h-0 min-w-[340px] flex-1 flex-col bg-canvas/40"
+            className="flex min-h-0 min-w-85 flex-1 flex-col bg-canvas/40"
           >
             {inspectorPane}
           </motion.aside>

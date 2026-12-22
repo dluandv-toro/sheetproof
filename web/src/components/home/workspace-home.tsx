@@ -666,7 +666,7 @@ export function WorkspaceHome() {
                               id="home-ws-select"
                               value={activeWsId}
                               onChange={(e) => setSelectedWs(e.target.value)}
-                              className="max-w-[160px] cursor-pointer truncate bg-transparent pr-1 font-mono text-xs font-medium text-ink focus:outline-none"
+                              className="max-w-40 cursor-pointer truncate bg-transparent pr-1 font-mono text-xs font-medium text-ink focus:outline-none"
                             >
                               {workspaces.map((ws) => (
                                 <option
@@ -750,10 +750,7 @@ export function WorkspaceHome() {
               )}
 
               {/* 4 compact schema-grounded suggestion cards */}
-              <motion.div
-                variants={fadeUpItem}
-                className="min-h-[112px] space-y-3"
-              >
+              <motion.div variants={fadeUpItem} className="min-h-28 space-y-3">
                 {!loadingWorkspaces && workspaces.length === 0 ? (
                   <div className="flex flex-col items-center gap-2 pt-2">
                     <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -803,7 +800,7 @@ export function WorkspaceHome() {
                     {["s1", "s2", "s3", "s4"].map((id) => (
                       <span
                         key={id}
-                        className="h-[88px] animate-pulse rounded-xl border border-subtle-border bg-surface/65"
+                        className="h-22 animate-pulse rounded-xl border border-subtle-border bg-surface/65"
                       />
                     ))}
                   </div>
@@ -815,7 +812,7 @@ export function WorkspaceHome() {
                           key={card.question}
                           type="button"
                           onClick={() => navigateToAsk(card.question)}
-                          className="flex min-h-[88px] cursor-pointer flex-col justify-between gap-2 rounded-xl border border-hairline bg-surface p-3 text-left transition-colors hover:border-brand-accent/40 hover:bg-warm-tint/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="flex min-h-22 cursor-pointer flex-col justify-between gap-2 rounded-xl border border-hairline bg-surface p-3 text-left transition-colors hover:border-brand-accent/40 hover:bg-warm-tint/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <SuggestionIcon icon={card.icon} />
                           <span className="line-clamp-2 text-xs leading-snug text-ink">

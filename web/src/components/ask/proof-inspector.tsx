@@ -210,7 +210,7 @@ function SqlLineageStrip({
             strokeWidth={1.7}
             aria-hidden="true"
           />
-          <span className="max-w-[180px] truncate">{tbl}</span>
+          <span className="max-w-45 truncate">{tbl}</span>
         </span>
       ))}
 
@@ -224,7 +224,7 @@ function SqlLineageStrip({
             strokeWidth={1.6}
             aria-hidden="true"
           />
-          <span className="max-w-[160px] truncate">{col}</span>
+          <span className="max-w-40 truncate">{col}</span>
         </span>
       ))}
 
@@ -877,7 +877,7 @@ export function ProofInspector({
                     <Collapsible>
                       <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 text-xs text-ink-muted hover:text-ink">
                         <ChevronDown
-                          className="size-3.5 transition-transform group-data-[panel-open]:rotate-180"
+                          className="size-3.5 transition-transform group-data-panel-open:rotate-180"
                           aria-hidden="true"
                         />
                         Show {formatNumber(workspaceWarnings.length)}{" "}
@@ -927,7 +927,7 @@ export function ProofInspector({
                     />
                     <span>Model reasoning (collapsed by default)</span>
                     <ChevronDown
-                      className="size-3.5 transition-transform group-data-[panel-open]:rotate-180"
+                      className="size-3.5 transition-transform group-data-panel-open:rotate-180"
                       aria-hidden="true"
                     />
                   </CollapsibleTrigger>
