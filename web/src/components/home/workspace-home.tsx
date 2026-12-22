@@ -1,5 +1,6 @@
 "use client";
 
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
@@ -15,14 +16,13 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { animate, motion, useReducedMotion } from "motion/react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   type FormEvent,
   type KeyboardEvent,
   type TouchEvent,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -39,16 +39,15 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { getWorkspace } from "@/lib/api";
 import {
   EDITORIAL_EASE,
   EDITORIAL_SPRING,
   fadeUpItem,
   staggerContainer,
 } from "@/lib/motion";
+import { useWorkspaceDetailQuery } from "@/lib/queries";
 import {
   buildHomeSuggestionCards,
-  type HomeSuggestionCard,
   type HomeSuggestionIcon,
 } from "@/lib/suggestions";
 import type { InferenceMode } from "@/lib/types";
@@ -158,7 +157,7 @@ const WHEEL_IDLE_RESET_MS = 200;
 const TOUCH_SWIPE_THRESHOLD = 56;
 
 export function WorkspaceHome() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { workspaces, loadingWorkspaces, openUpload, setSidebarHidden } =
     useWorkspaceShell();
 
@@ -181,8 +180,6 @@ export function WorkspaceHome() {
   const [dictateError, setDictateError] = useState<string | null>(null);
   const [mode, setMode] = useState<InferenceMode>("fast");
   const [selectedWs, setSelectedWs] = useState("");
-  const [cards, setCards] = useState<HomeSuggestionCard[]>([]);
-  const [loadingCards, setLoadingCards] = useState(false);
 
   const switchScene = useCallback((next: "chat" | "intro") => {
     if (activeSceneRef.current === next) return;
@@ -463,32 +460,13 @@ export function WorkspaceHome() {
     onTranscript: handleHomeTranscript,
   });
 
-  useEffect(() => {
-    if (!activeWsId) {
-      setCards([]);
-      setLoadingCards(false);
-      return;
-    }
-
-    let cancelled = false;
-    setLoadingCards(true);
-    getWorkspace(activeWsId)
-      .then((detail) => {
-        if (!cancelled) {
-          setCards(buildHomeSuggestionCards(detail, 4));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setCards([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingCards(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeWsId]);
+  const activeWsQuery = useWorkspaceDetailQuery(activeWsId || null);
+  const cards = useMemo(
+    () =>
+      activeWsQuery.data ? buildHomeSuggestionCards(activeWsQuery.data, 4) : [],
+    [activeWsQuery.data],
+  );
+  const loadingCards = Boolean(activeWsId) && activeWsQuery.isPending;
 
   function navigateToAsk(promptText: string) {
     if (workspaces.length === 0) {
@@ -499,9 +477,11 @@ export function WorkspaceHome() {
     const targetWs = activeWsId;
     if (!q || !targetWs) return;
     setSidebarHidden(false);
-    router.push(
-      `/workspaces/${encodeURIComponent(targetWs)}/ask?q=${encodeURIComponent(q)}&mode=${mode}&from=home`,
-    );
+    void navigate({
+      to: "/workspaces/$workspaceId/ask",
+      params: { workspaceId: targetWs },
+      search: { q, mode, from: "home" },
+    });
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -765,7 +745,8 @@ export function WorkspaceHome() {
                       <p className="text-center text-xs text-ink-muted">
                         Or{" "}
                         <Link
-                          href={`/workspaces/${encodeURIComponent(activeWsId)}/sql`}
+                          to="/workspaces/$workspaceId/sql"
+                          params={{ workspaceId: activeWsId }}
                           className="font-medium text-brand-accent underline-offset-4 hover:underline"
                         >
                           write your own SQL

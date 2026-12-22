@@ -217,10 +217,10 @@
   --color-info-bg: var(--status-info-bg);
   --color-info-border: var(--status-info-border);
 
-  --font-serif: var(--font-display), "Newsreader", Georgia, serif;
-  --font-sans: var(--font-sans), "Inter", system-ui, sans-serif;
-  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
-  --font-heading: var(--font-display), "Newsreader", Georgia, serif;
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-heading: "Newsreader", Georgia, serif;
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);

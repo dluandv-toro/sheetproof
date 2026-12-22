@@ -1,17 +1,22 @@
-/** Typed HTTP client calling FastAPI via `/api/*` rewrite proxy (or direct `NEXT_PUBLIC_API_BASE_URL`). */
+/** Typed HTTP client calling FastAPI via `/api/*` proxy (or direct `VITE_API_BASE_URL`). */
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(
-  /\/+$/,
-  "",
-);
+const API_BASE = (
+  (typeof import.meta !== "undefined"
+    ? import.meta.env?.VITE_API_BASE_URL
+    : "") ?? ""
+).replace(/\/+$/, "");
 
 function apiUrl(path: string): string {
   return `${API_BASE}${path}`;
 }
 
+import { parseAskStreamFrame, readSseStream } from "./sse";
 import type {
   AskRequest,
+  AskStreamEvent,
   BuildSemanticRequest,
+  ConversationMessagesResponse,
+  ConversationSummary,
   HealthResponse,
   ProofResponse,
   SqlExecutionProof,
@@ -285,6 +290,149 @@ export function askWorkspace(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     },
+  );
+}
+
+export class StreamAbortedError extends Error {
+  constructor() {
+    super("Stream cancelled.");
+    this.name = "StreamAbortedError";
+  }
+}
+
+export interface AskStreamOptions {
+  onEvent?: (event: AskStreamEvent) => void;
+  onConversationId?: (conversationId: string) => void;
+  signal?: AbortSignal;
+}
+
+export async function askWorkspaceStream(
+  workspaceId: string,
+  body: AskRequest,
+  options?: AskStreamOptions,
+): Promise<ProofResponse | null> {
+  let res: Response;
+  try {
+    res = await fetch(
+      apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}/ask/stream`),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
+        body: JSON.stringify(body),
+        signal: options?.signal,
+        cache: "no-store",
+      },
+    );
+  } catch (err) {
+    if (
+      options?.signal?.aborted ||
+      (err instanceof DOMException && err.name === "AbortError")
+    ) {
+      throw new StreamAbortedError();
+    }
+    throw new ApiError(
+      0,
+      "Unable to reach backend API. Verify FastAPI is running on port 8000.",
+    );
+  }
+
+  if (!res.ok) {
+    const payload = await parseJsonSafe(res);
+    throw new ApiError(res.status, extractDetail(payload, res.status));
+  }
+
+  const convIdHeader = res.headers.get("X-Conversation-Id");
+  if (convIdHeader) {
+    options?.onConversationId?.(convIdHeader);
+  }
+
+  if (!res.body) {
+    throw new ApiError(502, "Server did not return an event stream.");
+  }
+
+  let finalResponse: ProofResponse | null = null;
+  let streamError: ApiError | null = null;
+
+  try {
+    await readSseStream(
+      res.body,
+      (frame) => {
+        const event = parseAskStreamFrame(frame);
+        if (!event) return;
+        options?.onEvent?.(event);
+        if (event.event === "final") {
+          finalResponse = event.data;
+        } else if (event.event === "error") {
+          streamError = new ApiError(
+            event.data.status_code || 502,
+            normalizeBackendDetail(event.data.detail),
+          );
+        }
+      },
+      options?.signal,
+    );
+  } catch (err) {
+    if (
+      options?.signal?.aborted ||
+      (err instanceof DOMException && err.name === "AbortError")
+    ) {
+      throw new StreamAbortedError();
+    }
+    throw new ApiError(0, "Connection interrupted while streaming proof.");
+  }
+
+  if (options?.signal?.aborted) {
+    throw new StreamAbortedError();
+  }
+  if (streamError) {
+    throw streamError;
+  }
+  return finalResponse;
+}
+
+export async function listConversations(
+  workspaceId: string,
+): Promise<ConversationSummary[]> {
+  const data = await requestJson<{
+    workspace_id: string;
+    conversations: ConversationSummary[];
+  }>(
+    apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}/conversations`),
+  );
+  return data.conversations;
+}
+
+export function createConversation(
+  workspaceId: string,
+  title = "",
+): Promise<ConversationSummary> {
+  return requestJson<ConversationSummary>(
+    apiUrl(`/api/workspaces/${encodeURIComponent(workspaceId)}/conversations`),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    },
+  );
+}
+
+export function listConversationMessages(
+  conversationId: string,
+): Promise<ConversationMessagesResponse> {
+  return requestJson<ConversationMessagesResponse>(
+    apiUrl(`/api/conversations/${encodeURIComponent(conversationId)}/messages`),
+  );
+}
+
+export function deleteConversation(
+  conversationId: string,
+): Promise<{ conversation_id: string; deleted: boolean }> {
+  return requestJson<{ conversation_id: string; deleted: boolean }>(
+    apiUrl(`/api/conversations/${encodeURIComponent(conversationId)}`),
+    { method: "DELETE" },
   );
 }
 

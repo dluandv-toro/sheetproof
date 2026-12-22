@@ -2,6 +2,7 @@
 
 import { Loader2, Pencil } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
+import { useExecutionAdapter } from "@/adapters/context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ApiError, renameWorkspace } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import type { WorkspaceSummary } from "@/lib/types";
 
 export function RenameWorkspaceDialog({
@@ -26,6 +27,7 @@ export function RenameWorkspaceDialog({
   onOpenChange: (open: boolean) => void;
   onRenamed: (updated: WorkspaceSummary) => void;
 }) {
+  const adapter = useExecutionAdapter();
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +54,10 @@ export function RenameWorkspaceDialog({
     setSaving(true);
     setError(null);
     try {
-      const updated = await renameWorkspace(workspace.workspace_id, trimmed);
+      const updated = await adapter.renameWorkspace(
+        workspace.workspace_id,
+        trimmed,
+      );
       onOpenChange(false);
       onRenamed(updated);
     } catch (err) {

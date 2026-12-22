@@ -1,23 +1,15 @@
 "use client";
 
 import { AlertTriangle, Loader2, Lock, ShieldAlert } from "lucide-react";
-import dynamic from "next/dynamic";
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
+import { useExecutionAdapter } from "@/adapters/context";
 import { EvidenceTable } from "@/components/shared/evidence-table";
-import { ApiError, runWorkspaceSql } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { formatDurationMs } from "@/lib/format";
 import type { SqlPlaygroundResult } from "@/lib/types";
 
-const SqlEditor = dynamic(
-  () => import("./sql-editor").then((m) => m.SqlEditor),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-[220px] items-center justify-center bg-surface text-xs text-ink-muted">
-        Loading SQL editor…
-      </div>
-    ),
-  },
+const SqlEditor = lazy(() =>
+  import("./sql-editor").then((m) => ({ default: m.SqlEditor })),
 );
 
 export function SqlPlayground({
@@ -37,6 +29,7 @@ export function SqlPlayground({
   editorMinHeight?: string;
   fullWidthLayout?: boolean;
 }) {
+  const adapter = useExecutionAdapter();
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<SqlPlaygroundResult | null>(null);
   const [networkError, setNetworkError] = useState<string | null>(null);
@@ -47,7 +40,7 @@ export function SqlPlayground({
     setRunning(true);
     setNetworkError(null);
     try {
-      const res = await runWorkspaceSql(workspaceId, { sql: trimmed });
+      const res = await adapter.runSql(workspaceId, { sql: trimmed });
       setResult(res);
     } catch (err) {
       setResult(null);
@@ -59,7 +52,7 @@ export function SqlPlayground({
     } finally {
       setRunning(false);
     }
-  }, [running, sqlValue, workspaceId]);
+  }, [adapter, running, sqlValue, workspaceId]);
 
   const wrapperClass = fullWidthLayout
     ? "flex h-full min-h-0 flex-col bg-surface"
@@ -77,16 +70,24 @@ export function SqlPlayground({
     <div className={wrapperClass}>
       {/* Borderless CodeMirror 6 editor */}
       <div className={editorWrapClass}>
-        <SqlEditor
-          value={sqlValue}
-          onChange={onSqlChange}
-          onRun={() => void handleRun()}
-          schema={schema}
-          insertRequest={insertRequest}
-          borderless
-          minHeight={editorMinHeight}
-          ariaLabel="Read-only SQL verification editor"
-        />
+        <Suspense
+          fallback={
+            <div className="flex h-[220px] items-center justify-center bg-surface text-xs text-ink-muted">
+              Loading SQL editor…
+            </div>
+          }
+        >
+          <SqlEditor
+            value={sqlValue}
+            onChange={onSqlChange}
+            onRun={() => void handleRun()}
+            schema={schema}
+            insertRequest={insertRequest}
+            borderless
+            minHeight={editorMinHeight}
+            ariaLabel="Read-only SQL verification editor"
+          />
+        </Suspense>
       </div>
 
       {/* Thin editorial toolbar */}

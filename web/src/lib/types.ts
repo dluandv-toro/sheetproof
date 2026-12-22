@@ -39,6 +39,11 @@ export interface MissingFilterValue {
   [key: string]: unknown;
 }
 
+export interface SqlLineage {
+  tables: string[];
+  columns: string[];
+}
+
 export interface SqlExecutionProof {
   sql: string;
   columns: string[];
@@ -48,6 +53,7 @@ export interface SqlExecutionProof {
   error: string | null;
   missing_filter_values: MissingFilterValue[];
   sample_index: number | null;
+  lineage?: SqlLineage | null;
 }
 
 export interface VoteGroup {
@@ -130,10 +136,13 @@ export interface WorkspaceSummary {
   workspace_id: string;
   display_name?: string | null;
   table_count: number;
+  row_count?: number;
   trap_count: number;
   high_trap_count: number;
   has_rulebook: boolean;
   semantic_layer: SemanticLayerStatus;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 export interface WorkspaceDetail {
@@ -162,6 +171,7 @@ export interface AskRequest {
   mode?: InferenceMode;
   question_id?: string | null;
   use_history?: boolean;
+  conversation_id?: string | null;
 }
 
 export interface SqlRequest {
@@ -201,3 +211,83 @@ export interface TranscribeResponse {
   text: string;
   model: string;
 }
+
+export interface ConversationSummary {
+  id: string;
+  workspace_id: string;
+  title: string;
+  is_default: boolean;
+  message_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConversationMessage {
+  id: string;
+  conversation_id: string;
+  workspace_id: string;
+  seq: number;
+  role: "user" | "assistant";
+  content: string;
+  resolved_question?: string | null;
+  mode?: InferenceMode | null;
+  as_of_date?: string | null;
+  proof: ProofResponse | null;
+  created_at: string;
+}
+
+export interface ConversationMessagesResponse {
+  conversation: ConversationSummary;
+  messages: ConversationMessage[];
+}
+
+export interface RewriteEventData {
+  original_question: string;
+  resolved_question: string | null;
+  rewritten: boolean;
+  llm_calls_used: number;
+}
+
+export interface WaveStartEventData {
+  wave: number;
+  target_samples: number;
+  thinking: boolean;
+  llm_calls_used: number;
+}
+
+export interface SampleDoneEventData {
+  wave: number;
+  sample_index: number;
+  repaired: boolean;
+  ok: boolean;
+  elapsed_ms: number;
+  error: string | null;
+  answer_type: string | null;
+  answer_preview: unknown;
+  sql_preview: string;
+}
+
+export interface VoteUpdateEventData {
+  wave: number;
+  early_stop: boolean;
+  total_samples: number;
+  valid_samples: number;
+  confidence: number;
+  leading_type: string | null;
+  leading_answer: unknown;
+  vote_groups: VoteGroup[];
+}
+
+export interface StreamErrorEventData {
+  code: string;
+  detail: string;
+  status_code: number;
+}
+
+export type AskStreamEvent =
+  | { event: "rewrite"; data: RewriteEventData }
+  | { event: "wave_start"; data: WaveStartEventData }
+  | { event: "sample_done"; data: SampleDoneEventData }
+  | { event: "vote_update"; data: VoteUpdateEventData }
+  | { event: "final"; data: ProofResponse }
+  | { event: "error"; data: StreamErrorEventData };

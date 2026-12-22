@@ -1,18 +1,20 @@
 "use client";
 
+import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowRight,
   Brain,
   Check,
   ChevronDown,
+  Columns3,
   Copy,
   FileText,
   Scale,
+  Table2,
   Terminal,
 } from "lucide-react";
 import { motion } from "motion/react";
-import Link from "next/link";
 import { useState } from "react";
 import { EvidenceTable } from "@/components/shared/evidence-table";
 import {
@@ -162,6 +164,74 @@ function InlineSqlLines({ sql }: { sql: string }) {
   );
 }
 
+const MAX_LINEAGE_COLUMNS = 10;
+
+function SqlLineageStrip({
+  lineage,
+}: {
+  lineage: { tables: string[]; columns: string[] };
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const visibleCols = expanded
+    ? lineage.columns
+    : lineage.columns.slice(0, MAX_LINEAGE_COLUMNS);
+  const hiddenCount = lineage.columns.length - visibleCols.length;
+
+  return (
+    <section
+      aria-label="SQL lineage"
+      className="flex flex-wrap items-center gap-1.5 border-t border-subtle-border bg-surface-subtle/60 px-3.5 py-2"
+    >
+      {lineage.tables.map((tbl) => (
+        <span
+          key={`tbl-${tbl}`}
+          className="inline-flex items-center gap-1 rounded-md border border-verified-border bg-verified-bg/60 px-1.5 py-0.5 font-mono text-[11px] text-verified"
+        >
+          <Table2
+            className="size-3 shrink-0"
+            strokeWidth={1.7}
+            aria-hidden="true"
+          />
+          <span className="max-w-[180px] truncate">{tbl}</span>
+        </span>
+      ))}
+
+      {visibleCols.map((col) => (
+        <span
+          key={`col-${col}`}
+          className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-muted"
+        >
+          <Columns3
+            className="size-3 shrink-0 opacity-70"
+            strokeWidth={1.6}
+            aria-hidden="true"
+          />
+          <span className="max-w-[160px] truncate">{col}</span>
+        </span>
+      ))}
+
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="cursor-pointer rounded-md px-1.5 py-0.5 font-mono text-[11px] text-ink-muted hover:bg-recessed hover:text-ink"
+        >
+          +{formatNumber(hiddenCount)} more
+        </button>
+      )}
+      {expanded && lineage.columns.length > MAX_LINEAGE_COLUMNS && (
+        <button
+          type="button"
+          onClick={() => setExpanded(false)}
+          className="cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-recessed hover:text-ink"
+        >
+          Show less
+        </button>
+      )}
+    </section>
+  );
+}
+
 /** Single white frame combining SQL statement + Evidence Table. */
 function UnifiedProofCell({
   response,
@@ -232,6 +302,12 @@ function UnifiedProofCell({
       </div>
 
       {proof.sql && <InlineSqlLines sql={proof.sql} />}
+
+      {proof.lineage &&
+        (proof.lineage.tables.length > 0 ||
+          proof.lineage.columns.length > 0) && (
+          <SqlLineageStrip lineage={proof.lineage} />
+        )}
 
       <div className="border-t border-hairline">
         <EvidenceTable
@@ -424,7 +500,8 @@ export function ProofInspector({
                 Ask a question on the left to inspect its answer, SQL proof, and
                 evidence table in one unified view. Or jump to{" "}
                 <Link
-                  href={`/workspaces/${encodeURIComponent(workspace.workspace_id)}/sql`}
+                  to="/workspaces/$workspaceId/sql"
+                  params={{ workspaceId: workspace.workspace_id }}
                   className="font-medium text-brand-accent underline underline-offset-2"
                 >
                   SQL
@@ -608,7 +685,8 @@ export function ProofInspector({
                   {hasStatusFpTrap &&
                     consensus.abstainReason === "conflicting" && (
                       <Link
-                        href={`/workspaces/${encodeURIComponent(workspace.workspace_id)}`}
+                        to="/workspaces/$workspaceId"
+                        params={{ workspaceId: workspace.workspace_id }}
                         className="inline-flex items-center gap-1 font-medium text-warning hover:underline whitespace-nowrap"
                       >
                         Review STATUS_FINGERPRINTS

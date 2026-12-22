@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" class="h-full antialiased">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SheetProof — Verifiable Spreadsheet Intelligence</title>
+    <meta
+      name="description"
+      content="Ask questions on retail spreadsheets with read-only DuckDB SQL proof, evidence tables, and deterministic data-trap warnings."
+    />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      rel="preconnect"
+      href="https://fonts.gstatic.com"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="stylesheet"
+      crossorigin="anonymous"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&display=swap"
+    />
+    <script>
+      (() => {
+        try {
+          const s = localStorage.getItem("sheetproof:theme");
+          const m = document.querySelector('meta[name="color-scheme"]');
+          const p = s === "light" || s === "dark" ? s : "system";
+          const d =
+            p === "dark" ||
+            (p === "system" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", d);
+          document.documentElement.style.colorScheme = d ? "dark" : "light";
+          if (m) m.setAttribute("content", p === "system" ? "light dark" : p);
+        } catch {}
+      })();
+    </script>
+  </head>
+  <body class="min-h-full bg-background font-sans text-foreground flex flex-col">
+    <div id="root" class="min-h-full flex-1 flex flex-col"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

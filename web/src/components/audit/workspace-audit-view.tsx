@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Loader2,
@@ -9,7 +10,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useExecutionAdapter } from "@/adapters/context";
 import { RulebookViewer } from "@/components/audit/rulebook-viewer";
 import { SchemaTablesPanel } from "@/components/audit/schema-tables-panel";
 import { TrapAuditPanel } from "@/components/audit/trap-audit-panel";
@@ -33,16 +35,23 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ApiError, buildWorkspaceSemantic, getWorkspace } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { formatDurationMs, formatNumber } from "@/lib/format";
 import { EDITORIAL_SPRING } from "@/lib/motion";
-import type { WorkspaceDetail } from "@/lib/types";
+import { queryKeys, useWorkspaceDetailQuery } from "@/lib/queries";
 
 export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
+  const adapter = useExecutionAdapter();
+  const queryClient = useQueryClient();
   const { requestDelete, health, refreshAll } = useWorkspaceShell();
-  const [ws, setWs] = useState<WorkspaceDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const wsQuery = useWorkspaceDetailQuery(workspaceId);
+  const ws = wsQuery.data ?? null;
+  const loading = wsQuery.isPending;
+  const error = wsQuery.error
+    ? wsQuery.error instanceof ApiError
+      ? wsQuery.error.detail
+      : `Unable to load workspace ${workspaceId}.`
+    : null;
   const [activeTab, setActiveTab] = useState("traps");
 
   const [semanticOpen, setSemanticOpen] = useState(false);
@@ -52,26 +61,8 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
   const [semanticError, setSemanticError] = useState<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getWorkspace(workspaceId);
-      setWs(data);
-    } catch (err) {
-      setWs(null);
-      setError(
-        err instanceof ApiError
-          ? err.detail
-          : `Unable to load workspace ${workspaceId}.`,
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [workspaceId]);
-
-  useEffect(() => {
-    void loadWorkspace();
-  }, [loadWorkspace]);
+    await wsQuery.refetch();
+  }, [wsQuery]);
 
   const stats = useMemo(() => {
     if (!ws) return null;
@@ -104,11 +95,11 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
     setBuildingSemantic(true);
     setSemanticError(null);
     try {
-      const updated = await buildWorkspaceSemantic(workspaceId, {
+      const updated = await adapter.buildSemantic(workspaceId, {
         build_views: optViews,
         build_debts: optDebts,
       });
-      setWs(updated);
+      queryClient.setQueryData(queryKeys.workspace(workspaceId), updated);
       setSemanticOpen(false);
       await refreshAll();
     } catch (err) {

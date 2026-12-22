@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useExecutionAdapter } from "@/adapters/context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ApiError, deleteWorkspace } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 
 export function DeleteWorkspaceDialog({
   workspaceId,
@@ -27,6 +28,7 @@ export function DeleteWorkspaceDialog({
   onOpenChange: (open: boolean) => void;
   onDeleted: (workspaceId: string) => void;
 }) {
+  const adapter = useExecutionAdapter();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trimmedDisplay = displayName?.trim() || "";
@@ -37,7 +39,7 @@ export function DeleteWorkspaceDialog({
     setDeleting(true);
     setError(null);
     try {
-      await deleteWorkspace(workspaceId);
+      await adapter.deleteWorkspace(workspaceId);
       onOpenChange(false);
       onDeleted(workspaceId);
     } catch (err) {

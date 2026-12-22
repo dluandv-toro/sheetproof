@@ -1,8 +1,8 @@
 "use client";
 
+import { Link } from "@tanstack/react-router";
 import { Database } from "lucide-react";
 import { motion } from "motion/react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { useWorkspaceShell } from "@/components/layout/workspace-shell";
 import { SemanticLayerBadge } from "@/components/shared/status-badge";
@@ -74,7 +74,7 @@ export function WorkspaceTopbar({
             return (
               <Link
                 key={item.key}
-                href={hrefFor(item.key)}
+                to={hrefFor(item.key)}
                 aria-current={active ? "page" : undefined}
                 className={`relative rounded-full px-3 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active

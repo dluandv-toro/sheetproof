@@ -1,5 +1,7 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Database,
   Home,
@@ -19,8 +21,6 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   type ReactNode,
@@ -29,6 +29,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { useExecutionAdapter } from "@/adapters/context";
 import { SheetProofLogo } from "@/components/layout/sheetproof-logo";
 import { DeleteWorkspaceDialog } from "@/components/shared/delete-workspace-dialog";
 import { RenameWorkspaceDialog } from "@/components/shared/rename-workspace-dialog";
@@ -57,13 +58,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import {
-  ApiError,
-  clearWorkspaceHistory,
-  getHealth,
-  listWorkspaces,
-} from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
+import { queryKeys, useHealthQuery, useWorkspacesQuery } from "@/lib/queries";
 import { type ThemePreference, useThemePreference } from "@/lib/theme";
 import type {
   HealthResponse,
@@ -184,7 +181,7 @@ function SidebarList({
       >
         {!collapsed && (
           <Link
-            href="/"
+            to="/"
             className="flex min-w-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <SheetProofLogo className="size-4.5 shrink-0" />
@@ -230,7 +227,7 @@ function SidebarList({
             <TooltipTrigger
               render={
                 <Link
-                  href="/"
+                  to="/"
                   onClick={onSelectNavigate}
                   aria-label="Home"
                   className={`flex size-9 w-full items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
@@ -249,7 +246,7 @@ function SidebarList({
           </Tooltip>
         ) : (
           <Link
-            href="/"
+            to="/"
             onClick={onSelectNavigate}
             className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               isHome
@@ -356,7 +353,8 @@ function SidebarList({
                     <TooltipTrigger
                       render={
                         <Link
-                          href={`/workspaces/${encodedId}`}
+                          to="/workspaces/$workspaceId"
+                          params={{ workspaceId: ws.workspace_id }}
                           onClick={onSelectNavigate}
                           aria-label={label}
                           className={`relative flex size-9 w-full items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
@@ -412,7 +410,8 @@ function SidebarList({
                 }`}
               >
                 <Link
-                  href={`/workspaces/${encodedId}`}
+                  to="/workspaces/$workspaceId"
+                  params={{ workspaceId: ws.workspace_id }}
                   onClick={onSelectNavigate}
                   title={isRenamed ? `${label} (${ws.workspace_id})` : label}
                   className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -657,15 +656,29 @@ export function WorkspaceShell({
   viewportLocked?: boolean;
   children: ReactNode;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
+  const adapter = useExecutionAdapter();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const pathname = useLocation({ select: (loc) => loc.pathname });
   const isHome = pathname === "/";
 
-  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
-  const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
-  const [workspacesError, setWorkspacesError] = useState<string | null>(null);
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
+  const wsQuery = useWorkspacesQuery();
+  const healthQuery = useHealthQuery();
+
+  const workspaces = wsQuery.data ?? [];
+  const loadingWorkspaces = wsQuery.isFetching || wsQuery.isPending;
+  const workspacesError = wsQuery.error
+    ? wsQuery.error instanceof ApiError
+      ? wsQuery.error.detail
+      : "Failed to load workspaces."
+    : null;
+  const health = healthQuery.data ?? null;
+  const healthError = healthQuery.error
+    ? healthQuery.error instanceof ApiError
+      ? healthQuery.error.detail
+      : "API /api/health unreachable."
+    : null;
+
   const [uploadOpen, setUploadOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<WorkspaceSummary | null>(
     null,
@@ -708,48 +721,23 @@ export function WorkspaceShell({
   }, []);
 
   const refreshAll = useCallback(async () => {
-    setLoadingWorkspaces(true);
-    setWorkspacesError(null);
-    setHealthError(null);
-
-    const [wsRes, healthRes] = await Promise.allSettled([
-      listWorkspaces(),
-      getHealth(),
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.workspaces() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.health() }),
     ]);
-
-    if (wsRes.status === "fulfilled") {
-      setWorkspaces(wsRes.value);
-    } else {
-      const err = wsRes.reason;
-      setWorkspacesError(
-        err instanceof ApiError ? err.detail : "Failed to load workspaces.",
-      );
-    }
-
-    if (healthRes.status === "fulfilled") {
-      setHealth(healthRes.value);
-    } else {
-      const err = healthRes.reason;
-      setHealth(null);
-      setHealthError(
-        err instanceof ApiError ? err.detail : "API /api/health unreachable.",
-      );
-    }
-
-    setLoadingWorkspaces(false);
-  }, []);
-
-  useEffect(() => {
-    void refreshAll();
-  }, [refreshAll]);
+  }, [queryClient]);
 
   const handleCreated = useCallback(
     async (ws: WorkspaceDetail) => {
       setLiveMessage(`Created workspace ${ws.workspace_id}.`);
+      queryClient.setQueryData(queryKeys.workspace(ws.workspace_id), ws);
       await refreshAll();
-      router.push(`/workspaces/${encodeURIComponent(ws.workspace_id)}`);
+      void navigate({
+        to: "/workspaces/$workspaceId",
+        params: { workspaceId: ws.workspace_id },
+      });
     },
-    [refreshAll, router],
+    [navigate, queryClient, refreshAll],
   );
 
   const notifyHistoryCleared = useCallback((workspaceId: string) => {
@@ -762,21 +750,28 @@ export function WorkspaceShell({
   const handleRenamed = useCallback(
     async (updated: WorkspaceSummary) => {
       const nextLabel = updated.display_name?.trim() || updated.workspace_id;
-      setWorkspaces((prev) =>
-        prev.map((w) =>
-          w.workspace_id === updated.workspace_id ? updated : w,
-        ),
+      queryClient.setQueryData<WorkspaceSummary[]>(
+        queryKeys.workspaces(),
+        (prev) =>
+          prev
+            ? prev.map((w) =>
+                w.workspace_id === updated.workspace_id ? updated : w,
+              )
+            : [updated],
       );
       setLiveMessage(`Renamed workspace to ${nextLabel}.`);
       await refreshAll();
     },
-    [refreshAll],
+    [queryClient, refreshAll],
   );
 
   const handleClearHistory = useCallback(
     async (workspaceId: string) => {
       try {
-        await clearWorkspaceHistory(workspaceId);
+        await adapter.clearDefaultHistory(workspaceId);
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.conversations(workspaceId),
+        });
         notifyHistoryCleared(workspaceId);
         setLiveMessage(`Cleared chat history for ${workspaceId}.`);
       } catch (err) {
@@ -787,18 +782,24 @@ export function WorkspaceShell({
         );
       }
     },
-    [notifyHistoryCleared],
+    [adapter, notifyHistoryCleared, queryClient],
   );
 
   const handleDeleted = useCallback(
     async (workspaceId: string) => {
       setLiveMessage(`Deleted workspace ${workspaceId}.`);
+      queryClient.removeQueries({
+        queryKey: queryKeys.workspace(workspaceId),
+      });
+      queryClient.removeQueries({
+        queryKey: queryKeys.conversations(workspaceId),
+      });
       await refreshAll();
       if (activeWorkspaceId === workspaceId) {
-        router.push("/");
+        void navigate({ to: "/" });
       }
     },
-    [activeWorkspaceId, refreshAll, router],
+    [activeWorkspaceId, navigate, queryClient, refreshAll],
   );
 
   const modelDisplayName = health?.model_name
@@ -882,7 +883,7 @@ export function WorkspaceShell({
               onToggleCollapse={toggleSidebar}
               onOpenUpload={() => setUploadOpen(true)}
               onRequestRename={(ws) => setRenameTarget(ws)}
-              onRequestNavigate={(href) => router.push(href)}
+              onRequestNavigate={(href) => void navigate({ to: href })}
               onRequestClearHistory={(id) => void handleClearHistory(id)}
               onRequestDelete={(id) => setDeleteTarget(id)}
               onRefresh={() => void refreshAll()}
@@ -912,7 +913,7 @@ export function WorkspaceShell({
                   aria-hidden="true"
                 />
               </Button>
-              <Link href="/" className="flex items-center gap-1.5">
+              <Link to="/" className="flex items-center gap-1.5">
                 <SheetProofLogo className="size-4.5 shrink-0" />
                 <span className="font-serif text-[16px] font-medium tracking-[-0.015em] text-ink">
                   SheetProof
@@ -987,7 +988,7 @@ export function WorkspaceShell({
                 }}
                 onRequestNavigate={(href) => {
                   setMobileMenuOpen(false);
-                  router.push(href);
+                  void navigate({ to: href });
                 }}
                 onRequestClearHistory={(id) => {
                   setMobileMenuOpen(false);

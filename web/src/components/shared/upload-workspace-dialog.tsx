@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type DragEvent, type FormEvent, useId, useRef, useState } from "react";
+import { useExecutionAdapter } from "@/adapters/context";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +29,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, createWorkspace, UploadAbortedError } from "@/lib/api";
+import { ApiError, UploadAbortedError } from "@/lib/api";
 import { EDITORIAL_EASE } from "@/lib/motion";
 import type { WorkspaceDetail } from "@/lib/types";
 import { computePerFileProgress } from "@/lib/upload-progress";
@@ -112,6 +113,7 @@ export function UploadWorkspaceDialog({
   llmConfigured: boolean;
   onCreated: (ws: WorkspaceDetail) => void;
 }) {
+  const adapter = useExecutionAdapter();
   const baseId = useId();
   const dropInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -354,7 +356,7 @@ export function UploadWorkspaceDialog({
     setUploadBytes({ loaded: 0, total: totalBytes });
 
     try {
-      const created = await createWorkspace(fd, {
+      const created = await adapter.createWorkspace(fd, {
         signal: controller.signal,
         onProgress: (loaded, total) => {
           setUploadBytes({ loaded, total });

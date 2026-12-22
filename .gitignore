@@ -46,8 +46,9 @@ Thumbs.db
 # AGENTS
 CONTEXT.md
 
-# Frontend (Next.js)
+# Frontend (Vite)
 web/node_modules/
+web/dist/
 web/.next/
 web/out/
 web/tsconfig.tsbuildinfo

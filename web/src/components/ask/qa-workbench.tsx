@@ -1,5 +1,7 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowDown,
@@ -11,13 +13,16 @@ import {
   FileCode2,
   Loader2,
   MessageSquareText,
+  MessagesSquare,
   PanelRight,
   Plus,
-  RotateCcw,
   Scale,
+  Square,
+  SquarePen,
+  Trash2,
+  X,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useRouter, useSearchParams } from "next/navigation";
 import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -28,6 +33,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useExecutionAdapter } from "@/adapters/context";
 import { ChatMiniTable } from "@/components/ask/chat-mini-table";
 import {
   DictateMicTrigger,
@@ -57,15 +63,14 @@ import {
   inferAnswerTypeHint,
   parseAnswer,
 } from "@/lib/answer";
-import {
-  ApiError,
-  askWorkspace,
-  clearWorkspaceHistory,
-  getWorkspace,
-  getWorkspaceHistory,
-} from "@/lib/api";
+import { ApiError, StreamAbortedError } from "@/lib/api";
 import { formatDurationMs, formatNumber } from "@/lib/format";
 import { EDITORIAL_EASE, EDITORIAL_FAST, EDITORIAL_SPRING } from "@/lib/motion";
+import {
+  queryKeys,
+  useConversationsQuery,
+  useWorkspaceDetailQuery,
+} from "@/lib/queries";
 import { savePlaygroundSqlHandoff } from "@/lib/sql-handoff";
 import {
   buildSuggestedQuestions,
@@ -74,10 +79,37 @@ import {
 } from "@/lib/suggestions";
 import { formatTrapCopy } from "@/lib/traps";
 import type {
+  AskStreamEvent,
+  ConversationMessage,
   InferenceMode,
   ProofResponse,
   WorkspaceDetail,
 } from "@/lib/types";
+
+interface StreamSampleEvent {
+  wave: number;
+  sampleIndex: number;
+  repaired: boolean;
+  ok: boolean;
+  elapsedMs: number;
+  error: string | null;
+}
+
+interface StreamProgressState {
+  rewrittenQuestion?: string | null;
+  currentWave?: number;
+  waveTarget?: number;
+  waveThinking?: boolean;
+  samples: StreamSampleEvent[];
+  interimConsensus?: {
+    wave: number;
+    earlyStop: boolean;
+    validSamples: number;
+    totalSamples: number;
+    confidence: number;
+  };
+  cancelled?: boolean;
+}
 
 interface ChatTurn {
   id: string;
@@ -86,6 +118,32 @@ interface ChatTurn {
   asOfDate: string | null;
   response?: ProofResponse;
   error?: string;
+  streamState?: StreamProgressState;
+}
+
+function messagesToTurns(
+  messages: ConversationMessage[],
+  fallbackMode: InferenceMode = "fast",
+): ChatTurn[] {
+  const turns: ChatTurn[] = [];
+  let pendingUser: ConversationMessage | null = null;
+  for (const m of messages) {
+    if (m.role === "user") {
+      pendingUser = m;
+      continue;
+    }
+    const proof = m.proof ?? undefined;
+    turns.push({
+      id: proof?.question_id || m.id,
+      question: pendingUser?.content || proof?.question || "",
+      mode: m.mode || pendingUser?.mode || proof?.mode || fallbackMode,
+      asOfDate:
+        m.as_of_date ?? pendingUser?.as_of_date ?? proof?.as_of_date ?? null,
+      response: proof,
+    });
+    pendingUser = null;
+  }
+  return turns;
 }
 
 function ChatAnswerPreview({
@@ -199,18 +257,117 @@ function AssistantTimeline({
   defaultDate?: string;
 }) {
   const resp = turn.response;
+  const st = turn.streamState;
+
   if (!resp && !turn.error) {
+    if (st?.cancelled) {
+      return (
+        <div className="space-y-1.5 border-l border-subtle-border pl-3 text-[11px] leading-snug text-ink-muted">
+          <p className="flex items-center gap-1.5 text-warning">
+            <Square
+              className="size-2.5 shrink-0 fill-current"
+              aria-hidden="true"
+            />
+            <span>Stopped before completion.</span>
+          </p>
+          {st.samples.map((s) => (
+            <div
+              key={`${s.wave}-${s.sampleIndex}-${s.repaired ? "r" : "i"}`}
+              className="flex items-center gap-1.5 tabular-nums"
+            >
+              {s.ok ? (
+                <Check
+                  className="size-3 shrink-0 text-verified/80"
+                  aria-hidden="true"
+                />
+              ) : (
+                <X
+                  className="size-3 shrink-0 text-danger/80"
+                  aria-hidden="true"
+                />
+              )}
+              <span>
+                Wave {s.wave} sample #{s.sampleIndex + 1}
+                {s.repaired ? " (repair)" : ""} ·{" "}
+                {s.ok ? `${formatDurationMs(s.elapsedMs)} · OK` : "error"}
+              </span>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    const activeLabel = st?.currentWave
+      ? st.waveThinking
+        ? `Wave ${st.currentWave} · escalating to deep thinking (${st.waveTarget ?? 2} streams)…`
+        : `Wave ${st.currentWave} · running ${st.waveTarget ?? 2} SQL streams…`
+      : turn.mode === "thorough"
+        ? "Running deep audit (8+4 DuckDB SQL streams & voting)…"
+        : "Connecting to DuckDB verification stream…";
+
     return (
-      <div className="flex items-center gap-2 text-xs">
-        <span
-          className="size-2 shrink-0 animate-pulse rounded-full bg-brand-accent motion-reduce:animate-none"
-          aria-hidden="true"
-        />
-        <span className="sp-step-shimmer font-medium">
-          {turn.mode === "thorough"
-            ? "Running deep audit (8+4 DuckDB SQL streams & voting)…"
-            : "Running independent DuckDB SQL streams & voting…"}
-        </span>
+      <div className="space-y-1.5 border-l border-subtle-border pl-3 text-[11px] leading-snug text-ink-muted">
+        {st?.rewrittenQuestion && (
+          <div className="flex items-start gap-1.5">
+            <Check
+              className="mt-0.5 size-3 shrink-0 text-verified/80"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+            <span>Rewrote follow-up: {st.rewrittenQuestion}</span>
+          </div>
+        )}
+        {st?.samples.map((s) => (
+          <div
+            key={`${s.wave}-${s.sampleIndex}-${s.repaired ? "r" : "i"}`}
+            className="flex items-start gap-1.5 tabular-nums"
+          >
+            {s.ok ? (
+              <Check
+                className="mt-0.5 size-3 shrink-0 text-verified/80"
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            ) : (
+              <AlertTriangle
+                className="mt-0.5 size-3 shrink-0 text-warning"
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            )}
+            <span>
+              Wave {s.wave} sample #{s.sampleIndex + 1}
+              {s.repaired ? " (repair)" : ""} ·{" "}
+              {s.ok
+                ? `${formatDurationMs(s.elapsedMs)} · OK`
+                : `error${s.error ? `: ${s.error.slice(0, 60)}` : ""}`}
+            </span>
+          </div>
+        ))}
+        {st?.interimConsensus && (
+          <div className="flex items-start gap-1.5 tabular-nums">
+            <Check
+              className="mt-0.5 size-3 shrink-0 text-verified/80"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+            <span>
+              Wave {st.interimConsensus.wave} consensus:{" "}
+              {st.interimConsensus.validSamples}/
+              {st.interimConsensus.totalSamples}
+              {st.interimConsensus.earlyStop
+                ? " (early stop)"
+                : " · escalating to Wave 2"}
+            </span>
+          </div>
+        )}
+        <div className="flex items-center gap-2 text-xs">
+          <span
+            className="size-2 shrink-0 animate-pulse rounded-full bg-brand-accent motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          <span className="sp-step-shimmer font-medium">{activeLabel}</span>
+        </div>
       </div>
     );
   }
@@ -289,12 +446,22 @@ function clampSplitPct(pct: number, containerWidth: number): number {
 }
 
 export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const adapter = useExecutionAdapter();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as {
+    q?: string;
+    mode?: InferenceMode;
+    from?: string;
+    c?: string;
+  };
   const { workspaces, openUpload, historyResetEvent } = useWorkspaceShell();
   const baseId = useId();
   const isComposingRef = useRef(false);
   const didAutoAskRef = useRef(false);
+  const didInitThreadRef = useRef(false);
+  const skipNextLoadConvIdRef = useRef<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const mobileChatScrollRef = useRef<HTMLDivElement | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
@@ -304,9 +471,24 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     startPct: number;
   }>({ active: false, startX: 0, startPct: DEFAULT_SPLIT_PCT });
 
-  const [ws, setWs] = useState<WorkspaceDetail | null>(null);
-  const [loadingWs, setLoadingWs] = useState(true);
-  const [wsError, setWsError] = useState<string | null>(null);
+  const wsQuery = useWorkspaceDetailQuery(workspaceId);
+  const convsQuery = useConversationsQuery(workspaceId);
+  const ws = wsQuery.data ?? null;
+  const loadingWs = wsQuery.isPending;
+  const wsError = wsQuery.error
+    ? wsQuery.error instanceof ApiError
+      ? wsQuery.error.detail
+      : `Unable to open workspace ${workspaceId}.`
+    : null;
+  const conversations = convsQuery.data ?? [];
+
+  const [activeConversationId, setActiveConversationId] = useState<
+    string | null
+  >(search.c ?? null);
+  const [isDraftThread, setIsDraftThread] = useState(
+    Boolean(search.q && !search.c),
+  );
+  const [threadsOpen, setThreadsOpen] = useState(false);
 
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [selectedTurnId, setSelectedTurnId] = useState<string | null>(null);
@@ -453,50 +635,76 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     }
   }, []);
 
-  const loadWorkspace = useCallback(async () => {
-    setLoadingWs(true);
-    setWsError(null);
-    try {
-      const [data, histRes] = await Promise.all([
-        getWorkspace(workspaceId),
-        getWorkspaceHistory(workspaceId).catch(() => ({
-          workspace_id: workspaceId,
-          turns: [],
-        })),
-      ]);
-      setWs(data);
-      const detected = detectLatestIsoDate(data);
-      setLatestDate(detected);
-      setAsOfDate((prev) => (prev ? prev : detected));
-      if (histRes.turns.length > 0) {
-        const restored: ChatTurn[] = histRes.turns.map((h) => ({
-          id: h.id,
-          question: h.question,
-          mode: h.mode,
-          asOfDate: h.as_of_date ?? null,
-          response: h.response,
-        }));
-        setTurns((prev) => (prev.length === 0 ? restored : prev));
-        setSelectedTurnId(
-          (prev) => prev ?? restored[restored.length - 1]?.id ?? null,
-        );
-        requestAnimationFrame(() => scrollChatToBottom(false));
-      }
-    } catch (err) {
-      setWs(null);
-      setWsError(
-        err instanceof ApiError
-          ? err.detail
-          : `Unable to open workspace ${workspaceId}.`,
-      );
-    } finally {
-      setLoadingWs(false);
-    }
-  }, [scrollChatToBottom, workspaceId]);
+  useEffect(() => {
+    if (!ws) return;
+    const detected = detectLatestIsoDate(ws);
+    setLatestDate(detected);
+    setAsOfDate((prev) => (prev ? prev : detected));
+  }, [ws]);
 
   useEffect(() => {
-    void loadWorkspace();
-  }, [loadWorkspace]);
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  const loadConversationMessages = useCallback(
+    async (convId: string) => {
+      try {
+        const res = await adapter.listMessages(convId);
+        const restored = messagesToTurns(res.messages, mode);
+        setTurns(restored);
+        setSelectedTurnId(restored[restored.length - 1]?.id ?? null);
+        if (restored.length > 0) {
+          requestAnimationFrame(() => scrollChatToBottom(false));
+        }
+      } catch {
+        setTurns([]);
+        setSelectedTurnId(null);
+      }
+    },
+    [adapter, mode, scrollChatToBottom],
+  );
+
+  // Initialize active thread on first load (skip if ?q= from Home auto-starts a fresh thread)
+  useEffect(() => {
+    if (didInitThreadRef.current || convsQuery.isPending) return;
+    if (search.q && !search.c) {
+      didInitThreadRef.current = true;
+      return;
+    }
+    const targetConvId = search.c ?? conversations[0]?.id ?? null;
+    didInitThreadRef.current = true;
+    if (!targetConvId) return;
+    if (skipNextLoadConvIdRef.current === targetConvId) {
+      skipNextLoadConvIdRef.current = null;
+      return;
+    }
+    setActiveConversationId(targetConvId);
+    setIsDraftThread(false);
+    void loadConversationMessages(targetConvId);
+  }, [
+    conversations,
+    convsQuery.isPending,
+    loadConversationMessages,
+    search.c,
+    search.q,
+  ]);
+
+  // Sync external URL ?c= changes without overwriting live streaming threads
+  useEffect(() => {
+    if (!didInitThreadRef.current) return;
+    const urlConv = search.c ?? null;
+    if (!urlConv) return;
+    if (skipNextLoadConvIdRef.current === urlConv) {
+      skipNextLoadConvIdRef.current = null;
+      return;
+    }
+    if (urlConv === activeConversationId) return;
+    setActiveConversationId(urlConv);
+    setIsDraftThread(false);
+    void loadConversationMessages(urlConv);
+  }, [activeConversationId, loadConversationMessages, search.c]);
 
   const suggestions = useMemo(
     () => (ws ? buildSuggestedQuestions(ws, 4) : []),
@@ -521,10 +729,17 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
   const handleOpenInPlayground = useCallback(
     (sql: string) => {
       savePlaygroundSqlHandoff(workspaceId, sql);
-      router.push(`/workspaces/${encodeURIComponent(workspaceId)}/sql`);
+      void navigate({
+        to: "/workspaces/$workspaceId/sql",
+        params: { workspaceId },
+      });
     },
-    [router, workspaceId],
+    [navigate, workspaceId],
   );
+
+  const handleStop = useCallback(() => {
+    abortControllerRef.current?.abort();
+  }, []);
 
   const handleAsk = useCallback(
     async (
@@ -532,6 +747,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
       overrideMode?: InferenceMode,
       targetWs?: WorkspaceDetail,
       overrideAsOfDate?: string,
+      forceNewThread?: boolean,
     ) => {
       const activeWs = targetWs ?? ws;
       const q = (overrideQuestion ?? question).trim();
@@ -539,12 +755,17 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
       const useDate = (overrideAsOfDate ?? asOfDate).trim() || null;
       if (!q || asking || !activeWs) return;
 
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       const turnId = `t_${Date.now()}`;
       const newTurn: ChatTurn = {
         id: turnId,
         question: q,
         mode: useMode,
         asOfDate: useDate,
+        streamState: { samples: [] },
       };
 
       setTurns((prev) => [...prev, newTurn]);
@@ -554,30 +775,179 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
       setAsking(true);
       setLiveStatus(
         useMode === "fast"
-          ? "Running independent DuckDB SQL streams and voting."
-          : "Running deep audit across 8+4 SQL streams.",
+          ? "Streaming independent DuckDB SQL verification."
+          : "Streaming deep audit across 8+4 SQL streams.",
       );
       requestAnimationFrame(() => scrollChatToBottom(true));
 
+      let targetConvId = forceNewThread ? null : activeConversationId;
       try {
-        const resp = await askWorkspace(activeWs.workspace_id, {
-          question: q,
-          mode: useMode,
-          as_of_date: useDate,
+        if (
+          !targetConvId &&
+          (isDraftThread || forceNewThread || conversations.length > 0)
+        ) {
+          const created = await adapter.createConversation(
+            activeWs.workspace_id,
+          );
+          targetConvId = created.id;
+          skipNextLoadConvIdRef.current = created.id;
+          setActiveConversationId(created.id);
+          setIsDraftThread(false);
+          void navigate({
+            to: "/workspaces/$workspaceId/ask",
+            params: { workspaceId: activeWs.workspace_id },
+            search: { c: created.id },
+            replace: true,
+          });
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.conversations(activeWs.workspace_id),
+          });
+        }
+
+        const handleStreamEvent = (ev: AskStreamEvent) => {
+          setTurns((prev) =>
+            prev.map((t) => {
+              if (t.id !== turnId) return t;
+              const prevSt: StreamProgressState = t.streamState ?? {
+                samples: [],
+              };
+              switch (ev.event) {
+                case "rewrite":
+                  return {
+                    ...t,
+                    streamState: {
+                      ...prevSt,
+                      rewrittenQuestion: ev.data.rewritten
+                        ? ev.data.resolved_question
+                        : null,
+                    },
+                  };
+                case "wave_start":
+                  return {
+                    ...t,
+                    streamState: {
+                      ...prevSt,
+                      currentWave: ev.data.wave,
+                      waveTarget: ev.data.target_samples,
+                      waveThinking: ev.data.thinking,
+                    },
+                  };
+                case "sample_done":
+                  return {
+                    ...t,
+                    streamState: {
+                      ...prevSt,
+                      samples: [
+                        ...prevSt.samples,
+                        {
+                          wave: ev.data.wave,
+                          sampleIndex: ev.data.sample_index,
+                          repaired: ev.data.repaired,
+                          ok: ev.data.ok,
+                          elapsedMs: ev.data.elapsed_ms,
+                          error: ev.data.error,
+                        },
+                      ],
+                    },
+                  };
+                case "vote_update":
+                  return {
+                    ...t,
+                    streamState: {
+                      ...prevSt,
+                      interimConsensus: {
+                        wave: ev.data.wave,
+                        earlyStop: ev.data.early_stop,
+                        validSamples: ev.data.valid_samples,
+                        totalSamples: ev.data.total_samples,
+                        confidence: ev.data.confidence,
+                      },
+                    },
+                  };
+                case "final":
+                  return { ...t, response: ev.data };
+                case "error":
+                  return { ...t, error: ev.data.detail };
+                default:
+                  return t;
+              }
+            }),
+          );
+          if (ev.event === "wave_start") {
+            setLiveStatus(
+              `Wave ${ev.data.wave}: running ${ev.data.target_samples} SQL streams.`,
+            );
+          } else if (ev.event === "vote_update") {
+            setLiveStatus(
+              `Wave ${ev.data.wave} consensus: ${ev.data.valid_samples}/${ev.data.total_samples}.`,
+            );
+          }
+          requestAnimationFrame(() => scrollChatToBottom(true));
+        };
+
+        const resp = await adapter.askStream(
+          activeWs.workspace_id,
+          {
+            question: q,
+            mode: useMode,
+            as_of_date: useDate,
+            conversation_id: targetConvId,
+          },
+          {
+            signal: controller.signal,
+            onConversationId: (convId) => {
+              if (!targetConvId) {
+                targetConvId = convId;
+                skipNextLoadConvIdRef.current = convId;
+                setActiveConversationId(convId);
+                setIsDraftThread(false);
+                void navigate({
+                  to: "/workspaces/$workspaceId/ask",
+                  params: { workspaceId: activeWs.workspace_id },
+                  search: { c: convId },
+                  replace: true,
+                });
+              }
+            },
+            onEvent: handleStreamEvent,
+          },
+        );
+
+        if (resp) {
+          setTurns((prev) =>
+            prev.map((t) => (t.id === turnId ? { ...t, response: resp } : t)),
+          );
+          setInspectorTab(resp.status === "abstain" ? "consensus" : "proof");
+          setLiveStatus(
+            resp.status === "answered"
+              ? `Verified answer in ${formatDurationMs(resp.elapsed_ms)}.`
+              : resp.status === "abstain"
+                ? "No consensus reached across SQL streams."
+                : "Received response from server.",
+          );
+        }
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.conversations(activeWs.workspace_id),
         });
-        setTurns((prev) =>
-          prev.map((t) => (t.id === turnId ? { ...t, response: resp } : t)),
-        );
-        setInspectorTab(resp.status === "abstain" ? "consensus" : "proof");
-        setLiveStatus(
-          resp.status === "answered"
-            ? `Verified answer in ${formatDurationMs(resp.elapsed_ms)}.`
-            : resp.status === "abstain"
-              ? "No consensus reached across SQL streams."
-              : "Received response from server.",
-        );
         requestAnimationFrame(() => scrollChatToBottom(true));
       } catch (err) {
+        if (err instanceof StreamAbortedError) {
+          setTurns((prev) =>
+            prev.map((t) =>
+              t.id === turnId
+                ? {
+                    ...t,
+                    streamState: {
+                      ...(t.streamState ?? { samples: [] }),
+                      cancelled: true,
+                    },
+                  }
+                : t,
+            ),
+          );
+          setLiveStatus("Verification stopped.");
+          return;
+        }
         const message =
           err instanceof ApiError
             ? err.detail
@@ -587,29 +957,63 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
         );
         setLiveStatus(`Query error: ${message}`);
       } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
         setAsking(false);
       }
     },
-    [asOfDate, asking, mode, question, scrollChatToBottom, ws],
+    [
+      activeConversationId,
+      adapter,
+      asOfDate,
+      asking,
+      conversations.length,
+      isDraftThread,
+      mode,
+      navigate,
+      queryClient,
+      question,
+      scrollChatToBottom,
+      ws,
+    ],
   );
 
   useEffect(() => {
     if (!ws || didAutoAskRef.current) return;
-    const rawQ = searchParams.get("q");
-    const isFromHome = searchParams.get("from") === "home";
+    const rawQ = search.q;
+    const isFromHome = search.from === "home";
     if (!rawQ || !rawQ.trim()) return;
     didAutoAskRef.current = true;
+    didInitThreadRef.current = true;
     if (isFromHome) setFromHomeTransition(true);
-    const rawMode = searchParams.get("mode");
     const validMode: InferenceMode =
-      rawMode === "thorough" ? "thorough" : "fast";
+      search.mode === "thorough" ? "thorough" : "fast";
     setMode(validMode);
     const initialDate = asOfDate || detectLatestIsoDate(ws);
-    router.replace(`/workspaces/${encodeURIComponent(ws.workspace_id)}/ask`, {
-      scroll: false,
+    void navigate({
+      to: "/workspaces/$workspaceId/ask",
+      params: { workspaceId: ws.workspace_id },
+      search: {},
+      replace: true,
     });
-    void handleAsk(rawQ.trim(), validMode, ws, initialDate);
-  }, [asOfDate, handleAsk, router, searchParams, ws]);
+    void handleAsk(
+      rawQ.trim(),
+      validMode,
+      ws,
+      initialDate,
+      isFromHome && !search.c,
+    );
+  }, [
+    asOfDate,
+    handleAsk,
+    navigate,
+    search.c,
+    search.from,
+    search.mode,
+    search.q,
+    ws,
+  ]);
 
   function handleComposerKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     // IME-safe Enter guard for Vietnamese Telex/VNI input methods.
@@ -625,46 +1029,184 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     }
   }
 
-  const [clearingHistory, setClearingHistory] = useState(false);
+  const handleNewChat = useCallback(() => {
+    if (asking) abortControllerRef.current?.abort();
+    setActiveConversationId(null);
+    setIsDraftThread(true);
+    setTurns([]);
+    setSelectedTurnId(null);
+    setProofPaneOpen(false);
+    setMobilePane("chat");
+    setThreadsOpen(false);
+    void navigate({
+      to: "/workspaces/$workspaceId/ask",
+      params: { workspaceId },
+      search: {},
+      replace: true,
+    });
+    setLiveStatus("Started a new thread.");
+  }, [asking, navigate, workspaceId]);
 
-  const handleClearHistory = useCallback(async () => {
-    if (clearingHistory || asking) return;
-    setClearingHistory(true);
-    try {
-      await clearWorkspaceHistory(workspaceId);
-      setTurns([]);
-      setSelectedTurnId(null);
-      setProofPaneOpen(false);
+  const handleSwitchThread = useCallback(
+    async (convId: string) => {
+      if (asking) abortControllerRef.current?.abort();
+      setThreadsOpen(false);
+      setActiveConversationId(convId);
+      setIsDraftThread(false);
       setMobilePane("chat");
-      setLiveStatus("Started a new chat.");
-    } catch {
-      setLiveStatus("Unable to clear chat history.");
-    } finally {
-      setClearingHistory(false);
-    }
-  }, [asking, clearingHistory, workspaceId]);
+      skipNextLoadConvIdRef.current = convId;
+      void navigate({
+        to: "/workspaces/$workspaceId/ask",
+        params: { workspaceId },
+        search: { c: convId },
+        replace: true,
+      });
+      await loadConversationMessages(convId);
+    },
+    [asking, loadConversationMessages, navigate, workspaceId],
+  );
+
+  const handleDeleteThread = useCallback(
+    async (convId: string) => {
+      try {
+        if (activeConversationId === convId) {
+          handleNewChat();
+        }
+        await adapter.deleteConversation(convId);
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.conversations(workspaceId),
+        });
+        setLiveStatus("Deleted conversation thread.");
+      } catch {
+        setLiveStatus("Failed to delete conversation thread.");
+      }
+    },
+    [activeConversationId, adapter, handleNewChat, queryClient, workspaceId],
+  );
 
   useEffect(() => {
     if (!historyResetEvent || historyResetEvent.workspaceId !== workspaceId) {
       return;
     }
-    setTurns([]);
-    setSelectedTurnId(null);
-    setProofPaneOpen(false);
-    setMobilePane("chat");
+    const activeConv = conversations.find((c) => c.id === activeConversationId);
+    if (!activeConversationId || activeConv?.is_default) {
+      setTurns([]);
+      setSelectedTurnId(null);
+      setProofPaneOpen(false);
+      setMobilePane("chat");
+    }
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.conversations(workspaceId),
+    });
     setLiveStatus("Chat history cleared.");
-  }, [historyResetEvent, workspaceId]);
+  }, [
+    activeConversationId,
+    conversations,
+    historyResetEvent,
+    queryClient,
+    workspaceId,
+  ]);
 
   const panelToggleButton = (
     <div className="flex items-center gap-1.5">
-      {turns.length > 0 && (
+      <Popover open={threadsOpen} onOpenChange={setThreadsOpen}>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              aria-label="Conversation threads"
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs text-ink-muted whitespace-nowrap transition-colors hover:bg-recessed/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          }
+        >
+          <MessagesSquare
+            className="size-3.5"
+            strokeWidth={1.7}
+            aria-hidden="true"
+          />
+          <span className="hidden sm:inline">Threads</span>
+          {conversations.length > 0 && (
+            <span className="font-mono text-[10px] text-ink-muted tabular-nums">
+              {conversations.length}
+            </span>
+          )}
+        </PopoverTrigger>
+        <PopoverContent
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          className="w-72 p-1.5"
+        >
+          <div className="flex items-center justify-between border-b border-subtle-border px-2 pb-1.5">
+            <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+              Threads
+            </span>
+            <button
+              type="button"
+              onClick={handleNewChat}
+              className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-accent hover:bg-recessed"
+            >
+              <SquarePen className="size-3" aria-hidden="true" />
+              New
+            </button>
+          </div>
+          {conversations.length === 0 ? (
+            <p className="px-2 py-4 text-center text-xs text-ink-muted">
+              No saved threads yet.
+            </p>
+          ) : (
+            <ul className="chat-scrollbar mt-1 max-h-64 space-y-0.5 overflow-y-auto">
+              {conversations.map((conv) => {
+                const isActive = conv.id === activeConversationId;
+                const turnCount = Math.floor((conv.message_count ?? 0) / 2);
+                const title =
+                  conv.title?.trim() ||
+                  (conv.is_default ? "Default thread" : "Untitled thread");
+                return (
+                  <li
+                    key={conv.id}
+                    className={`group flex items-center justify-between gap-1 rounded-md px-2 py-1.5 transition-colors ${
+                      isActive ? "bg-recessed text-ink" : "hover:bg-recessed/55"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void handleSwitchThread(conv.id)}
+                      className="min-w-0 flex-1 cursor-pointer text-left"
+                    >
+                      <p className="truncate text-xs font-medium text-ink">
+                        {title}
+                      </p>
+                      <p className="font-mono text-[10px] text-ink-muted tabular-nums">
+                        {turnCount} {turnCount === 1 ? "turn" : "turns"}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete thread ${title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDeleteThread(conv.id);
+                      }}
+                      className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink-muted opacity-60 transition-opacity hover:bg-surface hover:text-danger group-hover:opacity-100"
+                    >
+                      <Trash2 className="size-3" aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </PopoverContent>
+      </Popover>
+
+      {(turns.length > 0 || activeConversationId !== null) && (
         <button
           type="button"
-          disabled={asking || clearingHistory}
-          onClick={() => void handleClearHistory()}
-          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs text-ink-muted whitespace-nowrap transition-colors hover:bg-recessed/70 hover:text-ink disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={handleNewChat}
+          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs text-ink-muted whitespace-nowrap transition-colors hover:bg-recessed/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <RotateCcw
+          <SquarePen
             className="size-3.5"
             strokeWidth={1.7}
             aria-hidden="true"
@@ -986,9 +1528,10 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                     onChange={(e) => {
                       const nextId = e.target.value;
                       if (nextId && nextId !== ws.workspace_id) {
-                        router.push(
-                          `/workspaces/${encodeURIComponent(nextId)}/ask`,
-                        );
+                        void navigate({
+                          to: "/workspaces/$workspaceId/ask",
+                          params: { workspaceId: nextId },
+                        });
                       }
                     }}
                     className="max-w-[130px] cursor-pointer truncate bg-transparent pr-0.5 font-mono text-xs font-medium text-ink focus:outline-none"
@@ -1125,25 +1668,41 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                   disabled={asking}
                 />
 
-                <button
-                  type="submit"
-                  aria-label="Send question"
-                  disabled={asking || !question.trim()}
-                  className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {asking ? (
-                    <Loader2
-                      className="size-3.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
+                {asking ? (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <button
+                          type="button"
+                          aria-label="Stop verification"
+                          onClick={handleStop}
+                          className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-danger text-danger-fg transition-colors hover:bg-danger/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      }
+                    >
+                      <Square
+                        className="size-3 fill-current"
+                        aria-hidden="true"
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                      Stop verification
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <button
+                    type="submit"
+                    aria-label="Send question"
+                    disabled={!question.trim()}
+                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
                     <CornerDownLeft
                       className="size-3.5"
                       strokeWidth={1.9}
                       aria-hidden="true"
                     />
-                  )}
-                </button>
+                  </button>
+                )}
               </div>
             </>
           )}

@@ -2,12 +2,13 @@
 
 import { Loader2, Mic, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useExecutionAdapter } from "@/adapters/context";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ApiError, transcribeWorkspaceAudio } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 
 const MAX_RECORDING_SECONDS = 60;
 const WAVEFORM_BARS = 36;
@@ -69,6 +70,7 @@ export function useDictate({
   onTranscript: (text: string) => void;
   onError?: (message: string | null) => void;
 }): UseDictateResult {
+  const adapter = useExecutionAdapter();
   const [state, setState] = useState<DictateState>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [levels, setLevels] = useState<number[]>(ZERO_LEVELS);
@@ -318,7 +320,13 @@ export function useDictate({
       }
 
       setState("transcribing");
-      transcribeWorkspaceAudio(workspaceId, blob, `dictate.${picked.ext}`)
+      if (!adapter.transcribeAudio) {
+        setState("idle");
+        onError?.("Voice transcription is not available in this mode.");
+        return;
+      }
+      adapter
+        .transcribeAudio(workspaceId, blob, `dictate.${picked.ext}`)
         .then((res) => {
           if (unmountedRef.current) return;
           const text = (res.text ?? "").trim();
@@ -356,7 +364,14 @@ export function useDictate({
         stopRecording();
       }
     }, 250);
-  }, [cleanupMedia, onError, onTranscript, stopRecording, workspaceId]);
+  }, [
+    adapter,
+    cleanupMedia,
+    onError,
+    onTranscript,
+    stopRecording,
+    workspaceId,
+  ]);
 
   return {
     state,

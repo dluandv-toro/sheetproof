@@ -1,5 +1,6 @@
 "use client";
 
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArchiveX,
@@ -11,8 +12,7 @@ import {
   Table2,
   X,
 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceTopbar } from "@/components/layout/workspace-topbar";
 import { SqlPlayground } from "@/components/sql/sql-playground";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -21,8 +21,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ApiError, getWorkspace } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
+import { useWorkspaceDetailQuery } from "@/lib/queries";
 import { consumePlaygroundSqlHandoff } from "@/lib/sql-handoff";
 import type { WorkspaceDetail } from "@/lib/types";
 
@@ -56,14 +57,19 @@ interface SidebarTableItem {
 }
 
 export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as { sql?: string };
   const didConsumeHandoffRef = useRef(false);
   const insertSeqRef = useRef(0);
 
-  const [ws, setWs] = useState<WorkspaceDetail | null>(null);
-  const [loadingWs, setLoadingWs] = useState(true);
-  const [wsError, setWsError] = useState<string | null>(null);
+  const wsQuery = useWorkspaceDetailQuery(workspaceId);
+  const ws = wsQuery.data ?? null;
+  const loadingWs = wsQuery.isPending;
+  const wsError = wsQuery.error
+    ? wsQuery.error instanceof ApiError
+      ? wsQuery.error.detail
+      : `Unable to open workspace ${workspaceId}.`
+    : null;
   const [sql, setSql] = useState("");
   const [insertRequest, setInsertRequest] = useState<{
     id: number;
@@ -76,42 +82,25 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
   const [expandedTables, setExpandedTables] = useState<Set<string>>(new Set());
   const [excludedGroupOpen, setExcludedGroupOpen] = useState(false);
 
-  const loadWorkspace = useCallback(async () => {
-    setLoadingWs(true);
-    setWsError(null);
-    try {
-      const data = await getWorkspace(workspaceId);
-      setWs(data);
-      if (!didConsumeHandoffRef.current) {
-        didConsumeHandoffRef.current = true;
-        const querySql = searchParams.get("sql");
-        const handoffSql = consumePlaygroundSqlHandoff(workspaceId);
-        if (querySql?.trim()) {
-          setSql(querySql);
-          router.replace(`/workspaces/${encodeURIComponent(workspaceId)}/sql`, {
-            scroll: false,
-          });
-        } else if (handoffSql) {
-          setSql(handoffSql);
-        } else {
-          setSql(buildDefaultSql(data));
-        }
-      }
-    } catch (err) {
-      setWs(null);
-      setWsError(
-        err instanceof ApiError
-          ? err.detail
-          : `Unable to open workspace ${workspaceId}.`,
-      );
-    } finally {
-      setLoadingWs(false);
-    }
-  }, [router, searchParams, workspaceId]);
-
   useEffect(() => {
-    void loadWorkspace();
-  }, [loadWorkspace]);
+    if (!ws || didConsumeHandoffRef.current) return;
+    didConsumeHandoffRef.current = true;
+    const querySql = search.sql;
+    const handoffSql = consumePlaygroundSqlHandoff(workspaceId);
+    if (querySql?.trim()) {
+      setSql(querySql);
+      void navigate({
+        to: "/workspaces/$workspaceId/sql",
+        params: { workspaceId },
+        search: {},
+        replace: true,
+      });
+    } else if (handoffSql) {
+      setSql(handoffSql);
+    } else {
+      setSql(buildDefaultSql(ws));
+    }
+  }, [navigate, search.sql, workspaceId, ws]);
 
   const sqlSchema = useMemo(() => (ws ? buildSqlSchema(ws) : {}), [ws]);
 

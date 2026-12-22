@@ -48,7 +48,7 @@ trap cleanup INT TERM EXIT
 
 echo "Starting SheetProof"
 echo "  • Backend  : http://127.0.0.1:8000 (Swagger: /docs)"
-echo "  • Frontend : http://localhost:3000"
+echo "  • Frontend : http://localhost:5173"
 echo "  Press Ctrl+C to stop both services."
 echo ""
 
