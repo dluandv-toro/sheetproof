@@ -87,7 +87,7 @@ export function WorkspaceTopbar({
                     layoutId="workspace-view-pill"
                     transition={EDITORIAL_SPRING}
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-surface shadow-[var(--shadow-pill)]"
+                    className="absolute inset-0 rounded-full bg-surface shadow-(--shadow-pill)"
                   />
                 )}
                 <span className="relative z-10">{item.label}</span>

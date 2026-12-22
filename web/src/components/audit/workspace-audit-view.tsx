@@ -99,7 +99,10 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
         build_views: optViews,
         build_debts: optDebts,
       });
-      queryClient.setQueryData(queryKeys.workspace(workspaceId), updated);
+      queryClient.setQueryData(
+        queryKeys.workspace(workspaceId, adapter.mode),
+        updated,
+      );
       setSemanticOpen(false);
       await refreshAll();
     } catch (err) {
@@ -142,18 +145,20 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
           />
           Refresh audit
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            setSemanticError(null);
-            setOptViews(!ws?.semantic_layer?.has_views);
-            setOptDebts(false);
-            setSemanticOpen(true);
-          }}
-          className="cursor-pointer gap-2"
-        >
-          <Sparkles className="size-3.5 text-verified" aria-hidden="true" />
-          Optimize queries / debt
-        </DropdownMenuItem>
+        {adapter.capabilities.semanticBuild && (
+          <DropdownMenuItem
+            onClick={() => {
+              setSemanticError(null);
+              setOptViews(!ws?.semantic_layer?.has_views);
+              setOptDebts(false);
+              setSemanticOpen(true);
+            }}
+            className="cursor-pointer gap-2"
+          >
+            <Sparkles className="size-3.5 text-verified" aria-hidden="true" />
+            Optimize queries / debt
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={() => requestDelete(workspaceId)}

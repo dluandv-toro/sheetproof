@@ -11,7 +11,11 @@ const backendUrl = (process.env.BACKEND_URL ?? "http://127.0.0.1:8000").replace(
 );
 
 export default defineConfig({
+  base: "/",
   plugins: [react(), tailwindcss()],
+  optimizeDeps: {
+    exclude: ["@duckdb/duckdb-wasm"],
+  },
   resolve: {
     alias: {
       "@": path.resolve(rootDir, "./src"),

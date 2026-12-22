@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type DragEvent, type FormEvent, useId, useRef, useState } from "react";
+import { loadDemoRetailWorkspace } from "@/adapters/browser-adapter";
 import { useExecutionAdapter } from "@/adapters/context";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,15 @@ import { computePerFileProgress } from "@/lib/upload-progress";
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const TABULAR_EXTS = new Set([".xlsx", ".csv", ".db", ".sqlite", ".sqlite3"]);
+const SERVER_TABULAR_EXTS = new Set([
+  ".xlsx",
+  ".csv",
+  ".db",
+  ".sqlite",
+  ".sqlite3",
+]);
+const BROWSER_TABULAR_EXTS = new Set([".csv", ".parquet"]);
+const TABULAR_EXTS = new Set([...SERVER_TABULAR_EXTS, ...BROWSER_TABULAR_EXTS]);
 const SUPPORTED_EXTS = new Set([...TABULAR_EXTS, ".md", ".txt"]);
 
 type FileRole = "data" | "rulebook" | "calendar" | "readme";
@@ -114,6 +123,7 @@ export function UploadWorkspaceDialog({
   onCreated: (ws: WorkspaceDetail) => void;
 }) {
   const adapter = useExecutionAdapter();
+  const isBrowserMode = adapter.mode === "browser";
   const baseId = useId();
   const dropInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -172,7 +182,11 @@ export function UploadWorkspaceDialog({
   );
   const exceedsSizeLimit = totalBytes > MAX_UPLOAD_BYTES;
 
-  const hasTabular = dataFiles.some((f) => TABULAR_EXTS.has(getExt(f.name)));
+  const hasTabular = dataFiles.some((f) =>
+    (isBrowserMode ? BROWSER_TABULAR_EXTS : SERVER_TABULAR_EXTS).has(
+      getExt(f.name),
+    ),
+  );
   const wsIdTrimmed = workspaceId.trim();
   const wsIdError =
     wsIdTrimmed.length > 0 &&
@@ -181,7 +195,9 @@ export function UploadWorkspaceDialog({
       : null;
 
   const filesError = !hasTabular
-    ? "Attach at least one data file (.xlsx, .csv, .db, .sqlite)."
+    ? isBrowserMode
+      ? "Attach at least one data file (.csv or .parquet)."
+      : "Attach at least one data file (.xlsx, .csv, .db, .sqlite)."
     : exceedsSizeLimit
       ? `Total size ${formatBytes(totalBytes)} exceeds the 50 MB limit.`
       : null;
@@ -205,6 +221,19 @@ export function UploadWorkspaceDialog({
     const notices: string[] = [];
 
     for (const file of list) {
+      const ext = getExt(file.name);
+      if (isBrowserMode && SERVER_TABULAR_EXTS.has(ext) && ext !== ".csv") {
+        notices.push(
+          `Browser Wasm mode supports .csv and .parquet — switch to Server mode in Settings for '${file.name}'.`,
+        );
+        continue;
+      }
+      if (!isBrowserMode && ext === ".parquet") {
+        notices.push(
+          `Parquet ingest is enabled in Browser Wasm mode — switch engine in Settings for '${file.name}'.`,
+        );
+        continue;
+      }
       const role = classifyFileRole(file);
       if (!role) {
         notices.push(`Skipped unsupported file type: ${file.name}`);
@@ -444,8 +473,9 @@ export function UploadWorkspaceDialog({
                   Drop files here or click to browse
                 </span>
                 <span className="text-[11px] text-ink-muted">
-                  .xlsx · .csv · .sqlite / .db · rulebook.md · calendar.csv (max
-                  50 MB)
+                  {isBrowserMode
+                    ? ".csv · .parquet · rulebook.md · calendar.csv (local DuckDB-Wasm)"
+                    : ".xlsx · .csv · .sqlite / .db · rulebook.md · calendar.csv (max 50 MB)"}
                 </span>
               </button>
 
@@ -454,7 +484,11 @@ export function UploadWorkspaceDialog({
                 id={`${baseId}-smart-files`}
                 type="file"
                 multiple
-                accept=".xlsx,.csv,.db,.sqlite,.sqlite3,.md,.txt"
+                accept={
+                  isBrowserMode
+                    ? ".csv,.parquet,.md,.txt"
+                    : ".xlsx,.csv,.db,.sqlite,.sqlite3,.md,.txt"
+                }
                 className="sr-only"
                 aria-invalid={showFilesError}
                 onChange={(e) => {
@@ -700,25 +734,27 @@ export function UploadWorkspaceDialog({
                     />
                   </div>
 
-                  <div className="flex items-start justify-between gap-4">
-                    <label
-                      htmlFor={`${baseId}-build-views`}
-                      className="cursor-pointer text-xs text-ink"
-                    >
-                      <span>Pre-build canonical query views</span>
-                      {!llmConfigured && (
-                        <span className="mt-0.5 block text-[11px] text-warning">
-                          No LLM configured in <code>.env</code> — enabling this
-                          will return HTTP 503.
-                        </span>
-                      )}
-                    </label>
-                    <Switch
-                      id={`${baseId}-build-views`}
-                      checked={buildViews}
-                      onCheckedChange={setBuildViews}
-                    />
-                  </div>
+                  {adapter.capabilities.semanticBuild && (
+                    <div className="flex items-start justify-between gap-4">
+                      <label
+                        htmlFor={`${baseId}-build-views`}
+                        className="cursor-pointer text-xs text-ink"
+                      >
+                        <span>Pre-build canonical query views</span>
+                        {!llmConfigured && (
+                          <span className="mt-0.5 block text-[11px] text-warning">
+                            No LLM configured in <code>.env</code> — enabling
+                            this will return HTTP 503.
+                          </span>
+                        )}
+                      </label>
+                      <Switch
+                        id={`${baseId}-build-views`}
+                        checked={buildViews}
+                        onCheckedChange={setBuildViews}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -753,6 +789,37 @@ export function UploadWorkspaceDialog({
             </output>
 
             <div className="flex items-center gap-2">
+              {isBrowserMode && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={async () => {
+                    setSubmitting(true);
+                    setUploadPhase("processing");
+                    setServerError(null);
+                    try {
+                      const created = await loadDemoRetailWorkspace();
+                      resetForm();
+                      onOpenChange(false);
+                      onCreated(created);
+                    } catch (err) {
+                      setServerError(
+                        err instanceof Error
+                          ? err.message
+                          : "Failed to load demo dataset.",
+                      );
+                    } finally {
+                      setSubmitting(false);
+                      setUploadPhase("idle");
+                    }
+                  }}
+                  className="h-8 cursor-pointer rounded-full text-xs text-verified hover:bg-verified-bg/60 hover:text-verified"
+                >
+                  Load demo
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"

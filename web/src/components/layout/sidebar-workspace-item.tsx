@@ -91,7 +91,7 @@ export function SidebarWorkspaceItem({
   async function handleExportThread(conv: ConversationSummary) {
     try {
       const res = await queryClient.fetchQuery({
-        queryKey: queryKeys.messages(conv.id),
+        queryKey: queryKeys.messages(conv.id, adapter.mode),
         queryFn: () => adapter.listMessages(conv.id),
         staleTime: 30_000,
       });
@@ -117,9 +117,11 @@ export function SidebarWorkspaceItem({
     try {
       onThreadDeleted(ws.workspace_id, conv.id);
       await adapter.deleteConversation(conv.id);
-      queryClient.removeQueries({ queryKey: queryKeys.messages(conv.id) });
+      queryClient.removeQueries({
+        queryKey: queryKeys.messages(conv.id, adapter.mode),
+      });
       await queryClient.invalidateQueries({
-        queryKey: queryKeys.conversations(ws.workspace_id),
+        queryKey: queryKeys.conversations(ws.workspace_id, adapter.mode),
       });
       onNotify("Deleted conversation thread.");
     } catch {

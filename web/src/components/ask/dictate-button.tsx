@@ -120,6 +120,7 @@ export function useDictate({
     startingRef.current = false;
 
     const canRecord =
+      adapter.capabilities.voiceDictation &&
       typeof window !== "undefined" &&
       typeof MediaRecorder !== "undefined" &&
       Boolean(navigator.mediaDevices?.getUserMedia);
@@ -147,7 +148,7 @@ export function useDictate({
       }
       cleanupMedia();
     };
-  }, [cleanupMedia]);
+  }, [adapter.capabilities.voiceDictation, cleanupMedia]);
 
   const stopRecording = useCallback(() => {
     cancelledRef.current = false;
@@ -394,12 +395,15 @@ export function DictateMicTrigger({
   workspaceId: string;
   disabled?: boolean;
 }) {
+  const adapter = useExecutionAdapter();
   const isDisabled = disabled || !dictate.supported || !workspaceId;
-  const tooltipLabel = !dictate.supported
-    ? "Browser does not support mic"
-    : !workspaceId
-      ? "Select a workspace first"
-      : "Dictate question (Vietnamese or English)";
+  const tooltipLabel = !adapter.capabilities.voiceDictation
+    ? "Voice dictation requires Server mode"
+    : !dictate.supported
+      ? "Browser does not support mic"
+      : !workspaceId
+        ? "Select a workspace first"
+        : "Dictate question (Vietnamese or English)";
 
   return (
     <Tooltip>
@@ -463,7 +467,7 @@ export function DictateWaveformBar({ dictate }: { dictate: UseDictateResult }) {
 
       <div
         aria-hidden="true"
-        className="flex h-6 min-w-0 flex-1 items-center justify-center gap-[3px] overflow-hidden"
+        className="flex h-6 min-w-0 flex-1 items-center justify-center gap-0.75 overflow-hidden"
       >
         {BAR_IDS.map((id, i) => {
           const level = dictate.reducedMotion ? 0 : (dictate.levels[i] ?? 0);
@@ -473,7 +477,7 @@ export function DictateWaveformBar({ dictate }: { dictate: UseDictateResult }) {
             <span
               key={id}
               style={{ height: `${heightPx}px` }}
-              className={`w-[2px] shrink-0 rounded-full transition-[height,background-color] duration-75 ${
+              className={`w-0.5 shrink-0 rounded-full transition-[height,background-color] duration-75 ${
                 level > 0.02 ? "bg-verified" : "bg-ink-muted/35"
               }`}
             />

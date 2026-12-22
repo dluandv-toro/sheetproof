@@ -155,13 +155,17 @@ function SidebarList({
   onNotify: (message: string) => void;
   onRefresh: () => void;
 }) {
-  const statusDotClass = healthError
-    ? "bg-danger"
-    : health?.llm_configured
-      ? "bg-verified"
-      : health
-        ? "bg-warning"
-        : "bg-ink-muted/40";
+  const adapter = useExecutionAdapter();
+  const isBrowserMode = adapter.mode === "browser";
+  const statusDotClass = isBrowserMode
+    ? "bg-verified"
+    : healthError
+      ? "bg-danger"
+      : health?.llm_configured
+        ? "bg-verified"
+        : health
+          ? "bg-warning"
+          : "bg-ink-muted/40";
 
   return (
     <div className="flex h-full flex-col bg-sidebar">
@@ -696,22 +700,29 @@ export function WorkspaceShell({
 
   const refreshAll = useCallback(async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.workspaces() }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.health() }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.workspaces(adapter.mode),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.health(adapter.mode),
+      }),
     ]);
-  }, [queryClient]);
+  }, [adapter.mode, queryClient]);
 
   const handleCreated = useCallback(
     async (ws: WorkspaceDetail) => {
       setLiveMessage(`Created workspace ${ws.workspace_id}.`);
-      queryClient.setQueryData(queryKeys.workspace(ws.workspace_id), ws);
+      queryClient.setQueryData(
+        queryKeys.workspace(ws.workspace_id, adapter.mode),
+        ws,
+      );
       await refreshAll();
       void navigate({
         to: "/workspaces/$workspaceId",
         params: { workspaceId: ws.workspace_id },
       });
     },
-    [navigate, queryClient, refreshAll],
+    [adapter.mode, navigate, queryClient, refreshAll],
   );
 
   const notifyHistoryCleared = useCallback((workspaceId: string) => {
@@ -766,7 +777,7 @@ export function WorkspaceShell({
     async (updated: WorkspaceSummary) => {
       const nextLabel = updated.display_name?.trim() || updated.workspace_id;
       queryClient.setQueryData<WorkspaceSummary[]>(
-        queryKeys.workspaces(),
+        queryKeys.workspaces(adapter.mode),
         (prev) =>
           prev
             ? prev.map((w) =>
@@ -777,7 +788,7 @@ export function WorkspaceShell({
       setLiveMessage(`Renamed workspace to ${nextLabel}.`);
       await refreshAll();
     },
-    [queryClient, refreshAll],
+    [adapter.mode, queryClient, refreshAll],
   );
 
   const handleClearHistory = useCallback(
@@ -785,7 +796,7 @@ export function WorkspaceShell({
       try {
         await adapter.clearDefaultHistory(workspaceId);
         await queryClient.invalidateQueries({
-          queryKey: queryKeys.conversations(workspaceId),
+          queryKey: queryKeys.conversations(workspaceId, adapter.mode),
         });
         notifyHistoryCleared(workspaceId);
         setLiveMessage(`Cleared chat history for ${workspaceId}.`);
@@ -804,17 +815,17 @@ export function WorkspaceShell({
     async (workspaceId: string) => {
       setLiveMessage(`Deleted workspace ${workspaceId}.`);
       queryClient.removeQueries({
-        queryKey: queryKeys.workspace(workspaceId),
+        queryKey: queryKeys.workspace(workspaceId, adapter.mode),
       });
       queryClient.removeQueries({
-        queryKey: queryKeys.conversations(workspaceId),
+        queryKey: queryKeys.conversations(workspaceId, adapter.mode),
       });
       await refreshAll();
       if (activeWorkspaceId === workspaceId) {
         void navigate({ to: "/" });
       }
     },
-    [activeWorkspaceId, navigate, queryClient, refreshAll],
+    [activeWorkspaceId, adapter.mode, navigate, queryClient, refreshAll],
   );
 
   const modelDisplayName = health?.model_name
@@ -1052,6 +1063,10 @@ export function WorkspaceShell({
           loading={loadingWorkspaces || healthQuery.isFetching}
           onRefresh={() => void refreshAll()}
           workspacesCount={workspaces.length}
+          onEngineSwitched={() => {
+            setExpandedWsIds({});
+            if (!isHome) void navigate({ to: "/" });
+          }}
         />
 
         <UploadWorkspaceDialog

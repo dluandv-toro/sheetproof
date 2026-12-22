@@ -76,7 +76,7 @@ export function RulebookViewer({
               onClick={() => setViewMode("formatted")}
               className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
                 viewMode === "formatted"
-                  ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
+                  ? "bg-surface text-ink shadow-(--shadow-pill)"
                   : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -93,7 +93,7 @@ export function RulebookViewer({
               onClick={() => setViewMode("raw")}
               className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
                 viewMode === "raw"
-                  ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
+                  ? "bg-surface text-ink shadow-(--shadow-pill)"
                   : "text-ink-muted hover:text-ink"
               }`}
             >

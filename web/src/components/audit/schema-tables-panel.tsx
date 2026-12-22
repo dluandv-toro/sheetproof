@@ -218,7 +218,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
               onClick={() => setView("main")}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 view === "main"
-                  ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
+                  ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
                   : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -235,7 +235,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
               onClick={() => setView("excluded")}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 view === "excluded"
-                  ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
+                  ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
                   : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -259,7 +259,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
               onClick={() => handleLayoutChange("grid")}
               className={`inline-flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 layout === "grid"
-                  ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
+                  ? "bg-surface text-ink shadow-(--shadow-pill)"
                   : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -277,7 +277,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
               onClick={() => handleLayoutChange("list")}
               className={`inline-flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 layout === "list"
-                  ? "bg-surface text-ink shadow-[var(--shadow-pill)]"
+                  ? "bg-surface text-ink shadow-(--shadow-pill)"
                   : "text-ink-muted hover:text-ink"
               }`}
             >

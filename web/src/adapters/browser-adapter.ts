@@ -1,0 +1,434 @@
+import { ApiError, StreamAbortedError } from "@/lib/api";
+import type {
+  AskRequest,
+  BuildSemanticRequest,
+  ConversationMessagesResponse,
+  ConversationSummary,
+  HealthResponse,
+  ProofResponse,
+  SqlPlaygroundResult,
+  SqlRequest,
+  WorkspaceDetail,
+  WorkspaceMeta,
+  WorkspaceSummary,
+} from "@/lib/types";
+import { runBrowserAskStream } from "./browser/browser-engine";
+import { isByokConfigured, readByokConfig } from "./browser/byok-config";
+import {
+  deleteWorkspaceDuckDbFile,
+  executeWorkspaceReadonlySql,
+  getBrowserStorageMode,
+  ingestWorkspaceFilesInDuckDb,
+} from "./browser/duckdb-runtime";
+import {
+  idbAppendTurn,
+  idbClearDefaultHistory,
+  idbCreateConversation,
+  idbDeleteConversation,
+  idbDeleteWorkspace,
+  idbGetOrCreateDefaultConversation,
+  idbGetWorkspace,
+  idbListConversations,
+  idbListMessages,
+  idbListWorkspaces,
+  idbPutWorkspace,
+  idbRenameWorkspace,
+  type StoredRawFile,
+  type StoredWorkspaceRecord,
+  toWorkspaceDetail,
+} from "./browser/idb-store";
+import type { AskStreamCallbacks, ExecutionAdapter } from "./types";
+
+const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const BROWSER_SUPPORTED_EXTS = new Set([".csv", ".parquet"]);
+const SERVER_ONLY_EXTS = new Set([
+  ".xlsx",
+  ".xls",
+  ".db",
+  ".sqlite",
+  ".sqlite3",
+]);
+
+function getExt(name: string): string {
+  const idx = name.lastIndexOf(".");
+  return idx >= 0 ? name.slice(idx).toLowerCase() : "";
+}
+
+function slugifyTableName(fileName: string, used: Set<string>): string {
+  const dot = fileName.lastIndexOf(".");
+  const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
+  const ascii = stem
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  let base = ascii || "table";
+  if (/^[0-9]/.test(base)) base = `t_${base}`;
+  let name = base;
+  let n = 2;
+  while (used.has(name)) {
+    name = `${base}_${n}`;
+    n += 1;
+  }
+  used.add(name);
+  return name;
+}
+
+function validateWsId(raw: string): string {
+  const cleaned = raw.trim();
+  if (!cleaned || cleaned.includes("..") || !WORKSPACE_ID_RE.test(cleaned)) {
+    throw new ApiError(
+      400,
+      `Invalid workspace_id '${raw}': use letters, digits, '.', '-', or '_' (no '..').`,
+    );
+  }
+  return cleaned;
+}
+
+async function ingestAndSaveWorkspace({
+  workspaceId,
+  displayName,
+  files,
+  rulebook,
+  overwrite,
+}: {
+  workspaceId: string;
+  displayName: string | null;
+  files: StoredRawFile[];
+  rulebook: string;
+  overwrite: boolean;
+}): Promise<WorkspaceDetail> {
+  const t0 = performance.now();
+  const existing = await idbGetWorkspace(workspaceId);
+  if (existing && !overwrite) {
+    throw new ApiError(
+      409,
+      `Workspace '${workspaceId}' already exists in local browser storage.`,
+    );
+  }
+
+  const scanned = await ingestWorkspaceFilesInDuckDb(workspaceId, files);
+  const now = new Date().toISOString();
+  const meta: WorkspaceMeta = {
+    workspace_id: workspaceId,
+    display_name: displayName,
+    tables: scanned.tables,
+    readme: "",
+    has_rulebook: Boolean(rulebook.trim()),
+    rulebook_sha256: null,
+    semantic_layer: { has_views: false, has_debts: false },
+    excluded_tables: scanned.excludedTables,
+  };
+  const totalRawBytes = files.reduce((s, f) => s + f.bytes.byteLength, 0);
+  const record: StoredWorkspaceRecord = {
+    workspace_id: workspaceId,
+    display_name: displayName,
+    meta,
+    traps: scanned.traps,
+    rulebook,
+    semantic_layer: { has_views: false, has_debts: false },
+    created_at: existing?.created_at ?? now,
+    updated_at: now,
+    // Keep raw buffers in IndexedDB as a self-healing safety net (<= 20 MB) or when OPFS is unavailable
+    rawFiles:
+      !scanned.usedOpfs || totalRawBytes <= 20 * 1024 * 1024
+        ? files
+        : undefined,
+  };
+  await idbPutWorkspace(record);
+  return toWorkspaceDetail(record, performance.now() - t0);
+}
+
+export async function loadDemoRetailWorkspace(): Promise<WorkspaceDetail> {
+  const manifestRes = await fetch("/demo/demo_manifest.json");
+  if (!manifestRes.ok) {
+    throw new ApiError(
+      500,
+      "Could not load /demo/demo_manifest.json from static assets.",
+    );
+  }
+  const manifest = (await manifestRes.json()) as {
+    workspace_id: string;
+    display_name: string;
+    parquet_url: string;
+    table_name: string;
+    source_file: string;
+    rulebook: string;
+  };
+  const pqRes = await fetch(manifest.parquet_url);
+  if (!pqRes.ok) {
+    throw new ApiError(
+      500,
+      `Could not load ${manifest.parquet_url} from static assets.`,
+    );
+  }
+  const bytes = new Uint8Array(await pqRes.arrayBuffer());
+  return ingestAndSaveWorkspace({
+    workspaceId: manifest.workspace_id,
+    displayName: manifest.display_name,
+    files: [
+      {
+        name: manifest.source_file,
+        ext: ".parquet",
+        tableName: manifest.table_name,
+        bytes,
+      },
+    ],
+    rulebook: manifest.rulebook,
+    overwrite: true,
+  });
+}
+
+export const browserExecutionAdapter: ExecutionAdapter = {
+  mode: "browser",
+  capabilities: {
+    streaming: true,
+    multiThread: true,
+    semanticBuild: false,
+    voiceDictation: false,
+    localPersistence: true,
+  },
+
+  async getHealth(): Promise<HealthResponse> {
+    const [storageMode, workspaces] = await Promise.all([
+      getBrowserStorageMode(),
+      idbListWorkspaces(),
+    ]);
+    const cfg = readByokConfig();
+    return {
+      status: "ok",
+      service: "sheetproof-browser-wasm",
+      llm_configured: isByokConfigured(cfg),
+      llm_backend:
+        storageMode === "opfs" ? "duckdb-wasm-opfs" : "duckdb-wasm-memory-idb",
+      model_name: cfg.model || null,
+      workspaces_count: workspaces.length,
+      fast_budget: {
+        mode: "fast",
+        wave1_samples: 2,
+        wave2_samples: 2,
+        max_llm_calls: 6,
+        max_repairs: 1,
+        call_timeout_s: 30,
+        total_timeout_s: 90,
+      },
+    };
+  },
+
+  async listWorkspaces(): Promise<WorkspaceSummary[]> {
+    return idbListWorkspaces();
+  },
+
+  async getWorkspace(workspaceId: string): Promise<WorkspaceDetail> {
+    const t0 = performance.now();
+    const rec = await idbGetWorkspace(workspaceId);
+    if (!rec) {
+      throw new ApiError(
+        404,
+        `Workspace '${workspaceId}' not found in browser storage.`,
+      );
+    }
+    return toWorkspaceDetail(rec, performance.now() - t0);
+  },
+
+  async createWorkspace(formData, options): Promise<WorkspaceDetail> {
+    const rawId = String(formData.get("workspace_id") ?? "");
+    const workspaceId = validateWsId(rawId);
+    const overwrite = String(formData.get("overwrite") ?? "false") === "true";
+    const uploaded = formData
+      .getAll("files")
+      .filter((v): v is File => v instanceof File);
+
+    if (uploaded.length === 0) {
+      throw new ApiError(
+        400,
+        "Please choose at least one CSV or Parquet file.",
+      );
+    }
+
+    const usedNames = new Set<string>();
+    const rawFiles: StoredRawFile[] = [];
+    for (const file of uploaded) {
+      const ext = getExt(file.name);
+      if (SERVER_ONLY_EXTS.has(ext)) {
+        throw new ApiError(
+          400,
+          `Browser Wasm mode supports .csv and .parquet files. Switch to Server mode in Settings to ingest '${file.name}'.`,
+        );
+      }
+      if (!BROWSER_SUPPORTED_EXTS.has(ext)) {
+        throw new ApiError(400, `Unsupported file format: '${file.name}'.`);
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      rawFiles.push({
+        name: file.name,
+        ext,
+        tableName: slugifyTableName(file.name, usedNames),
+        bytes,
+      });
+    }
+
+    const calFile = formData.get("calendar_file");
+    if (calFile instanceof File && getExt(calFile.name) === ".csv") {
+      rawFiles.push({
+        name: calFile.name,
+        ext: ".csv",
+        tableName: "calendar",
+        bytes: new Uint8Array(await calFile.arrayBuffer()),
+      });
+    }
+
+    let rulebook = String(formData.get("rulebook_text") ?? "").trim();
+    const rbFile = formData.get("rulebook_file");
+    if (rbFile instanceof File) {
+      rulebook = (await rbFile.text()).trim();
+    }
+
+    const totalBytes = rawFiles.reduce((s, f) => s + f.bytes.byteLength, 0);
+    options?.onProgress?.(totalBytes, totalBytes);
+
+    return ingestAndSaveWorkspace({
+      workspaceId,
+      displayName: null,
+      files: rawFiles,
+      rulebook,
+      overwrite,
+    });
+  },
+
+  async renameWorkspace(
+    workspaceId: string,
+    displayName: string,
+  ): Promise<WorkspaceSummary> {
+    const cleaned = displayName.trim();
+    if (!cleaned || cleaned.length > 80) {
+      throw new ApiError(400, "Display name must be 1–80 characters.");
+    }
+    const updated = await idbRenameWorkspace(workspaceId, cleaned);
+    if (!updated) {
+      throw new ApiError(404, `Workspace '${workspaceId}' not found.`);
+    }
+    return updated;
+  },
+
+  async deleteWorkspace(
+    workspaceId: string,
+  ): Promise<{ workspace_id: string; deleted: boolean }> {
+    await deleteWorkspaceDuckDbFile(workspaceId);
+    const deleted = await idbDeleteWorkspace(workspaceId);
+    return { workspace_id: workspaceId, deleted };
+  },
+
+  async buildSemantic(
+    _workspaceId: string,
+    _body: BuildSemanticRequest,
+  ): Promise<WorkspaceDetail> {
+    throw new ApiError(
+      400,
+      "Semantic view/debt builders require Server mode. Switch engine in Settings to run them.",
+    );
+  },
+
+  async runSql(
+    workspaceId: string,
+    body: SqlRequest,
+  ): Promise<SqlPlaygroundResult> {
+    return executeWorkspaceReadonlySql(workspaceId, body.sql, {
+      maxRows: body.max_rows ?? 2000,
+      timeoutMs: Math.round((body.timeout_s ?? 20) * 1000),
+      allowFromFirst: false,
+    });
+  },
+
+  async askStream(
+    workspaceId: string,
+    body: AskRequest,
+    callbacks?: AskStreamCallbacks,
+  ): Promise<ProofResponse | null> {
+    const rec = await idbGetWorkspace(workspaceId);
+    if (!rec) {
+      throw new ApiError(404, `Workspace '${workspaceId}' not found.`);
+    }
+    const conv = body.conversation_id
+      ? ((await idbListMessages(body.conversation_id))?.conversation ??
+        (await idbCreateConversation(workspaceId, body.question.slice(0, 60))))
+      : await idbGetOrCreateDefaultConversation(workspaceId);
+    callbacks?.onConversationId?.(conv.id);
+
+    const cfg = readByokConfig();
+    const qId = body.question_id || `bq_${Date.now()}`;
+    try {
+      const resp = await runBrowserAskStream({
+        question: body.question,
+        questionId: qId,
+        mode: body.mode ?? "fast",
+        asOfDate: body.as_of_date ?? null,
+        meta: rec.meta,
+        traps: rec.traps,
+        rulebook: rec.rulebook,
+        llmConfig: cfg,
+        signal: callbacks?.signal,
+        onEvent: callbacks?.onEvent,
+        execSql: (sql) =>
+          executeWorkspaceReadonlySql(workspaceId, sql, {
+            maxRows: 2000,
+            timeoutMs: 20_000,
+            allowFromFirst: true,
+          }),
+      });
+      if (resp) {
+        await idbAppendTurn({
+          workspaceId,
+          conversationId: conv.id,
+          question: body.question,
+          mode: body.mode ?? "fast",
+          asOfDate: body.as_of_date ?? null,
+          proof: resp,
+        });
+      }
+      return resp;
+    } catch (err) {
+      if (callbacks?.signal?.aborted) {
+        throw new StreamAbortedError();
+      }
+      throw err;
+    }
+  },
+
+  async listConversations(workspaceId: string): Promise<ConversationSummary[]> {
+    return idbListConversations(workspaceId);
+  },
+
+  async createConversation(
+    workspaceId: string,
+    title = "",
+  ): Promise<ConversationSummary> {
+    return idbCreateConversation(workspaceId, title, false);
+  },
+
+  async listMessages(
+    conversationId: string,
+  ): Promise<ConversationMessagesResponse> {
+    const res = await idbListMessages(conversationId);
+    if (!res) {
+      throw new ApiError(404, `Conversation '${conversationId}' not found.`);
+    }
+    return res;
+  },
+
+  async deleteConversation(
+    conversationId: string,
+  ): Promise<{ conversation_id: string; deleted: boolean }> {
+    const deleted = await idbDeleteConversation(conversationId);
+    return { conversation_id: conversationId, deleted };
+  },
+
+  async clearDefaultHistory(
+    workspaceId: string,
+  ): Promise<{ workspace_id: string; deleted: boolean }> {
+    const deleted = await idbClearDefaultHistory(workspaceId);
+    return { workspace_id: workspaceId, deleted };
+  },
+};

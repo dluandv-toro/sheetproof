@@ -202,7 +202,7 @@ export function SqlPlayground({
               <p className="font-semibold">
                 DuckDB execution error (read-only allowed)
               </p>
-              <p className="font-mono text-[11px] break-words text-ink">
+              <p className="font-mono text-[11px] wrap-break-word text-ink">
                 {result.proof.error}
               </p>
             </div>

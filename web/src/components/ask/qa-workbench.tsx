@@ -222,7 +222,7 @@ function ChatAnswerPreview({
               <span className="w-4 shrink-0 text-right font-mono text-xs text-ink-muted tabular-nums">
                 {entry.pos}.
               </span>
-              <span className="min-w-0 break-words">{entry.item}</span>
+              <span className="min-w-0 wrap-break-word">{entry.item}</span>
             </li>
           ))}
         </ol>
@@ -848,7 +848,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           targetConvId = created.id;
           // Seed fresh messages cache so switching activeConversationId triggers 0 redundant GETs
           queryClient.setQueryData<ConversationMessagesResponse>(
-            queryKeys.messages(created.id),
+            queryKeys.messages(created.id, adapter.mode),
             { conversation: created, messages: [] },
           );
           hydratedKeyRef.current = null;
@@ -861,7 +861,10 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             replace: true,
           });
           void queryClient.invalidateQueries({
-            queryKey: queryKeys.conversations(activeWs.workspace_id),
+            queryKey: queryKeys.conversations(
+              activeWs.workspace_id,
+              adapter.mode,
+            ),
           });
         }
 
@@ -960,7 +963,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
               if (!targetConvId) {
                 targetConvId = convId;
                 queryClient.setQueryData<ConversationMessagesResponse>(
-                  queryKeys.messages(convId),
+                  queryKeys.messages(convId, adapter.mode),
                   (prev) =>
                     prev ?? {
                       conversation: {
@@ -997,7 +1000,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             const nowIso = new Date().toISOString();
             const convIdForCache = targetConvId;
             queryClient.setQueryData<ConversationMessagesResponse>(
-              queryKeys.messages(convIdForCache),
+              queryKeys.messages(convIdForCache, adapter.mode),
               (prev) => {
                 const baseConv = prev?.conversation ?? {
                   id: convIdForCache,
@@ -1047,7 +1050,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
               },
             );
             const updatedState = queryClient.getQueryState(
-              queryKeys.messages(convIdForCache),
+              queryKeys.messages(convIdForCache, adapter.mode),
             );
             hydratedKeyRef.current = `${convIdForCache}:${updatedState?.dataUpdatedAt ?? 0}`;
           }
@@ -1061,7 +1064,10 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           );
         }
         void queryClient.invalidateQueries({
-          queryKey: queryKeys.conversations(activeWs.workspace_id),
+          queryKey: queryKeys.conversations(
+            activeWs.workspace_id,
+            adapter.mode,
+          ),
         });
         requestAnimationFrame(() => scrollChatToBottom(true));
       } catch (err) {
@@ -1224,11 +1230,12 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
       setMobilePane("chat");
     }
     void queryClient.invalidateQueries({
-      queryKey: queryKeys.conversations(workspaceId),
+      queryKey: queryKeys.conversations(workspaceId, adapter.mode),
     });
     setLiveStatus("Chat history cleared.");
   }, [
     activeConversationId,
+    adapter.mode,
     conversations,
     historyResetEvent,
     queryClient,
@@ -1511,7 +1518,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           e.preventDefault();
           void handleAsk();
         }}
-        className="rounded-2xl border border-hairline bg-surface shadow-[var(--shadow-composer)] transition-colors focus-within:border-brand-accent/45"
+        className="rounded-2xl border border-hairline bg-surface shadow-(--shadow-composer) transition-colors focus-within:border-brand-accent/45"
       >
         <label htmlFor={`${baseId}-${idSuffix}-question`} className="sr-only">
           Ask a question
@@ -1703,7 +1710,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                             layoutId={`ask-mode-pill-${idSuffix}`}
                             transition={EDITORIAL_SPRING}
                             aria-hidden="true"
-                            className="absolute inset-0 rounded-full bg-surface shadow-[var(--shadow-pill)]"
+                            className="absolute inset-0 rounded-full bg-surface shadow-(--shadow-pill)"
                           />
                         )}
                         <span className="relative z-10">
@@ -1877,8 +1884,8 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
               aria-hidden="true"
               className={`w-px transition-colors ${
                 isResizing
-                  ? "w-[2px] bg-brand-accent/70"
-                  : "bg-hairline group-hover:w-[2px] group-hover:bg-brand-accent/40 group-focus-visible:w-[2px] group-focus-visible:bg-brand-accent/70"
+                  ? "w-0.5 bg-brand-accent/70"
+                  : "bg-hairline group-hover:w-0.5 group-hover:bg-brand-accent/40 group-focus-visible:w-0.5 group-focus-visible:bg-brand-accent/70"
               }`}
             />
           </div>

@@ -98,7 +98,7 @@ function AnswerHero({ response }: { response: ProofResponse }) {
               <span className="w-5 shrink-0 text-right font-mono text-xs text-ink-muted tabular-nums">
                 {entry.pos}.
               </span>
-              <span className="min-w-0 break-words font-medium">
+              <span className="min-w-0 wrap-break-word font-medium">
                 {entry.item}
               </span>
             </li>
@@ -116,7 +116,7 @@ function AnswerHero({ response }: { response: ProofResponse }) {
 
   if (parsed.kind === "number" || parsed.kind === "percent") {
     return (
-      <p className="font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums break-words">
+      <p className="font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums wrap-break-word">
         {parsed.formatted}
       </p>
     );
@@ -138,13 +138,13 @@ function AnswerHero({ response }: { response: ProofResponse }) {
 
   if (parsed.formatted.length <= 32) {
     return (
-      <p className="text-2xl font-semibold tracking-tight text-ink break-words">
+      <p className="text-2xl font-semibold tracking-tight text-ink wrap-break-word">
         {parsed.formatted}
       </p>
     );
   }
   return (
-    <p className="text-base font-medium leading-relaxed text-ink break-words">
+    <p className="text-base font-medium leading-relaxed text-ink wrap-break-word">
       {parsed.formatted}
     </p>
   );
@@ -171,7 +171,7 @@ function InlineSqlLines({ sql }: { sql: string }) {
               <td className="w-10 select-none pr-3 pl-3 text-right align-top font-mono text-[11px] text-ink-muted/55 tabular-nums">
                 {line.num}
               </td>
-              <td className="pr-4 whitespace-pre-wrap break-words font-mono text-ink">
+              <td className="pr-4 whitespace-pre-wrap wrap-break-word font-mono text-ink">
                 {line.text || " "}
               </td>
             </tr>
@@ -379,7 +379,7 @@ function AlternativeProofCard({
       </div>
 
       {proof.sql && (
-        <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-ink">
+        <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap wrap-break-word px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-ink">
           {proof.sql}
         </pre>
       )}
@@ -932,7 +932,7 @@ export function ProofInspector({
                     />
                   </CollapsibleTrigger>
                   <CollapsibleContent className="pt-2">
-                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-hairline bg-surface p-3.5 font-mono text-xs leading-relaxed text-ink">
+                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap wrap-break-word rounded-lg border border-hairline bg-surface p-3.5 font-mono text-xs leading-relaxed text-ink">
                       {selectedResponse.thinking}
                     </pre>
                   </CollapsibleContent>

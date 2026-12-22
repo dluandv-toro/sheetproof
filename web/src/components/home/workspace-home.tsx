@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowDown,
@@ -8,11 +9,13 @@ import {
   CornerDownLeft,
   Database,
   Layers,
+  Loader2,
   Lock,
   Plus,
   Scale,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import { animate, motion, useReducedMotion } from "motion/react";
@@ -26,6 +29,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { loadDemoRetailWorkspace } from "@/adapters/browser-adapter";
+import { useExecutionAdapter } from "@/adapters/context";
 import {
   DictateMicTrigger,
   DictateWaveformBar,
@@ -46,7 +51,7 @@ import {
   staggerContainer,
 } from "@/lib/motion";
 import { useDefaultAskMode } from "@/lib/preferences";
-import { useWorkspaceDetailQuery } from "@/lib/queries";
+import { queryKeys, useWorkspaceDetailQuery } from "@/lib/queries";
 import {
   buildHomeSuggestionCards,
   type HomeSuggestionIcon,
@@ -158,9 +163,42 @@ const WHEEL_IDLE_RESET_MS = 200;
 const TOUCH_SWIPE_THRESHOLD = 56;
 
 export function WorkspaceHome() {
+  const adapter = useExecutionAdapter();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { workspaces, loadingWorkspaces, openUpload, setSidebarHidden } =
     useWorkspaceShell();
+  const [loadingDemo, setLoadingDemo] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
+
+  const handleLoadDemo = useCallback(async () => {
+    if (loadingDemo) return;
+    setLoadingDemo(true);
+    setDemoError(null);
+    try {
+      const ws = await loadDemoRetailWorkspace();
+      queryClient.setQueryData(
+        queryKeys.workspace(ws.workspace_id, adapter.mode),
+        ws,
+      );
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.workspaces(adapter.mode),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.health(adapter.mode),
+      });
+      void navigate({
+        to: "/workspaces/$workspaceId",
+        params: { workspaceId: ws.workspace_id },
+      });
+    } catch (err) {
+      setDemoError(
+        err instanceof Error ? err.message : "Failed to load demo dataset.",
+      );
+    } finally {
+      setLoadingDemo(false);
+    }
+  }, [adapter.mode, loadingDemo, navigate, queryClient]);
 
   const isComposingRef = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -561,7 +599,7 @@ export function WorkspaceHome() {
               <motion.form
                 variants={fadeUpItem}
                 onSubmit={handleFormSubmit}
-                className="rounded-2xl border border-hairline bg-surface shadow-[var(--shadow-composer)] transition-colors focus-within:border-brand-accent/45"
+                className="rounded-2xl border border-hairline bg-surface shadow-(--shadow-composer) transition-colors focus-within:border-brand-accent/45"
               >
                 <label htmlFor="home-ask-input" className="sr-only">
                   Ask a question
@@ -668,7 +706,7 @@ export function WorkspaceHome() {
                                     layoutId="home-mode-pill"
                                     transition={EDITORIAL_SPRING}
                                     aria-hidden="true"
-                                    className="absolute inset-0 rounded-full bg-surface shadow-[var(--shadow-pill)]"
+                                    className="absolute inset-0 rounded-full bg-surface shadow-(--shadow-pill)"
                                   />
                                 )}
                                 <span className="relative z-10">
@@ -717,15 +755,48 @@ export function WorkspaceHome() {
                 className="min-h-[112px] space-y-3"
               >
                 {!loadingWorkspaces && workspaces.length === 0 ? (
-                  <div className="flex justify-center pt-2">
-                    <button
-                      type="button"
-                      onClick={openUpload}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <Plus className="size-3.5" aria-hidden="true" />
-                      Upload your first Excel/CSV
-                    </button>
+                  <div className="flex flex-col items-center gap-2 pt-2">
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      {adapter.mode === "browser" && (
+                        <button
+                          type="button"
+                          disabled={loadingDemo}
+                          onClick={() => void handleLoadDemo()}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-verified px-5 py-2 text-xs font-medium text-verified-fg shadow-xs transition-colors hover:bg-verified/90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {loadingDemo ? (
+                            <Loader2
+                              className="size-3.5 animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Sparkles className="size-3.5" aria-hidden="true" />
+                          )}
+                          {loadingDemo
+                            ? "Loading demo ledger…"
+                            : "Load Demo Retail Ledger"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={openUpload}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                          adapter.mode === "browser"
+                            ? "border border-hairline bg-surface text-ink hover:bg-recessed"
+                            : "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90"
+                        }`}
+                      >
+                        <Plus className="size-3.5" aria-hidden="true" />
+                        {adapter.mode === "browser"
+                          ? "Upload CSV / Parquet"
+                          : "Upload your first Excel/CSV"}
+                      </button>
+                    </div>
+                    {demoError && (
+                      <p role="alert" className="text-xs text-danger">
+                        {demoError}
+                      </p>
+                    )}
                   </div>
                 ) : loadingCards && cards.length === 0 ? (
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
