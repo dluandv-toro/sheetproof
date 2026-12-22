@@ -4,10 +4,7 @@ export type TrapSeverity = "info" | "warning" | "high";
 export type TrapScope = "workspace" | "view" | "query" | "answer";
 export type ResponseStatus = "answered" | "abstain" | "unanswerable" | "error";
 export type AbstainReason =
-  | "conflicting"
-  | "empty_result"
-  | "insufficient_samples"
-  | "timeout";
+  "conflicting" | "empty_result" | "insufficient_samples" | "timeout";
 export type InferenceMode = "fast" | "thorough";
 
 export interface InferenceBudget {

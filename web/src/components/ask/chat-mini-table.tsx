@@ -58,6 +58,18 @@ export function ChatMiniTable({
       })),
     [rows],
   );
+  const colDefs = useMemo(() => {
+    const seen = new Map<string, number>();
+    return columns.map((name, pos) => {
+      const count = (seen.get(name) ?? 0) + 1;
+      seen.set(name, count);
+      return {
+        key: count === 1 ? name : `${name}#${count}`,
+        name,
+        pos,
+      };
+    });
+  }, [columns]);
   const colTypes = useMemo(
     () =>
       inferColumnTypes(
@@ -82,16 +94,16 @@ export function ChatMiniTable({
         <table className="w-full border-separate border-spacing-0 text-xs">
           <thead>
             <tr>
-              {columns.map((col, idx) => {
-                const isNum = colTypes[idx] === "number";
+              {colDefs.map((col) => {
+                const isNum = colTypes[col.pos] === "number";
                 return (
                   <th
-                    key={`${idx}-${col}`}
+                    key={col.key}
                     className={`border-b border-subtle-border bg-surface-subtle px-3 py-2 text-[11px] font-medium whitespace-nowrap text-ink-muted ${
                       isNum ? "text-right" : "text-left"
                     }`}
                   >
-                    {col}
+                    {col.name}
                   </th>
                 );
               })}
@@ -110,14 +122,14 @@ export function ChatMiniTable({
             ) : (
               visibleRows.map((row, rowIdx) => (
                 <tr key={row.key} className="hover:bg-recessed/30">
-                  {columns.map((col, colIdx) => {
-                    const kind = colTypes[colIdx] ?? "text";
+                  {colDefs.map((col) => {
+                    const kind = colTypes[col.pos] ?? "text";
                     const isNum = kind === "number";
                     const isDate = kind === "date";
                     const isLastRow = rowIdx === visibleRows.length - 1;
                     return (
                       <td
-                        key={`${row.key}-${colIdx}-${col}`}
+                        key={`${row.key}:${col.key}`}
                         className={`px-3 py-1.5 whitespace-nowrap ${
                           isLastRow ? "" : "border-b border-subtle-border"
                         } ${
@@ -128,7 +140,7 @@ export function ChatMiniTable({
                               : "font-sans text-ink"
                         }`}
                       >
-                        {formatCellValue(row.cells[colIdx])}
+                        {formatCellValue(row.cells[col.pos])}
                       </td>
                     );
                   })}

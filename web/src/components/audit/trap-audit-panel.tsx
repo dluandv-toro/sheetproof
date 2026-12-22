@@ -613,12 +613,16 @@ function GroupedTrapRow({
               </div>
             ) : (
               <div className="divide-y divide-subtle-border border-t border-subtle-border bg-surface-subtle/50 pl-4">
-                {items.map((trap, idx) => (
-                  <TrapRow
-                    key={`${trap.code}-${trap.table ?? ""}-${trap.column ?? ""}-${idx}`}
-                    trap={trap}
-                  />
-                ))}
+                {(() => {
+                  const seen = new Map<string, number>();
+                  return items.map((trap) => {
+                    const base = `${trap.code}:${trap.table ?? ""}:${trap.column ?? ""}:${trap.affected_rows}`;
+                    const count = (seen.get(base) ?? 0) + 1;
+                    seen.set(base, count);
+                    const key = count === 1 ? base : `${base}#${count}`;
+                    return <TrapRow key={key} trap={trap} />;
+                  });
+                })()}
               </div>
             )}
           </motion.div>
@@ -814,20 +818,25 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
                 </div>
 
                 <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
-                  {group.entries.map((entry, idx) =>
-                    entry.kind === "group" ? (
-                      <GroupedTrapRow
-                        key={`group-${group.severity}-${entry.code}`}
-                        code={entry.code}
-                        items={entry.items}
-                      />
-                    ) : (
-                      <TrapRow
-                        key={`${entry.trap.code}-${entry.trap.table ?? ""}-${entry.trap.column ?? ""}-${idx}`}
-                        trap={entry.trap}
-                      />
-                    ),
-                  )}
+                  {(() => {
+                    const seen = new Map<string, number>();
+                    return group.entries.map((entry) => {
+                      if (entry.kind === "group") {
+                        return (
+                          <GroupedTrapRow
+                            key={`group-${group.severity}-${entry.code}`}
+                            code={entry.code}
+                            items={entry.items}
+                          />
+                        );
+                      }
+                      const base = `${entry.trap.code}:${entry.trap.table ?? ""}:${entry.trap.column ?? ""}:${entry.trap.affected_rows}`;
+                      const count = (seen.get(base) ?? 0) + 1;
+                      seen.set(base, count);
+                      const key = count === 1 ? base : `${base}#${count}`;
+                      return <TrapRow key={key} trap={entry.trap} />;
+                    });
+                  })()}
                 </div>
               </section>
             );

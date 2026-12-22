@@ -45,6 +45,7 @@ import {
   fadeUpItem,
   staggerContainer,
 } from "@/lib/motion";
+import { useDefaultAskMode } from "@/lib/preferences";
 import { useWorkspaceDetailQuery } from "@/lib/queries";
 import {
   buildHomeSuggestionCards,
@@ -175,11 +176,19 @@ export function WorkspaceHome() {
   const touchStartYRef = useRef<number | null>(null);
   const touchStartBoundaryRef = useRef<"bottom" | "top" | null>(null);
 
+  const { defaultMode } = useDefaultAskMode();
+  const userChangedModeRef = useRef(false);
   const [activeScene, setActiveScene] = useState<"chat" | "intro">("chat");
   const [question, setQuestion] = useState("");
   const [dictateError, setDictateError] = useState<string | null>(null);
   const [mode, setMode] = useState<InferenceMode>("fast");
   const [selectedWs, setSelectedWs] = useState("");
+
+  useEffect(() => {
+    if (!userChangedModeRef.current) {
+      setMode(defaultMode);
+    }
+  }, [defaultMode]);
 
   const switchScene = useCallback((next: "chat" | "intro") => {
     if (activeSceneRef.current === next) return;
@@ -644,7 +653,10 @@ export function WorkspaceHome() {
                                 key={m}
                                 type="button"
                                 aria-pressed={active}
-                                onClick={() => setMode(m)}
+                                onClick={() => {
+                                  userChangedModeRef.current = true;
+                                  setMode(m);
+                                }}
                                 className={`relative cursor-pointer rounded-full px-3 py-0.5 font-medium whitespace-nowrap transition-colors ${
                                   active
                                     ? "text-ink"

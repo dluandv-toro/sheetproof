@@ -22,8 +22,8 @@
   --bg-recessed: #eae3d7;
   --bg-warm-tint: #f4e7dc;
   --ink-primary: #1f1b18;
-  --ink-muted: #665e55;
-  --border-hairline: #e2dad0;
+  --ink-muted: #595148;
+  --border-hairline: #ddd4c7;
   --border-subtle: #eae3da;
 
   /* Terracotta/Rust — italic verify, focus ring, primary send pill */
@@ -66,7 +66,7 @@
   --cm-number: #9a5216;
   --cm-comment: #7d7469;
   --cm-fn: #9a4a2e;
-  --cm-operator: #665e55;
+  --cm-operator: #595148;
   --cm-gutter-text: #8a8175;
   --cm-active-line: rgb(234 227 215 / 0.55);
   --cm-active-gutter: rgb(234 227 215 / 0.85);
@@ -101,21 +101,21 @@
 .dark {
   color-scheme: dark;
 
-  /* SheetProof v3.1 Editorial Dark Mode — Warm Espresso */
-  --bg-canvas: #1c1916;
-  --bg-sidebar: #171512;
-  --bg-surface: #24211d;
-  --bg-surface-subtle: #201d1a;
-  --bg-recessed: #2d2924;
+  /* SheetProof v4 Editorial Dark Mode — Warm Espresso (boosted layering) */
+  --bg-canvas: #1a1714;
+  --bg-sidebar: #141210;
+  --bg-surface: #231f1b;
+  --bg-surface-subtle: #1e1b17;
+  --bg-recessed: #312b25;
   --bg-warm-tint: #2f2620;
-  --ink-primary: #f2ece3;
-  --ink-muted: #a39a90;
-  --border-hairline: #35302a;
-  --border-subtle: #2c2722;
+  --ink-primary: #f7f2ea;
+  --ink-muted: #b8aea2;
+  --border-hairline: #423b33;
+  --border-subtle: #332e27;
 
   /* Warm Terracotta — italic verify, focus ring, primary send pill */
   --brand-accent: #d68a67;
-  --brand-accent-fg: #1c1916;
+  --brand-accent-fg: #1a1714;
   --brand-accent-border: #5c4033;
 
   /* Moss/Olive — Run Ctrl/⌘↵ & Verified */
@@ -139,7 +139,7 @@
 
   /* Warm dark surface elevation tokens */
   --scroll-shadow: rgb(0 0 0 / 0.44);
-  --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.36);
+  --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.42), 0 0 0 1px rgb(255 255 255 / 0.06);
   --shadow-composer: 0 4px 24px rgb(0 0 0 / 0.36);
 
   /* Thin warm scrollbar tokens (Dark) */
@@ -153,15 +153,15 @@
   --cm-number: #e4b168;
   --cm-comment: #857d73;
   --cm-fn: #d68a67;
-  --cm-operator: #a39a90;
+  --cm-operator: #b8aea2;
   --cm-gutter-text: #756d63;
-  --cm-active-line: rgb(45 41 36 / 0.65);
-  --cm-active-gutter: rgb(45 41 36 / 0.95);
+  --cm-active-line: rgb(49 43 37 / 0.65);
+  --cm-active-gutter: rgb(49 43 37 / 0.95);
   --cm-selection: #47362b;
 
   /* Step shimmer gradient */
   --shimmer-base: #8e857b;
-  --shimmer-highlight: #f2ece3;
+  --shimmer-highlight: #f7f2ea;
 
   --primary: var(--brand-accent);
   --primary-foreground: var(--brand-accent-fg);

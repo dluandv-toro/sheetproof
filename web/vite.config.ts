@@ -1,8 +1,10 @@
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const backendUrl = (process.env.BACKEND_URL ?? "http://127.0.0.1:8000").replace(
   /\/+$/,
   "",
@@ -12,7 +14,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(rootDir, "./src"),
     },
   },
   server: {

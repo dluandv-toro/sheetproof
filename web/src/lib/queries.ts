@@ -35,20 +35,28 @@ export function useWorkspaceDetailQuery(workspaceId: string | null) {
   });
 }
 
-export function useConversationsQuery(workspaceId: string | null) {
+export function useConversationsQuery(
+  workspaceId: string | null,
+  options?: { enabled?: boolean },
+) {
   const adapter = useExecutionAdapter();
   return useQuery({
     queryKey: queryKeys.conversations(workspaceId ?? ""),
     queryFn: () => adapter.listConversations(workspaceId ?? ""),
-    enabled: Boolean(workspaceId),
+    enabled: Boolean(workspaceId) && (options?.enabled ?? true),
+    staleTime: 30_000,
   });
 }
 
-export function useConversationMessagesQuery(conversationId: string | null) {
+export function useConversationMessagesQuery(
+  conversationId: string | null,
+  options?: { enabled?: boolean },
+) {
   const adapter = useExecutionAdapter();
   return useQuery({
     queryKey: queryKeys.messages(conversationId ?? ""),
     queryFn: () => adapter.listMessages(conversationId ?? ""),
-    enabled: Boolean(conversationId),
+    enabled: Boolean(conversationId) && (options?.enabled ?? true),
+    staleTime: 30_000,
   });
 }

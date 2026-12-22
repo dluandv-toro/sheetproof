@@ -80,18 +80,27 @@ function AnswerHero({ response }: { response: ProofResponse }) {
       );
     }
     const visible = parsed.items.slice(0, 10);
+    const seen = new Map<string, number>();
+    const keyedItems = visible.map((item, pos) => {
+      const count = (seen.get(item) ?? 0) + 1;
+      seen.set(item, count);
+      return {
+        key: count === 1 ? item : `${item}#${count}`,
+        pos: pos + 1,
+        item,
+      };
+    });
     return (
       <div className="space-y-1">
         <ol className="space-y-1 text-sm leading-snug text-ink">
-          {visible.map((item, idx) => (
-            <li
-              key={`${idx + 1}-${item.slice(0, 24)}`}
-              className="flex items-baseline gap-2"
-            >
+          {keyedItems.map((entry) => (
+            <li key={entry.key} className="flex items-baseline gap-2">
               <span className="w-5 shrink-0 text-right font-mono text-xs text-ink-muted tabular-nums">
-                {idx + 1}.
+                {entry.pos}.
               </span>
-              <span className="min-w-0 break-words font-medium">{item}</span>
+              <span className="min-w-0 break-words font-medium">
+                {entry.item}
+              </span>
             </li>
           ))}
         </ol>
@@ -143,18 +152,27 @@ function AnswerHero({ response }: { response: ProofResponse }) {
 
 /** Inline line-numbered SQL with clean wrapping. */
 function InlineSqlLines({ sql }: { sql: string }) {
-  const lines = sql.split("\n");
+  const seen = new Map<string, number>();
+  const lines = sql.split("\n").map((text, pos) => {
+    const count = (seen.get(text) ?? 0) + 1;
+    seen.set(text, count);
+    return {
+      key: count === 1 ? `ln:${text}` : `ln:${text}#${count}`,
+      num: pos + 1,
+      text,
+    };
+  });
   return (
     <div className="bg-surface py-3 font-mono text-[12.5px] leading-[1.65] text-ink">
       <table className="w-full table-fixed border-collapse">
         <tbody>
-          {lines.map((line, i) => (
-            <tr key={`${i + 1}-${line.slice(0, 16)}`}>
+          {lines.map((line) => (
+            <tr key={line.key}>
               <td className="w-10 select-none pr-3 pl-3 text-right align-top font-mono text-[11px] text-ink-muted/55 tabular-nums">
-                {i + 1}
+                {line.num}
               </td>
               <td className="pr-4 whitespace-pre-wrap break-words font-mono text-ink">
-                {line || " "}
+                {line.text || " "}
               </td>
             </tr>
           ))}
@@ -635,11 +653,12 @@ export function ProofInspector({
 
               {queryWarnings.length > 0 && (
                 <div className="space-y-2">
-                  {queryWarnings.map((w, idx) => {
+                  {queryWarnings.map((w) => {
                     const copy = formatTrapCopy(w);
+                    const wKey = `${w.code}:${w.table ?? ""}:${w.column ?? ""}:${w.affected_rows}:${copy.title}`;
                     return (
                       <div
-                        key={`${w.code}-${idx}`}
+                        key={wKey}
                         className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-bg/65 px-3.5 py-2.5 text-xs"
                       >
                         <AlertTriangle
@@ -835,11 +854,12 @@ export function ProofInspector({
                     )}
                     )
                   </h3>
-                  {queryWarnings.map((w, idx) => {
+                  {queryWarnings.map((w) => {
                     const copy = formatTrapCopy(w);
+                    const wKey = `q:${w.code}:${w.table ?? ""}:${w.column ?? ""}:${w.affected_rows}:${copy.title}`;
                     return (
                       <div
-                        key={`q-${w.code}-${idx}`}
+                        key={wKey}
                         className="space-y-1 rounded-lg border border-warning-border bg-warning-bg/50 px-3.5 py-2.5 text-xs"
                       >
                         <div className="flex flex-wrap items-center gap-2">
@@ -867,21 +887,29 @@ export function ProofInspector({
                           : "warnings"}
                       </CollapsibleTrigger>
                       <CollapsibleContent className="mt-2 divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
-                        {workspaceWarnings.map((w, idx) => {
-                          const copy = formatTrapCopy(w);
-                          return (
-                            <div
-                              key={`ws-${w.code}-${idx}`}
-                              className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-xs"
-                            >
-                              <SeverityBadge severity={w.severity} />
-                              <span className="font-mono text-[11px] text-ink-muted">
-                                {w.code}
-                              </span>
-                              <span className="text-ink">{copy.title}</span>
-                            </div>
-                          );
-                        })}
+                        {(() => {
+                          const seen = new Map<string, number>();
+                          return workspaceWarnings.map((w) => {
+                            const copy = formatTrapCopy(w);
+                            const base = `ws:${w.code}:${w.table ?? ""}:${w.column ?? ""}:${w.affected_rows}`;
+                            const count = (seen.get(base) ?? 0) + 1;
+                            seen.set(base, count);
+                            const wKey =
+                              count === 1 ? base : `${base}#${count}`;
+                            return (
+                              <div
+                                key={wKey}
+                                className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-xs"
+                              >
+                                <SeverityBadge severity={w.severity} />
+                                <span className="font-mono text-[11px] text-ink-muted">
+                                  {w.code}
+                                </span>
+                                <span className="text-ink">{copy.title}</span>
+                              </div>
+                            );
+                          });
+                        })()}
                       </CollapsibleContent>
                     </Collapsible>
                   )}

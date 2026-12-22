@@ -5,21 +5,13 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Database,
   Home,
-  Lock,
   Menu,
-  Monitor,
-  Moon,
-  MoreHorizontal,
-  PanelLeft,
-  Pencil,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
-  RotateCcw,
-  ShieldCheck,
-  Sun,
-  Table2,
-  Terminal,
-  Trash2,
+  Settings,
+  SquarePen,
 } from "lucide-react";
 import {
   createContext,
@@ -30,7 +22,9 @@ import {
   useState,
 } from "react";
 import { useExecutionAdapter } from "@/adapters/context";
+import { SettingsDialog } from "@/components/layout/settings-dialog";
 import { SheetProofLogo } from "@/components/layout/sheetproof-logo";
+import { SidebarWorkspaceItem } from "@/components/layout/sidebar-workspace-item";
 import { DeleteWorkspaceDialog } from "@/components/shared/delete-workspace-dialog";
 import { RenameWorkspaceDialog } from "@/components/shared/rename-workspace-dialog";
 import { UploadWorkspaceDialog } from "@/components/shared/upload-workspace-dialog";
@@ -42,18 +36,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -61,7 +43,6 @@ import {
 import { ApiError } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { queryKeys, useHealthQuery, useWorkspacesQuery } from "@/lib/queries";
-import { type ThemePreference, useThemePreference } from "@/lib/theme";
 import type {
   HealthResponse,
   WorkspaceDetail,
@@ -75,6 +56,17 @@ interface HistoryResetEvent {
   seq: number;
 }
 
+interface NewChatEvent {
+  workspaceId: string;
+  seq: number;
+}
+
+interface DeletedConversationEvent {
+  workspaceId: string;
+  conversationId: string;
+  seq: number;
+}
+
 interface WorkspaceShellContextValue {
   workspaces: WorkspaceSummary[];
   loadingWorkspaces: boolean;
@@ -85,11 +77,18 @@ interface WorkspaceShellContextValue {
   sidebarCollapsed: boolean;
   sidebarHidden: boolean;
   historyResetEvent: HistoryResetEvent | null;
+  newChatEvent: NewChatEvent | null;
+  deletedConversationEvent: DeletedConversationEvent | null;
   setSidebarHidden: (hidden: boolean) => void;
   toggleSidebar: () => void;
   openUpload: () => void;
+  openSettings: () => void;
   requestDelete: (workspaceId: string) => void;
   notifyHistoryCleared: (workspaceId: string) => void;
+  notifyConversationDeleted: (
+    workspaceId: string,
+    conversationId: string,
+  ) => void;
   refreshAll: () => Promise<void>;
 }
 
@@ -110,51 +109,52 @@ function SidebarList({
   loading,
   error,
   activeWorkspaceId,
+  activeConversationId,
+  isAskRoute,
   isHome,
   health,
   healthError,
-  modelDisplayName,
+  expandedWsIds,
   collapsed = false,
+  onToggleExpandWs,
   onToggleCollapse,
   onSelectNavigate,
   onOpenUpload,
+  onOpenSettings,
+  onRequestNewChat,
   onRequestRename,
   onRequestNavigate,
   onRequestClearHistory,
   onRequestDelete,
+  onThreadDeleted,
+  onNotify,
   onRefresh,
 }: {
   workspaces: WorkspaceSummary[];
   loading: boolean;
   error: string | null;
   activeWorkspaceId?: string;
+  activeConversationId: string | null;
+  isAskRoute: boolean;
   isHome: boolean;
   health: HealthResponse | null;
   healthError: string | null;
-  modelDisplayName: string | null;
+  expandedWsIds: Record<string, boolean>;
   collapsed?: boolean;
+  onToggleExpandWs: (workspaceId: string) => void;
   onToggleCollapse?: () => void;
   onSelectNavigate?: () => void;
   onOpenUpload: () => void;
+  onOpenSettings: () => void;
+  onRequestNewChat: (workspaceId?: string) => void;
   onRequestRename: (workspace: WorkspaceSummary) => void;
   onRequestNavigate: (href: string) => void;
   onRequestClearHistory: (workspaceId: string) => void;
   onRequestDelete: (workspaceId: string) => void;
+  onThreadDeleted: (workspaceId: string, convId: string) => void;
+  onNotify: (message: string) => void;
   onRefresh: () => void;
 }) {
-  const { preference, setPreference } = useThemePreference();
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-
-  const themeOptions: Array<{
-    value: ThemePreference;
-    label: string;
-    Icon: typeof Sun;
-  }> = [
-    { value: "light", label: "Light", Icon: Sun },
-    { value: "dark", label: "Dark", Icon: Moon },
-    { value: "system", label: "System", Icon: Monitor },
-  ];
-
   const statusDotClass = healthError
     ? "bg-danger"
     : health?.llm_configured
@@ -162,14 +162,6 @@ function SidebarList({
       : health
         ? "bg-warning"
         : "bg-ink-muted/40";
-
-  const statusText = healthError
-    ? "API offline"
-    : health?.llm_configured
-      ? "Ready"
-      : health
-        ? "LLM not set"
-        : "Checking…";
 
   return (
     <div className="flex h-full flex-col bg-sidebar">
@@ -179,48 +171,75 @@ function SidebarList({
           collapsed ? "justify-center px-2" : "justify-between px-3.5"
         }`}
       >
-        {!collapsed && (
-          <Link
-            to="/"
-            className="flex min-w-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <SheetProofLogo className="size-4.5 shrink-0" />
-            <span className="truncate font-serif text-[16px] font-medium tracking-[-0.015em] text-ink">
-              SheetProof
-            </span>
-          </Link>
-        )}
-
-        {onToggleCollapse && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                  onClick={onToggleCollapse}
-                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        {collapsed ? (
+          onToggleCollapse ? (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label="Open sidebar"
+                    onClick={onToggleCollapse}
+                    className="group/expand relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                }
+              >
+                <SheetProofLogo className="size-4.5 transition-all duration-150 group-hover/expand:scale-90 group-hover/expand:opacity-0 group-focus-visible/expand:scale-90 group-focus-visible/expand:opacity-0 motion-reduce:transition-none" />
+                <PanelLeftOpen
+                  className="absolute size-4 scale-90 opacity-0 transition-all duration-150 group-hover/expand:scale-100 group-hover/expand:opacity-100 group-focus-visible/expand:scale-100 group-focus-visible/expand:opacity-100 motion-reduce:transition-none"
+                  strokeWidth={1.65}
+                  aria-hidden="true"
                 />
-              }
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={10}>
+                Open sidebar
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <SheetProofLogo className="size-4.5 shrink-0" />
+          )
+        ) : (
+          <>
+            <Link
+              to="/"
+              className="flex min-w-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <PanelLeft
-                className="size-4"
-                strokeWidth={1.65}
-                aria-hidden="true"
-              />
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={10}>
-              {collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            </TooltipContent>
-          </Tooltip>
+              <SheetProofLogo className="size-4.5 shrink-0" />
+              <span className="truncate font-serif text-[16px] font-medium tracking-[-0.015em] text-ink">
+                SheetProof
+              </span>
+            </Link>
+
+            {onToggleCollapse && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      aria-label="Collapse sidebar"
+                      onClick={onToggleCollapse}
+                      className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  }
+                >
+                  <PanelLeftClose
+                    className="size-4"
+                    strokeWidth={1.65}
+                    aria-hidden="true"
+                  />
+                </TooltipTrigger>
+                <TooltipContent side="right" sideOffset={10}>
+                  Collapse sidebar
+                </TooltipContent>
+              </Tooltip>
+            )}
+          </>
         )}
       </div>
 
-      {/* Primary sidebar actions: Home above + New workspace */}
+      {/* Primary sidebar actions: Home, New chat, New workspace */}
       <div
-        className={`space-y-1.5 pb-3 pt-3 lg:pt-1 ${
-          collapsed ? "px-2" : "px-3"
-        }`}
+        className={`space-y-1 pb-3 pt-3 lg:pt-1 ${collapsed ? "px-2" : "px-3"}`}
       >
         {collapsed ? (
           <Tooltip>
@@ -269,6 +288,43 @@ function SidebarList({
               render={
                 <button
                   type="button"
+                  aria-label="New chat"
+                  onClick={() => onRequestNewChat()}
+                  className="flex size-9 w-full cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              }
+            >
+              <SquarePen
+                className="size-4"
+                strokeWidth={1.65}
+                aria-hidden="true"
+              />
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              New chat
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onRequestNewChat()}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <SquarePen
+              className="size-4 shrink-0"
+              strokeWidth={1.6}
+              aria-hidden="true"
+            />
+            New chat
+          </button>
+        )}
+
+        {collapsed ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
                   aria-label="New workspace"
                   onClick={onOpenUpload}
                   className="flex size-9 w-full cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -297,7 +353,7 @@ function SidebarList({
         )}
       </div>
 
-      {/* Flat workspace list */}
+      {/* Workspaces & nested conversation threads */}
       <nav
         aria-label="Workspaces"
         className={`chat-scrollbar flex-1 overflow-y-auto pt-2 ${
@@ -336,17 +392,15 @@ function SidebarList({
           </p>
         )}
 
-        <ul className="space-y-0.5">
+        <ul className="space-y-1">
           {workspaces.map((ws) => {
-            const isActive = ws.workspace_id === activeWorkspaceId;
-            const hasHigh = ws.high_trap_count > 0;
-            const hasWarn = ws.trap_count > 0;
-            const label = ws.display_name?.trim() || ws.workspace_id;
-            const isRenamed = label !== ws.workspace_id;
-            const encodedId = encodeURIComponent(ws.workspace_id);
-            const menuOpen = openMenuId === ws.workspace_id;
-
             if (collapsed) {
+              const isActive = ws.workspace_id === activeWorkspaceId;
+              const hasHigh = ws.high_trap_count > 0;
+              const hasWarn = ws.trap_count > 0;
+              const label = ws.display_name?.trim() || ws.workspace_id;
+              const isRenamed = label !== ws.workspace_id;
+
               return (
                 <li key={ws.workspace_id}>
                   <Tooltip>
@@ -401,245 +455,136 @@ function SidebarList({
             }
 
             return (
-              <li
+              <SidebarWorkspaceItem
                 key={ws.workspace_id}
-                className={`group flex items-center justify-between gap-1 rounded-md transition-colors ${
-                  isActive || menuOpen
-                    ? "bg-recessed text-ink"
-                    : "hover:bg-recessed/55"
-                }`}
-              >
-                <Link
-                  to="/workspaces/$workspaceId"
-                  params={{ workspaceId: ws.workspace_id }}
-                  onClick={onSelectNavigate}
-                  title={isRenamed ? `${label} (${ws.workspace_id})` : label}
-                  className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Database
-                    className={`size-3.5 shrink-0 ${
-                      isActive ? "text-verified" : "text-ink-muted"
-                    }`}
-                    strokeWidth={1.6}
-                    aria-hidden="true"
-                  />
-                  <span
-                    className={`truncate text-xs text-ink ${
-                      isRenamed ? "font-sans" : "font-mono"
-                    } ${isActive ? "font-semibold" : "font-medium"}`}
-                  >
-                    {label}
-                  </span>
-                </Link>
-
-                {/* Right slot: count at rest → swaps cleanly to ⋯ menu on hover/focus (always softly visible on mobile) */}
-                <div className="relative mr-1 flex h-6 shrink-0 items-center justify-end gap-0.5 lg:min-w-9">
-                  {(hasHigh || hasWarn) && (
-                    <span
-                      className={`pointer-events-none inline-flex items-center gap-1 pr-1 font-mono text-[11px] tabular-nums transition-opacity duration-150 ${
-                        hasHigh ? "text-danger" : "text-ink-muted"
-                      } ${
-                        menuOpen
-                          ? "lg:opacity-0"
-                          : "lg:group-hover:opacity-0 lg:group-focus-within:opacity-0"
-                      }`}
-                      title={`${ws.trap_count} warnings`}
-                    >
-                      <span
-                        className={`size-1.5 rounded-full ${
-                          hasHigh ? "bg-danger" : "bg-warning"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      {formatNumber(ws.trap_count)}
-                    </span>
-                  )}
-
-                  <DropdownMenu
-                    open={menuOpen}
-                    onOpenChange={(nextOpen) =>
-                      setOpenMenuId(nextOpen ? ws.workspace_id : null)
-                    }
-                  >
-                    <DropdownMenuTrigger
-                      render={
-                        <button
-                          type="button"
-                          aria-label={`Workspace actions for ${label}`}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                          }}
-                          className={`inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-opacity duration-150 hover:bg-surface/80 hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:absolute lg:inset-y-0 lg:right-0 ${
-                            menuOpen
-                              ? "opacity-100 lg:pointer-events-auto lg:opacity-100"
-                              : "opacity-75 lg:pointer-events-none lg:opacity-0 lg:group-hover:pointer-events-auto lg:group-hover:opacity-100 lg:group-focus-within:pointer-events-auto lg:group-focus-within:opacity-100"
-                          }`}
-                        />
-                      }
-                    >
-                      <MoreHorizontal
-                        className="size-3.5"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      side="right"
-                      align="start"
-                      sideOffset={6}
-                      className="w-44"
-                    >
-                      <DropdownMenuItem
-                        onClick={() => onRequestRename(ws)}
-                        className="cursor-pointer gap-2"
-                      >
-                        <Pencil className="size-3.5" aria-hidden="true" />
-                        Rename
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() =>
-                          onRequestNavigate(`/workspaces/${encodedId}`)
-                        }
-                        className="cursor-pointer gap-2"
-                      >
-                        <Table2 className="size-3.5" aria-hidden="true" />
-                        Open Data
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() =>
-                          onRequestNavigate(`/workspaces/${encodedId}/sql`)
-                        }
-                        className="cursor-pointer gap-2"
-                      >
-                        <Terminal className="size-3.5" aria-hidden="true" />
-                        Open SQL
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => onRequestClearHistory(ws.workspace_id)}
-                        className="cursor-pointer gap-2"
-                      >
-                        <RotateCcw className="size-3.5" aria-hidden="true" />
-                        Clear chat history
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() => onRequestDelete(ws.workspace_id)}
-                        className="cursor-pointer gap-2 text-danger focus:text-danger"
-                      >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
-                        Delete workspace
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </li>
+                workspace={ws}
+                isActiveWorkspace={ws.workspace_id === activeWorkspaceId}
+                activeConversationId={activeConversationId}
+                isAskRoute={isAskRoute}
+                expanded={Boolean(expandedWsIds[ws.workspace_id])}
+                onToggleExpand={() => onToggleExpandWs(ws.workspace_id)}
+                onSelectNavigate={onSelectNavigate}
+                onRequestNewChat={(wsId) => onRequestNewChat(wsId)}
+                onRequestRename={onRequestRename}
+                onRequestNavigate={onRequestNavigate}
+                onRequestClearHistory={onRequestClearHistory}
+                onRequestDelete={onRequestDelete}
+                onThreadDeleted={onThreadDeleted}
+                onNotify={onNotify}
+              />
             );
           })}
         </ul>
       </nav>
 
-      {/* Ultra-compact status popover trigger at bottom */}
+      {/* Footer: Local Demo Profile + Settings trigger */}
       <div
-        className={`flex shrink-0 border-t border-subtle-border py-2.5 ${
-          collapsed ? "justify-center px-2" : "px-3"
+        className={`shrink-0 border-t border-subtle-border py-2.5 ${
+          collapsed
+            ? "flex flex-col items-center gap-2 px-2"
+            : "flex items-center justify-between gap-2 px-3"
         }`}
       >
-        <Popover>
-          <PopoverTrigger
-            render={
-              <button
-                type="button"
-                aria-label="System and DuckDB status"
-                className={`relative inline-flex cursor-pointer items-center gap-2 rounded-md text-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  collapsed ? "size-8 justify-center" : "px-2 py-1.5"
-                }`}
-              />
-            }
-          >
-            <span className="relative inline-flex items-center justify-center">
-              <ShieldCheck
-                className="size-4"
-                strokeWidth={1.65}
-                aria-hidden="true"
-              />
-              <span
-                className={`absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-sidebar ${statusDotClass}`}
-                aria-hidden="true"
-              />
-            </span>
-            {!collapsed && <span className="text-xs">System</span>}
-          </PopoverTrigger>
-          <PopoverContent side="right" align="end" sideOffset={8}>
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 font-medium text-ink">
-                  <span
-                    className={`size-2 rounded-full ${statusDotClass}`}
-                    aria-hidden="true"
+        {collapsed ? (
+          <>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label="Settings"
+                    onClick={onOpenSettings}
+                    className="relative inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
-                  API {statusText}
-                </span>
-                <button
-                  type="button"
-                  onClick={onRefresh}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <RefreshCw
-                    className={`size-3 ${loading ? "animate-spin" : ""}`}
-                    aria-hidden="true"
+                }
+              >
+                <Settings
+                  className="size-4"
+                  strokeWidth={1.65}
+                  aria-hidden="true"
+                />
+                <span
+                  className={`absolute top-1.5 right-1.5 size-1.5 rounded-full ring-2 ring-sidebar ${statusDotClass}`}
+                  aria-hidden="true"
+                />
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={10}>
+                Settings
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <div
+                    role="img"
+                    aria-label="Luan Dang · Local Demo"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-full border border-brand-accent/30 bg-brand-accent/12 text-[10.5px] font-semibold text-brand-accent"
+                  >
+                    LD
+                  </div>
+                }
+              />
+              <TooltipContent side="right" sideOffset={10}>
+                Luan Dang · Local Demo
+              </TooltipContent>
+            </Tooltip>
+          </>
+        ) : (
+          <>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div
+                      aria-hidden="true"
+                      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-brand-accent/30 bg-brand-accent/12 text-[10.5px] font-semibold text-brand-accent"
+                    >
+                      LD
+                    </div>
+                    <div className="min-w-0 leading-tight">
+                      <p className="truncate text-xs font-medium text-ink">
+                        Luan Dang
+                      </p>
+                      <p className="truncate text-[10px] text-ink-muted">
+                        Local Demo
+                      </p>
+                    </div>
+                  </div>
+                }
+              />
+              <TooltipContent side="top" sideOffset={8}>
+                Local display profile (no authentication required)
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label="Settings"
+                    onClick={onOpenSettings}
+                    className="relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
-                  Recheck
-                </button>
-              </div>
-
-              <div className="space-y-1.5 border-t border-subtle-border pt-2 text-[11px] text-ink-muted">
-                <div className="flex items-center justify-between gap-2">
-                  <span>LLM model</span>
-                  <span className="truncate font-mono text-ink">
-                    {modelDisplayName ?? "Not configured"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1">
-                    <Lock className="size-3" aria-hidden="true" />
-                    DuckDB 2.0
-                  </span>
-                  <span className="text-verified">Read-only (Guard 2)</span>
-                </div>
-              </div>
-
-              <div className="space-y-1.5 border-t border-subtle-border pt-2">
-                <span className="block text-[11px] text-ink-muted">Theme</span>
-                <div className="grid grid-cols-3 gap-0.5 rounded-full border border-subtle-border bg-recessed/70 p-0.5">
-                  {themeOptions.map(({ value, label, Icon }) => {
-                    const active = preference === value;
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setPreference(value)}
-                        className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-full px-1.5 py-1 text-[11px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                          active
-                            ? "bg-surface font-medium text-ink shadow-[var(--shadow-pill)]"
-                            : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        <Icon
-                          className="size-3 shrink-0"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </PopoverContent>
-        </Popover>
+                }
+              >
+                <Settings
+                  className="size-4"
+                  strokeWidth={1.65}
+                  aria-hidden="true"
+                />
+                <span
+                  className={`absolute top-1.5 right-1.5 size-1.5 rounded-full ring-2 ring-sidebar ${statusDotClass}`}
+                  aria-hidden="true"
+                />
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={10}>
+                Settings
+              </TooltipContent>
+            </Tooltip>
+          </>
+        )}
       </div>
     </div>
   );
@@ -660,7 +605,14 @@ export function WorkspaceShell({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const pathname = useLocation({ select: (loc) => loc.pathname });
+  const searchStr = useLocation({ select: (loc) => loc.searchStr });
   const isHome = pathname === "/";
+  const isAskRoute = pathname.endsWith("/ask");
+  const activeConversationId = (() => {
+    if (!searchStr) return null;
+    const raw = searchStr.startsWith("?") ? searchStr.slice(1) : searchStr;
+    return new URLSearchParams(raw).get("c") || null;
+  })();
 
   const wsQuery = useWorkspacesQuery();
   const healthQuery = useHealthQuery();
@@ -680,17 +632,39 @@ export function WorkspaceShell({
     : null;
 
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<WorkspaceSummary | null>(
     null,
   );
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [historyResetEvent, setHistoryResetEvent] =
     useState<HistoryResetEvent | null>(null);
+  const [newChatEvent, setNewChatEvent] = useState<NewChatEvent | null>(null);
+  const [deletedConversationEvent, setDeletedConversationEvent] =
+    useState<DeletedConversationEvent | null>(null);
+  const [expandedWsIds, setExpandedWsIds] = useState<Record<string, boolean>>(
+    () => (activeWorkspaceId ? { [activeWorkspaceId]: true } : {}),
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [liveMessage, setLiveMessage] = useState("");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [sidebarReady, setSidebarReady] = useState(false);
+
+  // Auto-expand the active workspace whenever route switches to it.
+  useEffect(() => {
+    if (!activeWorkspaceId) return;
+    setExpandedWsIds((prev) =>
+      prev[activeWorkspaceId] ? prev : { ...prev, [activeWorkspaceId]: true },
+    );
+  }, [activeWorkspaceId]);
+
+  const toggleExpandWorkspace = useCallback((workspaceId: string) => {
+    setExpandedWsIds((prev) => ({
+      ...prev,
+      [workspaceId]: !prev[workspaceId],
+    }));
+  }, []);
 
   // Restore sidebar visibility whenever route changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset intentionally keys off pathname changes.
@@ -746,6 +720,47 @@ export function WorkspaceShell({
       seq: (prev?.seq ?? 0) + 1,
     }));
   }, []);
+
+  const notifyConversationDeleted = useCallback(
+    (workspaceId: string, conversationId: string) => {
+      setDeletedConversationEvent((prev) => ({
+        workspaceId,
+        conversationId,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+    },
+    [],
+  );
+
+  const handleRequestNewChat = useCallback(
+    (explicitWorkspaceId?: string) => {
+      const targetId =
+        explicitWorkspaceId ??
+        activeWorkspaceId ??
+        workspaces[0]?.workspace_id ??
+        null;
+      if (!targetId) {
+        setUploadOpen(true);
+        return;
+      }
+      setExpandedWsIds((prev) =>
+        prev[targetId] ? prev : { ...prev, [targetId]: true },
+      );
+      if (isAskRoute && activeWorkspaceId === targetId) {
+        setNewChatEvent((prev) => ({
+          workspaceId: targetId,
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+        return;
+      }
+      void navigate({
+        to: "/workspaces/$workspaceId/ask",
+        params: { workspaceId: targetId },
+        search: { new: "1" },
+      });
+    },
+    [activeWorkspaceId, isAskRoute, navigate, workspaces],
+  );
 
   const handleRenamed = useCallback(
     async (updated: WorkspaceSummary) => {
@@ -816,11 +831,15 @@ export function WorkspaceShell({
     sidebarCollapsed,
     sidebarHidden,
     historyResetEvent,
+    newChatEvent,
+    deletedConversationEvent,
     setSidebarHidden,
     toggleSidebar,
     openUpload: () => setUploadOpen(true),
+    openSettings: () => setSettingsOpen(true),
     requestDelete: (id) => setDeleteTarget(id),
     notifyHistoryCleared,
+    notifyConversationDeleted,
     refreshAll,
   };
 
@@ -875,17 +894,24 @@ export function WorkspaceShell({
               loading={loadingWorkspaces}
               error={workspacesError}
               activeWorkspaceId={activeWorkspaceId}
+              activeConversationId={activeConversationId}
+              isAskRoute={isAskRoute}
               isHome={isHome}
               health={health}
               healthError={healthError}
-              modelDisplayName={modelDisplayName}
+              expandedWsIds={expandedWsIds}
               collapsed={sidebarCollapsed}
+              onToggleExpandWs={toggleExpandWorkspace}
               onToggleCollapse={toggleSidebar}
               onOpenUpload={() => setUploadOpen(true)}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onRequestNewChat={handleRequestNewChat}
               onRequestRename={(ws) => setRenameTarget(ws)}
               onRequestNavigate={(href) => void navigate({ to: href })}
               onRequestClearHistory={(id) => void handleClearHistory(id)}
               onRequestDelete={(id) => setDeleteTarget(id)}
+              onThreadDeleted={notifyConversationDeleted}
+              onNotify={setLiveMessage}
               onRefresh={() => void refreshAll()}
             />
           </div>
@@ -958,29 +984,40 @@ export function WorkspaceShell({
         <Dialog open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
           <DialogContent
             showCloseButton={true}
-            className="top-0 left-0 h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 gap-0 rounded-none border-r border-hairline bg-sidebar p-0 sm:max-w-xs"
+            className="top-0 left-0 flex h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-r border-hairline bg-sidebar p-0 sm:max-w-xs dark:ring-1 dark:ring-white/[0.06]"
           >
-            <DialogHeader className="border-b border-subtle-border px-4 py-3">
+            <DialogHeader className="shrink-0 border-b border-subtle-border px-4 py-3">
               <DialogTitle className="flex items-center gap-2 font-serif text-[16px] font-medium text-ink">
                 <SheetProofLogo className="size-4.5 shrink-0" />
                 SheetProof
               </DialogTitle>
             </DialogHeader>
-            <div className="h-[calc(100%-3rem)]">
+            <div className="min-h-0 flex-1 overflow-hidden">
               <SidebarList
                 workspaces={workspaces}
                 loading={loadingWorkspaces}
                 error={workspacesError}
                 activeWorkspaceId={activeWorkspaceId}
+                activeConversationId={activeConversationId}
+                isAskRoute={isAskRoute}
                 isHome={isHome}
                 health={health}
                 healthError={healthError}
-                modelDisplayName={modelDisplayName}
+                expandedWsIds={expandedWsIds}
                 collapsed={false}
+                onToggleExpandWs={toggleExpandWorkspace}
                 onSelectNavigate={() => setMobileMenuOpen(false)}
                 onOpenUpload={() => {
                   setMobileMenuOpen(false);
                   setUploadOpen(true);
+                }}
+                onOpenSettings={() => {
+                  setMobileMenuOpen(false);
+                  setSettingsOpen(true);
+                }}
+                onRequestNewChat={(wsId) => {
+                  setMobileMenuOpen(false);
+                  handleRequestNewChat(wsId);
                 }}
                 onRequestRename={(ws) => {
                   setMobileMenuOpen(false);
@@ -998,11 +1035,24 @@ export function WorkspaceShell({
                   setMobileMenuOpen(false);
                   setDeleteTarget(id);
                 }}
+                onThreadDeleted={notifyConversationDeleted}
+                onNotify={setLiveMessage}
                 onRefresh={() => void refreshAll()}
               />
             </div>
           </DialogContent>
         </Dialog>
+
+        <SettingsDialog
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          health={health}
+          healthError={healthError}
+          modelDisplayName={modelDisplayName}
+          loading={loadingWorkspaces || healthQuery.isFetching}
+          onRefresh={() => void refreshAll()}
+          workspacesCount={workspaces.length}
+        />
 
         <UploadWorkspaceDialog
           open={uploadOpen}

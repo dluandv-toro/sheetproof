@@ -845,3 +845,19 @@ def test_conversations_crud_and_isolated_multiturn_api(tmp_path):
     assert client.get(f"/api/conversations/{c1_id}/messages").status_code == 404
     assert client.delete("/api/conversations/..bad").status_code == 400
     assert client.get("/api/workspaces/missing_ws/conversations").status_code == 404
+
+
+def test_cors_exposes_conversation_id_header(tmp_path):
+    app = api.create_app(
+        settings=_make_settings(
+            tmp_path,
+            sheetproof_cors_origins="https://app.example.com",
+        ),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_cors"),
+    )
+    client = TestClient(app)
+    resp = client.get("/api/health", headers={"Origin": "https://app.example.com"})
+    assert resp.status_code == 200
+    assert resp.headers.get("access-control-allow-origin") == "https://app.example.com"
+    exposed = [h.strip().lower() for h in resp.headers.get("access-control-expose-headers", "").split(",")]
+    assert "x-conversation-id" in exposed

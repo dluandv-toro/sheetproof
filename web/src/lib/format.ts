@@ -57,3 +57,20 @@ export function formatCellValue(value: unknown): string {
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
+
+/** Compact relative timestamp (e.g. "now", "2m", "11h", "2d", "1mo", "1y"). */
+export function formatRelativeTimeShort(
+  iso: string | null | undefined,
+  nowMs: number = Date.now(),
+): string {
+  if (!iso) return "";
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return "";
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+  if (diffSec < 60) return "now";
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m`;
+  if (diffSec < 86_400) return `${Math.floor(diffSec / 3600)}h`;
+  if (diffSec < 2_592_000) return `${Math.floor(diffSec / 86_400)}d`;
+  if (diffSec < 31_536_000) return `${Math.floor(diffSec / 2_592_000)}mo`;
+  return `${Math.floor(diffSec / 31_536_000)}y`;
+}

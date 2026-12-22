@@ -7,7 +7,8 @@ import {
   Calendar,
   ChevronRight,
   Loader2,
-  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Table2,
   X,
@@ -179,7 +180,19 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
         onClick={() => setMobileSchemaOpen((prev) => !prev)}
         className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-ink-muted transition-colors hover:bg-recessed/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <PanelLeft className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
+        {mobileSchemaOpen ? (
+          <PanelLeftClose
+            className="size-4"
+            strokeWidth={1.65}
+            aria-hidden="true"
+          />
+        ) : (
+          <PanelLeftOpen
+            className="size-4"
+            strokeWidth={1.65}
+            aria-hidden="true"
+          />
+        )}
         <span className="hidden sm:inline">Schema</span>
       </button>
     </div>
@@ -211,9 +224,9 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                 />
               }
             >
-              <PanelLeft
-                className="size-3.5"
-                strokeWidth={1.7}
+              <PanelLeftClose
+                className="size-4"
+                strokeWidth={1.65}
                 aria-hidden="true"
               />
             </TooltipTrigger>
@@ -354,7 +367,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
               <span className="flex items-center gap-1">
                 <ChevronRight
                   className={`size-3 transition-transform ${
-                    excludedGroupOpen || Boolean(filterLower) ? "rotate-90" : ""
+                    excludedGroupOpen || filterLower ? "rotate-90" : ""
                   }`}
                   aria-hidden="true"
                 />
@@ -453,9 +466,9 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                     />
                   }
                 >
-                  <PanelLeft
-                    className="size-3.5"
-                    strokeWidth={1.7}
+                  <PanelLeftOpen
+                    className="size-4"
+                    strokeWidth={1.65}
                     aria-hidden="true"
                   />
                 </TooltipTrigger>

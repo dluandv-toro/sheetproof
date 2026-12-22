@@ -86,6 +86,7 @@ export interface AskSearchParams {
   mode?: InferenceMode;
   from?: string;
   c?: string;
+  new?: string;
 }
 
 const workspaceAskRoute = createRoute({
@@ -99,6 +100,7 @@ const workspaceAskRoute = createRoute({
     }
     if (typeof search.from === "string" && search.from) out.from = search.from;
     if (typeof search.c === "string" && search.c) out.c = search.c;
+    if (typeof search.new === "string" && search.new) out.new = search.new;
     return out;
   },
   component: function WorkspaceAskRoute() {

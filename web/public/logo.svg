@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>SheetProof</title>
   <rect x="2" y="2" width="60" height="60" rx="16" fill="#F6F2E9" stroke="#E2DAD0" stroke-width="2"/>
   <path d="M17 15h26a4 4 0 0 1 4 4v10.4" stroke="#9A4A2E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M30 49H17a4 4 0 0 1-4-4V19a4 4 0 0 1 4-4" stroke="#9A4A2E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>

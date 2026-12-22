@@ -21,9 +21,9 @@ SheetProof lets analysts, shop owners, and operations teams interrogate messy Ex
 ## Highlights
 
 - **0-LLM Data-Trap Auditing (`src/traps.py`)** — Non-destructively isolates titles, subtotals, footers, and duplicate export rows into `<table>__excluded` companion tables while preserving `__source_file`, `__source_sheet`, and `__source_row` provenance. Flags mixed unit prices (`MIXED_UNIT_PRICE_SPREAD`), repeated order-level columns (`ORDER_LEVEL_REPEAT`), and ambiguous status label shifts (`STATUS_FINGERPRINTS`).
-- **Multi-Run SQL Consensus (`src/engine.py`)** — Generates independent DuckDB queries with Anytime Wave Voting (**Fast** `2+2` early-stop / **Deep** `8+4`). When streams disagree or return empty results, SheetProof abstains and presents side-by-side SQL comparisons instead of fabricating a figure.
-- **Persistent Workspaces & Chat History (`src/workspace.py`)** — Stores each workspace locally under `workspaces/<id>/` (`shop.duckdb`, `meta.json`, `traps.json`, verbatim `rulebook.md`, and `history.jsonl`). Supports non-destructive display-name renaming (`PATCH /api/workspaces/{id}`) and optional semantic view/debt builders (`POST /api/workspaces/{id}/build-semantic`).
-- **Read-Only SQL Playground (CodeMirror 6)** — Collapsible schema explorer, `Ctrl/⌘+Enter` execution, accent-insensitive Vietnamese helpers (`replace(strip_accents(...), 'đ', 'd')`), and UTF-8 BOM CSV export with formula-injection protection.
+- **Multi-Run SQL Consensus & SSE Streaming (`src/engine.py`)** — Generates independent DuckDB queries with Anytime Wave Voting (**Fast** `2+2` early-stop / **Deep** `8+4`), streamed live over `POST /api/workspaces/{id}/ask/stream` with Stop/Cancel support. When streams disagree or return empty results, SheetProof abstains and presents side-by-side SQL comparisons instead of fabricating a figure.
+- **SQLite Control-Plane & Nested Threads (`src/store.py`, `src/workspace.py`)** — Tracks workspaces, multi-thread conversations, and message proofs in `workspaces/app.db` (WAL mode), while keeping per-workspace `shop.duckdb`, `meta.json`, `traps.json`, and verbatim `rulebook.md` on disk. Supports nested sidebar threads with client-side Markdown export (`.md`), non-destructive display-name renaming (`PATCH /api/workspaces/{id}`), and optional semantic view/debt builders (`POST /api/workspaces/{id}/build-semantic`).
+- **Read-Only SQL Playground & Lineage (`src/sqlexec.py`)** — CodeMirror 6 editor with collapsible schema explorer, `Ctrl/⌘+Enter` execution, `sqlglot` DuckDB AST read-only validation, SQL lineage chips (tables & columns), accent-insensitive Vietnamese helpers (`replace(strip_accents(...), 'đ', 'd')`), and UTF-8 BOM CSV export with formula-injection protection.
 - **Bilingual Q&A & Voice Dictation** — Multi-turn follow-up rewriting (`src/context.py`), IME-safe Enter handling for Vietnamese Telex/VNI, and optional microphone dictation (populates the input for review; never auto-submits).
 - **Warm Parchment & Warm Espresso UI** — Light and Dark modes with `Newsreader`, `Inter`, and `JetBrains Mono`, 2-column / 1-column schema explorer, and resizable chat/proof split pane.
 
@@ -34,16 +34,18 @@ SheetProof lets analysts, shop owners, and operations teams interrogate messy Ex
 No external database or cache server is required. Each uploaded workspace persists directly on disk and reopens in strictly read-only DuckDB 2.0 mode for Q&A and SQL queries.
 
 ```text
-Browser (Next.js 16 App Router · TypeScript · Tailwind v4 · CodeMirror 6)
-   │  /api/* rewrite proxy (or direct NEXT_PUBLIC_API_BASE_URL)
+Browser (Vite 8 · React 19 · TanStack Router & Query · ExecutionAdapter · Tailwind v4 · CodeMirror 6)
+   │  /api/* Vite proxy (or direct VITE_API_BASE_URL + SSE /ask/stream)
    ▼
 FastAPI Backend (src/api.py — stateless)
+   ├── ControlPlaneStore (src/store.py)
+   │     └── workspaces/app.db    # SQLite WAL: workspaces, conversations, messages
    ├── WorkspaceManager (src/workspace.py)
-   │     ├── shop.duckdb      # DuckDB 2.0 (opened read_only=True on query)
-   │     ├── meta.json        # Schema profile, provenance, display_name, semantic status
-   │     ├── traps.json       # Deterministic data-trap warnings
-   │     ├── rulebook.md      # Verbatim business rules (read-only)
-   │     └── history.jsonl    # Per-workspace conversation history
+   │     └── workspaces/<id>/
+   │           ├── shop.duckdb    # DuckDB 2.0 (opened read_only=True on query)
+   │           ├── meta.json      # Schema profile, provenance, display_name, semantic status
+   │           ├── traps.json     # Deterministic data-trap warnings
+   │           └── rulebook.md    # Verbatim business rules (read-only)
    └── ProofEngine (src/engine.py)
          └── OpenAICompatEngine (Gemini / OpenRouter / Ollama / vLLM)
 ```
@@ -54,7 +56,7 @@ FastAPI Backend (src/api.py — stateless)
 
 ### Prerequisites
 - Python `3.12+` and [`uv`](https://docs.astral.sh/uv/)
-- Node.js `24+` and [`pnpm`](https://pnpm.io/) (`>= 12`)
+- Node.js `26+` (LTS) and [`pnpm`](https://pnpm.io/) (`>= 12`)
 
 ### Run Locally in 3 Steps
 
@@ -73,7 +75,7 @@ FastAPI Backend (src/api.py — stateless)
    ```bash
    ./dev.sh
    ```
-   - Web UI: `http://localhost:3000`
+   - Web UI: `http://localhost:5173`
    - FastAPI & Swagger UI: `http://127.0.0.1:8000/docs`
    - Press `Ctrl+C` to stop both processes cleanly.
 
@@ -82,7 +84,7 @@ FastAPI Backend (src/api.py — stateless)
 ## Safety Guardrails
 
 - **Guard 1 — Hard Call & Timeout Caps**: Fast mode enforces bounded LLM calls (`max_llm_calls=6`, `wave1=2`, `wave2=+2`), `max_repairs=1`, `call_timeout_s=30s`, and `total_timeout_s=90s`.
-- **Guard 2 — Read-Only DuckDB Sandbox**: Every Q&A and SQL Playground query opens `shop.duckdb` with `read_only=True`, `enable_external_access = false`, a repeating `0.1s` watchdog (`db.interrupt()`), and strict SQL validation blocking DDL/DML writes (`INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`, `ATTACH`, `COPY`, `LOAD`, `PRAGMA`) and filesystem scans (`read_csv`, `read_parquet`, `read_json`, `glob`). Uploaded rulebooks are stored verbatim and never silently overwritten.
+- **Guard 2 — Read-Only DuckDB Sandbox**: Every Q&A and SQL Playground query opens `shop.duckdb` with `read_only=True`, `enable_external_access = false`, a repeating `0.1s` watchdog (`db.interrupt()`), and a fail-closed **`sqlglot` DuckDB AST validator** blocking multi-statements, DDL/DML writes, writable CTEs, `SELECT INTO`, single-quoted replacement scans (`FROM '/etc/hosts'`), and filesystem/network functions (`read_csv`, `read_parquet`, `read_json`, `glob`, `sqlite_scan`, etc.). Uploaded rulebooks are stored verbatim and never silently overwritten.
 
 ---
 
@@ -96,12 +98,13 @@ FastAPI Backend (src/api.py — stateless)
 ├── docs/
 │   └── DESIGN_SYSTEM.md       # Color tokens, typography, and motion guidelines
 ├── src/
-│   ├── api.py                 # FastAPI endpoints (workspaces, ask, sql, history, transcribe)
-│   ├── engine.py              # ProofEngine: Anytime Wave Voting + Guard 1
-│   ├── workspace.py           # DuckDB workspace lifecycle, rename, history.jsonl
+│   ├── api.py                 # FastAPI endpoints (workspaces, ask/stream, conversations, sql, transcribe)
+│   ├── store.py               # SQLite WAL control-plane (workspaces/app.db)
+│   ├── engine.py              # ProofEngine: Anytime Wave Voting, SSE stream + Guard 1
+│   ├── workspace.py           # DuckDB workspace lifecycle, rename, control-plane sync
 │   ├── ingest.py              # Non-destructive Excel/CSV/SQLite ingestion
 │   ├── traps.py               # 0-LLM data-trap detectors
-│   ├── sqlexec.py             # Read-only DuckDB execution & Guard 2 validator
+│   ├── sqlexec.py             # Read-only DuckDB execution, sqlglot AST guard & lineage
 │   ├── context.py             # Multi-turn follow-up question rewriter
 │   ├── contracts.py           # Shared response & proof data structures
 │   ├── llm.py                 # OpenAI-compatible HTTP client (+ optional vLLM)
@@ -109,18 +112,23 @@ FastAPI Backend (src/api.py — stateless)
 │   └── ...                    # hints, prompts, values, voting, fewshot, schema, scoring, utils
 ├── tests/                     # Pytest unit & API integration tests
 ├── web/
-│   ├── public/logo.svg        # Standalone SheetProof brand mark
+│   ├── index.html             # Vite SPA entry, fonts, FOUC-free theme init
+│   ├── vite.config.ts         # Vite 8 config + /api proxy to FastAPI
+│   ├── public/                # icon.svg favicon and standalone logo.svg
 │   └── src/
-│       ├── app/               # Next.js App Router pages, globals.css, icon.svg
+│       ├── main.tsx           # QueryClient, AdapterProvider, RouterProvider
+│       ├── router.tsx         # TanStack Router route definitions
+│       ├── globals.css        # Warm Parchment / Warm Espresso tokens & Tailwind v4
+│       ├── adapters/          # ExecutionAdapter interface + ServerExecutionAdapter
 │       ├── components/
-│       │   ├── layout/        # Shell, topbar, logo, motion provider
+│       │   ├── layout/        # Shell, nested sidebar threads, settings dialog, topbar, logo
 │       │   ├── home/          # Landing composer & ambient contours
 │       │   ├── audit/         # Data Traps, Rulebook viewer, Schema grid
-│       │   ├── ask/           # Q&A workbench, proof inspector, mini table, dictate
-│       │   ├── sql/           # SQL Playground, CodeMirror 6 editor, schema tree
-│       │   ├── shared/        # Evidence table, status badges, workspace dialogs
+│       │   ├── ask/           # Q&A workbench, SSE timeline, proof inspector, lineage, dictate
+│       │   ├── sql/           # SQL Playground, lazy CodeMirror 6 editor, schema tree
+│       │   ├── shared/        # Evidence table, InfoHint, status badges, workspace dialogs
 │       │   └── ui/            # shadcn/ui primitives (@base-ui/react)
-│       └── lib/               # API client, answer/trap formatters, CSV, tests
+│       └── lib/               # API client, SSE parser, Markdown/CSV export, queries, prefs, tests
 ├── Dockerfile                 # Lightweight CPU-only FastAPI + DuckDB image
 ├── dev.sh                     # Local dual-server launcher
 ├── pyproject.toml             # Python package manifest & extras ([web], [llm])
@@ -144,10 +152,9 @@ Hugging Face Spaces provides **2 vCPU and 16 GB RAM** on the free tier, comforta
 3. *(Note: Free-tier container storage is ephemeral — `/app/workspaces` resets when a Space restarts or rebuilds.)*
 
 ### 2. Frontend — Vercel (Hobby, Free)
-1. Import the repository on Vercel and set **Root Directory** to `web`.
+1. Import the repository on Vercel and set **Root Directory** to `web` (Vite static build outputting `dist/`).
 2. Configure environment variables:
-   - `BACKEND_URL=https://<your-backend-url>` (used by `/api/*` rewrite proxy).
-   - For Excel uploads larger than Vercel Hobby's **4.5 MB** proxy body limit, also set `NEXT_PUBLIC_API_BASE_URL=https://<your-backend-url>` and ensure the Vercel domain is listed in `SHEETPROOF_CORS_ORIGINS` on the backend.
+   - `VITE_API_BASE_URL=https://<your-backend-url>` for direct cross-origin API & SSE requests (ensure the Vercel domain is listed in `SHEETPROOF_CORS_ORIGINS` on the backend; `CORSMiddleware` exposes `X-Conversation-Id` for streamed threads).
 
 ---
 

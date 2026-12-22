@@ -27,7 +27,7 @@ export function RulebookViewer({
     }
   }
 
-  if (!rulebook || !rulebook.trim()) {
+  if (!rulebook?.trim()) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface px-6 py-12 text-center">
         <FileText

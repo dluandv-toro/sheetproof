@@ -13,13 +13,12 @@ import {
   FileCode2,
   Loader2,
   MessageSquareText,
-  MessagesSquare,
-  PanelRight,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
   Scale,
   Square,
   SquarePen,
-  Trash2,
   X,
 } from "lucide-react";
 import { motion } from "motion/react";
@@ -66,8 +65,10 @@ import {
 import { ApiError, StreamAbortedError } from "@/lib/api";
 import { formatDurationMs, formatNumber } from "@/lib/format";
 import { EDITORIAL_EASE, EDITORIAL_FAST, EDITORIAL_SPRING } from "@/lib/motion";
+import { useDefaultAskMode } from "@/lib/preferences";
 import {
   queryKeys,
+  useConversationMessagesQuery,
   useConversationsQuery,
   useWorkspaceDetailQuery,
 } from "@/lib/queries";
@@ -81,6 +82,7 @@ import { formatTrapCopy } from "@/lib/traps";
 import type {
   AskStreamEvent,
   ConversationMessage,
+  ConversationMessagesResponse,
   InferenceMode,
   ProofResponse,
   WorkspaceDetail,
@@ -199,18 +201,28 @@ function ChatAnswerPreview({
     }
     const visible = parsed.items.slice(0, 8);
     const remaining = parsed.items.length - visible.length;
+    const seen = new Map<string, number>();
+    const keyedItems = visible.map((item, pos) => {
+      const count = (seen.get(item) ?? 0) + 1;
+      seen.set(item, count);
+      return {
+        key: count === 1 ? item : `${item}#${count}`,
+        pos: pos + 1,
+        item,
+      };
+    });
     return (
       <div className="space-y-1.5 text-sm text-ink">
         <ol className="space-y-1">
-          {visible.map((item, idx) => (
+          {keyedItems.map((entry) => (
             <li
-              key={`${idx + 1}-${item.slice(0, 24)}`}
+              key={entry.key}
               className="flex items-baseline gap-2 leading-snug"
             >
               <span className="w-4 shrink-0 text-right font-mono text-xs text-ink-muted tabular-nums">
-                {idx + 1}.
+                {entry.pos}.
               </span>
-              <span className="min-w-0 break-words">{item}</span>
+              <span className="min-w-0 break-words">{entry.item}</span>
             </li>
           ))}
         </ol>
@@ -454,13 +466,24 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     mode?: InferenceMode;
     from?: string;
     c?: string;
+    new?: string;
   };
-  const { workspaces, openUpload, historyResetEvent } = useWorkspaceShell();
+  const {
+    workspaces,
+    openUpload,
+    historyResetEvent,
+    newChatEvent,
+    deletedConversationEvent,
+  } = useWorkspaceShell();
+  const { defaultMode } = useDefaultAskMode();
+  const userChangedModeRef = useRef(false);
   const baseId = useId();
   const isComposingRef = useRef(false);
   const didAutoAskRef = useRef(false);
   const didInitThreadRef = useRef(false);
-  const skipNextLoadConvIdRef = useRef<string | null>(null);
+  const hydratedKeyRef = useRef<string | null>(null);
+  const lastNewChatSeqRef = useRef(0);
+  const lastDeletedSeqRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const mobileChatScrollRef = useRef<HTMLDivElement | null>(null);
@@ -484,17 +507,28 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
 
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
-  >(search.c ?? null);
+  >(search.new === "1" ? null : (search.c ?? null));
   const [isDraftThread, setIsDraftThread] = useState(
-    Boolean(search.q && !search.c),
+    search.new === "1" || Boolean(search.q && !search.c),
   );
-  const [threadsOpen, setThreadsOpen] = useState(false);
+
+  const messagesQuery = useConversationMessagesQuery(activeConversationId, {
+    enabled: Boolean(activeConversationId) && !isDraftThread,
+  });
 
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [selectedTurnId, setSelectedTurnId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [dictateError, setDictateError] = useState<string | null>(null);
-  const [mode, setMode] = useState<InferenceMode>("fast");
+  const [mode, setMode] = useState<InferenceMode>(
+    search.mode === "thorough" ? "thorough" : "fast",
+  );
+
+  useEffect(() => {
+    if (!userChangedModeRef.current && !search.mode) {
+      setMode(defaultMode);
+    }
+  }, [defaultMode, search.mode]);
 
   const handleAskTranscript = useCallback(
     (text: string) => {
@@ -648,63 +682,85 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     };
   }, []);
 
-  const loadConversationMessages = useCallback(
-    async (convId: string) => {
-      try {
-        const res = await adapter.listMessages(convId);
-        const restored = messagesToTurns(res.messages, mode);
-        setTurns(restored);
-        setSelectedTurnId(restored[restored.length - 1]?.id ?? null);
-        if (restored.length > 0) {
-          requestAnimationFrame(() => scrollChatToBottom(false));
-        }
-      } catch {
-        setTurns([]);
-        setSelectedTurnId(null);
-      }
-    },
-    [adapter, mode, scrollChatToBottom],
-  );
-
-  // Initialize active thread on first load (skip if ?q= from Home auto-starts a fresh thread)
+  // Single source of truth for thread selection from URL (?new=1, ?c=, or default first thread)
   useEffect(() => {
+    if (search.new === "1") {
+      if (asking) abortControllerRef.current?.abort();
+      didInitThreadRef.current = true;
+      hydratedKeyRef.current = null;
+      setActiveConversationId(null);
+      setIsDraftThread(true);
+      setTurns([]);
+      setSelectedTurnId(null);
+      setProofPaneOpen(false);
+      setMobilePane("chat");
+      void navigate({
+        to: "/workspaces/$workspaceId/ask",
+        params: { workspaceId },
+        search: {},
+        replace: true,
+      });
+      return;
+    }
+
+    if (search.c) {
+      didInitThreadRef.current = true;
+      if (search.c !== activeConversationId) {
+        if (asking) abortControllerRef.current?.abort();
+        hydratedKeyRef.current = null;
+        setActiveConversationId(search.c);
+        setIsDraftThread(false);
+        setMobilePane("chat");
+      }
+      return;
+    }
+
     if (didInitThreadRef.current || convsQuery.isPending) return;
-    if (search.q && !search.c) {
+    if (search.q) {
       didInitThreadRef.current = true;
       return;
     }
-    const targetConvId = search.c ?? conversations[0]?.id ?? null;
     didInitThreadRef.current = true;
+    const targetConvId = conversations[0]?.id ?? null;
     if (!targetConvId) return;
-    if (skipNextLoadConvIdRef.current === targetConvId) {
-      skipNextLoadConvIdRef.current = null;
-      return;
-    }
+    hydratedKeyRef.current = null;
     setActiveConversationId(targetConvId);
     setIsDraftThread(false);
-    void loadConversationMessages(targetConvId);
   }, [
+    activeConversationId,
+    asking,
     conversations,
     convsQuery.isPending,
-    loadConversationMessages,
+    navigate,
     search.c,
+    search.new,
     search.q,
+    workspaceId,
   ]);
 
-  // Sync external URL ?c= changes without overwriting live streaming threads
+  // Hydrate turns from TanStack Query cache (single deduplicated GET /messages request)
   useEffect(() => {
-    if (!didInitThreadRef.current) return;
-    const urlConv = search.c ?? null;
-    if (!urlConv) return;
-    if (skipNextLoadConvIdRef.current === urlConv) {
-      skipNextLoadConvIdRef.current = null;
-      return;
+    if (asking || isDraftThread || !activeConversationId) return;
+    const data = messagesQuery.data;
+    if (!data || data.conversation.id !== activeConversationId) return;
+    const key = `${activeConversationId}:${messagesQuery.dataUpdatedAt}`;
+    if (hydratedKeyRef.current === key) return;
+    hydratedKeyRef.current = key;
+    const restored = messagesToTurns(data.messages, mode);
+    setTurns(restored);
+    setSelectedTurnId(restored[restored.length - 1]?.id ?? null);
+    if (restored.length > 0) {
+      requestAnimationFrame(() => scrollChatToBottom(false));
     }
-    if (urlConv === activeConversationId) return;
-    setActiveConversationId(urlConv);
-    setIsDraftThread(false);
-    void loadConversationMessages(urlConv);
-  }, [activeConversationId, loadConversationMessages, search.c]);
+  }, [
+    activeConversationId,
+    asking,
+    isDraftThread,
+    messagesQuery.data,
+    messagesQuery.dataUpdatedAt,
+    mode,
+    scrollChatToBottom,
+  ]);
 
   const suggestions = useMemo(
     () => (ws ? buildSuggestedQuestions(ws, 4) : []),
@@ -790,7 +846,12 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             activeWs.workspace_id,
           );
           targetConvId = created.id;
-          skipNextLoadConvIdRef.current = created.id;
+          // Seed fresh messages cache so switching activeConversationId triggers 0 redundant GETs
+          queryClient.setQueryData<ConversationMessagesResponse>(
+            queryKeys.messages(created.id),
+            { conversation: created, messages: [] },
+          );
+          hydratedKeyRef.current = null;
           setActiveConversationId(created.id);
           setIsDraftThread(false);
           void navigate({
@@ -898,7 +959,22 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             onConversationId: (convId) => {
               if (!targetConvId) {
                 targetConvId = convId;
-                skipNextLoadConvIdRef.current = convId;
+                queryClient.setQueryData<ConversationMessagesResponse>(
+                  queryKeys.messages(convId),
+                  (prev) =>
+                    prev ?? {
+                      conversation: {
+                        id: convId,
+                        workspace_id: activeWs.workspace_id,
+                        title: q.slice(0, 60),
+                        is_default: false,
+                        created_at: new Date().toISOString(),
+                        updated_at: new Date().toISOString(),
+                      },
+                      messages: [],
+                    },
+                );
+                hydratedKeyRef.current = null;
                 setActiveConversationId(convId);
                 setIsDraftThread(false);
                 void navigate({
@@ -917,6 +993,64 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           setTurns((prev) =>
             prev.map((t) => (t.id === turnId ? { ...t, response: resp } : t)),
           );
+          if (targetConvId) {
+            const nowIso = new Date().toISOString();
+            const convIdForCache = targetConvId;
+            queryClient.setQueryData<ConversationMessagesResponse>(
+              queryKeys.messages(convIdForCache),
+              (prev) => {
+                const baseConv = prev?.conversation ?? {
+                  id: convIdForCache,
+                  workspace_id: activeWs.workspace_id,
+                  title: q.slice(0, 60),
+                  is_default: false,
+                  created_at: nowIso,
+                  updated_at: nowIso,
+                };
+                const existing = prev?.messages ?? [];
+                const nextSeq = existing.length + 1;
+                const userMsg: ConversationMessage = {
+                  id: `${turnId}_u`,
+                  conversation_id: convIdForCache,
+                  workspace_id: activeWs.workspace_id,
+                  seq: nextSeq,
+                  role: "user",
+                  content: q,
+                  resolved_question: resp.resolved_question ?? null,
+                  mode: useMode,
+                  as_of_date: useDate,
+                  proof: null,
+                  created_at: nowIso,
+                };
+                const assistantMsg: ConversationMessage = {
+                  id: `${turnId}_a`,
+                  conversation_id: convIdForCache,
+                  workspace_id: activeWs.workspace_id,
+                  seq: nextSeq + 1,
+                  role: "assistant",
+                  content: "",
+                  resolved_question: resp.resolved_question ?? null,
+                  mode: useMode,
+                  as_of_date: useDate,
+                  proof: resp,
+                  created_at: nowIso,
+                };
+                return {
+                  conversation: {
+                    ...baseConv,
+                    title: baseConv.title?.trim() || q.slice(0, 60),
+                    message_count: nextSeq + 1,
+                    updated_at: nowIso,
+                  },
+                  messages: [...existing, userMsg, assistantMsg],
+                };
+              },
+            );
+            const updatedState = queryClient.getQueryState(
+              queryKeys.messages(convIdForCache),
+            );
+            hydratedKeyRef.current = `${convIdForCache}:${updatedState?.dataUpdatedAt ?? 0}`;
+          }
           setInspectorTab(resp.status === "abstain" ? "consensus" : "proof");
           setLiveStatus(
             resp.status === "answered"
@@ -983,7 +1117,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     if (!ws || didAutoAskRef.current) return;
     const rawQ = search.q;
     const isFromHome = search.from === "home";
-    if (!rawQ || !rawQ.trim()) return;
+    if (!rawQ?.trim()) return;
     didAutoAskRef.current = true;
     didInitThreadRef.current = true;
     if (isFromHome) setFromHomeTransition(true);
@@ -1031,13 +1165,13 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
 
   const handleNewChat = useCallback(() => {
     if (asking) abortControllerRef.current?.abort();
+    hydratedKeyRef.current = null;
     setActiveConversationId(null);
     setIsDraftThread(true);
     setTurns([]);
     setSelectedTurnId(null);
     setProofPaneOpen(false);
     setMobilePane("chat");
-    setThreadsOpen(false);
     void navigate({
       to: "/workspaces/$workspaceId/ask",
       params: { workspaceId },
@@ -1047,42 +1181,36 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     setLiveStatus("Started a new thread.");
   }, [asking, navigate, workspaceId]);
 
-  const handleSwitchThread = useCallback(
-    async (convId: string) => {
-      if (asking) abortControllerRef.current?.abort();
-      setThreadsOpen(false);
-      setActiveConversationId(convId);
-      setIsDraftThread(false);
-      setMobilePane("chat");
-      skipNextLoadConvIdRef.current = convId;
-      void navigate({
-        to: "/workspaces/$workspaceId/ask",
-        params: { workspaceId },
-        search: { c: convId },
-        replace: true,
-      });
-      await loadConversationMessages(convId);
-    },
-    [asking, loadConversationMessages, navigate, workspaceId],
-  );
+  useEffect(() => {
+    if (
+      !newChatEvent ||
+      newChatEvent.workspaceId !== workspaceId ||
+      newChatEvent.seq === lastNewChatSeqRef.current
+    ) {
+      return;
+    }
+    lastNewChatSeqRef.current = newChatEvent.seq;
+    handleNewChat();
+  }, [handleNewChat, newChatEvent, workspaceId]);
 
-  const handleDeleteThread = useCallback(
-    async (convId: string) => {
-      try {
-        if (activeConversationId === convId) {
-          handleNewChat();
-        }
-        await adapter.deleteConversation(convId);
-        await queryClient.invalidateQueries({
-          queryKey: queryKeys.conversations(workspaceId),
-        });
-        setLiveStatus("Deleted conversation thread.");
-      } catch {
-        setLiveStatus("Failed to delete conversation thread.");
-      }
-    },
-    [activeConversationId, adapter, handleNewChat, queryClient, workspaceId],
-  );
+  useEffect(() => {
+    if (
+      !deletedConversationEvent ||
+      deletedConversationEvent.workspaceId !== workspaceId ||
+      deletedConversationEvent.seq === lastDeletedSeqRef.current
+    ) {
+      return;
+    }
+    lastDeletedSeqRef.current = deletedConversationEvent.seq;
+    if (deletedConversationEvent.conversationId === activeConversationId) {
+      handleNewChat();
+    }
+  }, [
+    activeConversationId,
+    deletedConversationEvent,
+    handleNewChat,
+    workspaceId,
+  ]);
 
   useEffect(() => {
     if (!historyResetEvent || historyResetEvent.workspaceId !== workspaceId) {
@@ -1109,97 +1237,6 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
 
   const panelToggleButton = (
     <div className="flex items-center gap-1.5">
-      <Popover open={threadsOpen} onOpenChange={setThreadsOpen}>
-        <PopoverTrigger
-          render={
-            <button
-              type="button"
-              aria-label="Conversation threads"
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs text-ink-muted whitespace-nowrap transition-colors hover:bg-recessed/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          }
-        >
-          <MessagesSquare
-            className="size-3.5"
-            strokeWidth={1.7}
-            aria-hidden="true"
-          />
-          <span className="hidden sm:inline">Threads</span>
-          {conversations.length > 0 && (
-            <span className="font-mono text-[10px] text-ink-muted tabular-nums">
-              {conversations.length}
-            </span>
-          )}
-        </PopoverTrigger>
-        <PopoverContent
-          side="bottom"
-          align="end"
-          sideOffset={6}
-          className="w-72 p-1.5"
-        >
-          <div className="flex items-center justify-between border-b border-subtle-border px-2 pb-1.5">
-            <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-              Threads
-            </span>
-            <button
-              type="button"
-              onClick={handleNewChat}
-              className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-accent hover:bg-recessed"
-            >
-              <SquarePen className="size-3" aria-hidden="true" />
-              New
-            </button>
-          </div>
-          {conversations.length === 0 ? (
-            <p className="px-2 py-4 text-center text-xs text-ink-muted">
-              No saved threads yet.
-            </p>
-          ) : (
-            <ul className="chat-scrollbar mt-1 max-h-64 space-y-0.5 overflow-y-auto">
-              {conversations.map((conv) => {
-                const isActive = conv.id === activeConversationId;
-                const turnCount = Math.floor((conv.message_count ?? 0) / 2);
-                const title =
-                  conv.title?.trim() ||
-                  (conv.is_default ? "Default thread" : "Untitled thread");
-                return (
-                  <li
-                    key={conv.id}
-                    className={`group flex items-center justify-between gap-1 rounded-md px-2 py-1.5 transition-colors ${
-                      isActive ? "bg-recessed text-ink" : "hover:bg-recessed/55"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => void handleSwitchThread(conv.id)}
-                      className="min-w-0 flex-1 cursor-pointer text-left"
-                    >
-                      <p className="truncate text-xs font-medium text-ink">
-                        {title}
-                      </p>
-                      <p className="font-mono text-[10px] text-ink-muted tabular-nums">
-                        {turnCount} {turnCount === 1 ? "turn" : "turns"}
-                      </p>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete thread ${title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleDeleteThread(conv.id);
-                      }}
-                      className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink-muted opacity-60 transition-opacity hover:bg-surface hover:text-danger group-hover:opacity-100"
-                    >
-                      <Trash2 className="size-3" aria-hidden="true" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </PopoverContent>
-      </Popover>
-
       {(turns.length > 0 || activeConversationId !== null) && (
         <button
           type="button"
@@ -1230,7 +1267,19 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             />
           }
         >
-          <PanelRight className="size-4" strokeWidth={1.7} aria-hidden="true" />
+          {proofPaneOpen ? (
+            <PanelRightClose
+              className="size-4"
+              strokeWidth={1.65}
+              aria-hidden="true"
+            />
+          ) : (
+            <PanelRightOpen
+              className="size-4"
+              strokeWidth={1.65}
+              aria-hidden="true"
+            />
+          )}
         </TooltipTrigger>
         <TooltipContent side="bottom">
           {proofPaneOpen ? "Hide proof pane" : "Show proof pane"}
@@ -1641,7 +1690,10 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                         key={m}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => setMode(m)}
+                        onClick={() => {
+                          userChangedModeRef.current = true;
+                          setMode(m);
+                        }}
                         className={`relative cursor-pointer rounded-full px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
                           active ? "text-ink" : "text-ink-muted hover:text-ink"
                         }`}
