@@ -141,7 +141,7 @@ def compact_schema_text(meta: dict, max_chars: int = 24000, max_distinct: int = 
         t_name = quote(t["name"])
         rows = t.get("rows", 0)
         cols_summary = ", ".join(f"{quote(c[0])} {c[1]}" for c in t.get("columns", []))
-        entry = (f"TABLE {t_name} ({cols_summary})  -- {rows} rows" if i >= 3 
+        entry = (f"TABLE {t_name} ({cols_summary})  -- {rows} rows" if i >= 3
                  else "\n".join(render_table_schema(t, sample_limit=0, show_samples=False, max_val_len=30)))
         # Reserve room for potential omission note
         if cur_len + len(entry) + 150 <= max_chars:

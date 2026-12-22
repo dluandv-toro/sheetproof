@@ -50,7 +50,7 @@ class Bank:
             s = sum(c * g[x] * self.idf[x] ** 2 for x, c in f.items() if x in g) / (nq * self.norm[i] or 1.0)
             scored.append((s, i))
         out, seen = [], set()
-        for s, i in sorted(scored, reverse=True):
+        for _s, i in sorted(scored, reverse=True):
             sk = skeleton(self.rows[i]["sql"])
             if sk not in seen:
                 seen.add(sk)

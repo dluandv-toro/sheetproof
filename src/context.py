@@ -4,7 +4,8 @@ from __future__ import annotations
 import inspect
 import re
 import unicodedata
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from .llm import OpenAICompatEngine
 
@@ -283,10 +284,12 @@ def summarize_history_turns(
     for turn in history:
         if not isinstance(turn, dict):
             continue
-        resp = turn.get("response") if isinstance(turn.get("response"), dict) else {}
+        raw_resp = turn.get("response")
+        resp: dict[str, Any] = raw_resp if isinstance(raw_resp, dict) else {}
         status = str(resp.get("status") or turn.get("status") or "").strip().lower()
 
-        winning = resp.get("winning_proof") if isinstance(resp.get("winning_proof"), dict) else {}
+        raw_winning = resp.get("winning_proof")
+        winning: dict[str, Any] = raw_winning if isinstance(raw_winning, dict) else {}
         sql_raw = str(winning.get("sql") or turn.get("sql") or "").strip()
         sql_short = _truncate(sql_raw, 350) if sql_raw else ""
 

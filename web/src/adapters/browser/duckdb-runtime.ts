@@ -210,33 +210,35 @@ async function openWorkspaceDbUnlocked(
   if (mode === "opfs") {
     try {
       const root = await navigator.storage.getDirectory();
-      const fileHandle = await root.getFileHandle(fname, { create: true });
-      await db.dropFile(fname).catch(() => undefined);
-      await db.registerFileHandle(
-        fname,
-        fileHandle,
-        duckdb.DuckDBDataProtocol.BROWSER_FSACCESS,
-        true,
-      );
+      if (forceReset) {
+        // Release any open OPFS handle before replacing an existing database file.
+        await db.open({ path: ":memory:" }).catch(() => undefined);
+        await db.dropFiles().catch(() => undefined);
+        await root.removeEntry(fname).catch(() => undefined);
+        await root.removeEntry(`${fname}.wal`).catch(() => undefined);
+      } else {
+        // Remove empty 0-byte OPFS files left behind by interrupted opens.
+        try {
+          const existing = await root.getFileHandle(fname, { create: false });
+          const file = await existing.getFile();
+          if (file.size === 0) {
+            await root.removeEntry(fname).catch(() => undefined);
+          }
+        } catch {
+          // File does not exist yet — DuckDB-Wasm will initialize it on open.
+        }
+      }
       await db.open({
-        path: fname,
+        path: `opfs://${fname}`,
         accessMode: duckdb.DuckDBAccessMode.READ_WRITE,
+        opfs: { fileHandling: "auto" },
       });
       openWorkspaceId = workspaceId;
       return { usedOpfs: true };
     } catch {
-      // Fallback: try direct opfs:// protocol before falling back to :memory:
-      try {
-        await db.open({
-          path: `opfs://${fname}`,
-          accessMode: duckdb.DuckDBAccessMode.READ_WRITE,
-          opfs: { fileHandling: "auto" },
-        });
-        openWorkspaceId = workspaceId;
-        return { usedOpfs: true };
-      } catch {
-        storageMode = "memory-idb";
-      }
+      await db.dropFiles().catch(() => undefined);
+      await db.reset().catch(() => undefined);
+      storageMode = "memory-idb";
     }
   }
   await db.open({ path: ":memory:" });
@@ -341,6 +343,7 @@ export async function ingestWorkspaceFilesInDuckDb(
       if (usedOpfs) {
         await conn.query("CHECKPOINT").catch(() => undefined);
         await conn.query("FORCE CHECKPOINT").catch(() => undefined);
+        await db.flushFiles().catch(() => undefined);
       }
       return { ...scanned, usedOpfs };
     } finally {
@@ -374,6 +377,7 @@ async function ensureWorkspaceHydratedUnlocked(
     if (usedOpfs) {
       await conn.query("CHECKPOINT").catch(() => undefined);
       await conn.query("FORCE CHECKPOINT").catch(() => undefined);
+      await db.flushFiles().catch(() => undefined);
     }
   }
   return conn;

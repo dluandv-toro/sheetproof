@@ -1,8 +1,6 @@
 """Unit tests for date/period hints and question-shape grain hints."""
-from datetime import date, timedelta
 
 from src.hints import date_anchors, grain_hints, period_hints
-
 
 # ---------------------------------------------------------------------------
 # date_anchors
@@ -182,7 +180,7 @@ def test_hints_installment_and_khach_tra_warnings():
 
 
 def test_v7_period_and_grain_hints_and_vay_particle():
-    from src.hints import period_hints, grain_hints
+    from src.hints import grain_hints, period_hints
     from src.prompts import chat, repair_hint
 
     # Relative period bounds (today / bua nay / hom qua / this month vs same days last month)
@@ -213,7 +211,7 @@ def test_v7_period_and_grain_hints_and_vay_particle():
 
 
 def test_v8_generalized_hints_periods_and_slang():
-    from src.hints import period_hints, grain_hints
+    from src.hints import grain_hints, period_hints
     from src.prompts import chat
 
     # Explicit month compared with "tháng trước" must anchor to month before M/YYYY, not as_of_date - 1 month

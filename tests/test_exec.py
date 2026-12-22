@@ -1,5 +1,4 @@
 """Unit tests for consensus voting, answer formatting, and selective abstain logic."""
-import json
 import pytest
 from src.voting import answer_key, decide, final_answer, vote
 
@@ -44,7 +43,6 @@ def test_decide_boolean_false_is_not_treated_as_zero():
 
 
 def test_sql_denylist_blocks_file_reading():
-    from src.sqlexec import parse
     # Test that dangerous file reading functions are detected and rejected by execute check
     import re
     DENYLIST = r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|detach|install|load|pragma|export|import|read_csv|read_parquet|read_json|read_blob|parquet_scan|scan_csv|glob)\b"
@@ -113,6 +111,7 @@ def test_to_answer_rejects_empty_and_null_tables():
 
 def test_debts_draft_unclosed_think_uses_non_prefill_followup():
     from types import SimpleNamespace
+
     import duckdb
     from src import debts
 
@@ -226,8 +225,9 @@ def test_repair_hint_covers_canonical_views_and_null_exclusions():
 
 
 def test_debts_build_canonicalizes_customer_name_and_repair_disallows_none():
-    import duckdb
     from types import SimpleNamespace
+
+    import duckdb
     from src import debts
 
     db = duckdb.connect()

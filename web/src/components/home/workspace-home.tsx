@@ -480,6 +480,14 @@ export function WorkspaceHome() {
     }
   }
 
+  const prevModeRef = useRef(adapter.mode);
+  useEffect(() => {
+    if (prevModeRef.current !== adapter.mode) {
+      prevModeRef.current = adapter.mode;
+      setSelectedWs("");
+    }
+  }, [adapter.mode]);
+
   useEffect(() => {
     if (workspaces.length === 0) {
       setSelectedWs("");
@@ -491,7 +499,12 @@ export function WorkspaceHome() {
     }
   }, [selectedWs, workspaces]);
 
-  const activeWsId = selectedWs || workspaces[0]?.workspace_id || "";
+  const activeWsId = useMemo(() => {
+    if (selectedWs && workspaces.some((w) => w.workspace_id === selectedWs)) {
+      return selectedWs;
+    }
+    return workspaces[0]?.workspace_id ?? "";
+  }, [selectedWs, workspaces]);
 
   const handleHomeTranscript = useCallback((text: string) => {
     setDictateError(null);

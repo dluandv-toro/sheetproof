@@ -16,7 +16,6 @@ import pandas as pd
 from .schema import compact_schema_text
 from .utils import ckey, norm, quote
 
-
 HEADER_KEYS = (
     "stt", "ma", "ten", "ngay", "thoi_gian", "gio", "so_luong", "sl", "don_gia", "gia",
     "thanh_tien", "tien", "so_hoa_don", "trang_thai", "khach", "khach_hang", "hoa_don",

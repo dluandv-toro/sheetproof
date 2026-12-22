@@ -5,10 +5,12 @@ import re
 import threading
 import time
 from datetime import date, datetime
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 import sqlglot
-from sqlglot import errors as sqlglot_errors, exp
+from sqlglot import errors as sqlglot_errors
+from sqlglot import exp
 
 from .contracts import TrapWarning
 from .hints import DEBT_WORDS, GROSS_PROFIT, NET_PROFIT, PERCENT_CUE
@@ -135,7 +137,7 @@ def _is_forbidden_function_name(name: str) -> bool:
     return False
 
 
-def _candidate_func_names(node: exp.Expression) -> list[str]:
+def _candidate_func_names(node: Any) -> list[str]:
     names: list[str] = []
     if isinstance(node, exp.Anonymous):
         if isinstance(node.name, str) and node.name:
@@ -179,7 +181,7 @@ def cell(v):
     return v
 
 
-def run_sql(db, sql, timeout=20):
+def run_sql(db, sql, timeout: float = 20):
     done = threading.Event()
     timed_out = False
 
@@ -486,7 +488,7 @@ def _fix_table_series_aliases(sql):
     return "".join(out)
 
 
-def execute(db, text, question="", trace=None, *, timeout=20):
+def execute(db, text, question="", trace=None, *, timeout: float = 20):
     kind, sql = parse(text)
     if trace is not None:
         trace["type"] = kind
@@ -522,11 +524,11 @@ def execute(db, text, question="", trace=None, *, timeout=20):
         trace["total_rows_returned"] = len(rows)
         trace["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
     ans = to_answer(kind, names, rows)
-    if kind == "list" and len(ans) == 1 and isinstance(ans[0], str) and question.strip() and not re.search(r"(?i)\b(liệt kê|những|các|top|danh sách)\b", question):
+    if kind == "list" and isinstance(ans, list) and len(ans) == 1 and isinstance(ans[0], str) and question.strip() and not re.search(r"(?i)\b(liệt kê|những|các|top|danh sách)\b", question):
         kind, ans = "string", ans[0]
-    if kind == "string" and (m := re.fullmatch(r"(?i)\s*th[aá]ng\s*(\d{1,2})\s*[/-]\s*(\d{4})\s*", ans)) and 1 <= int(m[1]) <= 12:
+    if kind == "string" and isinstance(ans, str) and (m := re.fullmatch(r"(?i)\s*th[aá]ng\s*(\d{1,2})\s*[/-]\s*(\d{4})\s*", ans)) and 1 <= int(m[1]) <= 12:
         ans = f"{m[2]}-{int(m[1]):02d}"
-    if kind == "string" and re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", ans):
+    if kind == "string" and isinstance(ans, str) and re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", ans):
         kind = "date"
     if kind == "number" and isinstance(ans, (int, float)) and ans < 0 and is_gross:
         raise ValueError(f"gross profit {ans} < 0 is implausible: cost on sale line is for ONE SALE UNIT, so multiply it "

@@ -6,8 +6,8 @@ import textwrap
 
 import duckdb
 import pytest
-
-from src import contracts, engine as proof_engine, hints, llm, sqlexec, values, workspace
+from src import contracts, hints, llm, sqlexec, values, workspace
+from src import engine as proof_engine
 
 
 def _write_csv(path, text: str) -> None:

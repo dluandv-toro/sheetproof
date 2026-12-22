@@ -4,9 +4,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
-
 from src.scoring import answers_match, evaluate
-
 
 # ---------------------------------------------------------------------------
 # answers_match

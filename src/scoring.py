@@ -21,12 +21,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import re
 import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
-
 
 # ---------------------------------------------------------------------------
 # Answer normalisation (mirrors voting.answer_key logic)

@@ -25,7 +25,6 @@ def _create_legacy_disk_workspace(root, ws_id: str) -> None:
     mgr = WorkspaceManager(root / "workspaces")
     with mgr.create(ws_id, [src_dir], rulebook_text="# Legacy Rulebook\n", build_views=False):
         pass
-    app_db = root / "workspaces" / "app.db"
     for suffix in ("", "-wal", "-shm"):
         p = root / "workspaces" / f"app.db{suffix}"
         if p.exists():

@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   backend:
-    name: Backend (pytest)
+    name: Backend (ruff, pyright, pytest-cov)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +19,9 @@ jobs:
           enable-cache: true
       - run: uv python install
       - run: uv sync --locked --extra web
-      - run: uv run pytest -v tests/
+      - run: uv run ruff check src/ tests/ scripts/
+      - run: uv run pyright
+      - run: uv run pytest -v --cov=src --cov-report=term-missing --cov-fail-under=82 tests/
 
   frontend:
     name: Frontend (test, lint, typecheck, build)
@@ -43,9 +45,66 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
 
+  e2e:
+    name: E2E (Playwright Browser Wasm)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-e2e-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+          retention-days: 7
+
   docker:
-    name: Docker (CPU image build)
+    name: Docker (CPU image build & health smoke)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t sheetproof-api:ci .
+      - run: |
+          docker run -d --name sheetproof-ci -p 127.0.0.1:8000:8000 sheetproof-api:ci
+          ok=0
+          for i in $(seq 1 15); do
+            if curl -sf http://127.0.0.1:8000/api/health | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("status")=="ok", d'; then
+              ok=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "Container failed health smoke check"
+            exit 1
+          fi
+      - if: failure()
+        run: docker logs sheetproof-ci || true
+      - if: always()
+        run: docker rm -f sheetproof-ci || true
+
+  dependency-review:
+    name: Supply-Chain (dependency-review)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
