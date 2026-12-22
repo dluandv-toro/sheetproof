@@ -1,11 +1,9 @@
 """Unit tests for few-shot retrieval (IDF cosine similarity)."""
 import json
-import math
 import tempfile
 from pathlib import Path
 
 from src.fewshot import Bank, block, feats, skeleton
-
 
 # ---------------------------------------------------------------------------
 # Minimal bank fixture
@@ -92,6 +90,7 @@ def test_feats_digit_masking():
 def test_assets_fewshot_bank_canonical_and_shop_coverage():
     import json
     from pathlib import Path
+
     from src import fewshot
 
     bank_path = Path(__file__).resolve().parent.parent / "assets" / "fewshot_bank.jsonl"

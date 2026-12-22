@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.coverage
+.coverage.*
 
 # Virtual environments
 .env
@@ -17,6 +19,7 @@ train/
 result/
 runs/
 /workspaces/
+/backups/
 *.jsonl
 !assets/*.jsonl
 *.sqlite
@@ -53,3 +56,5 @@ web/.next/
 web/out/
 web/tsconfig.tsbuildinfo
 web/next-env.d.ts
+web/playwright-report/
+web/test-results/

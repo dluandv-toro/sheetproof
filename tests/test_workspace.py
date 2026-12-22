@@ -5,7 +5,6 @@ import json
 import textwrap
 
 import pytest
-
 from src import llm, workspace
 
 
@@ -187,7 +186,7 @@ def test_workspace_readonly_sandbox_blocks_dangerous_sql(tmp_path):
             "CREATE TABLE evil(a INT)",
             "SELECT * FROM read_csv('/etc/hosts')",
         ]:
-            with pytest.raises(Exception):
+            with pytest.raises(Exception):  # noqa: B017
                 ws.db.execute(q)
 
         # Benign SELECT containing string literals 'Set trà sữa' / 'Update ghi chú' must PASS

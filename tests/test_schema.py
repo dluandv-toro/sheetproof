@@ -1,5 +1,4 @@
 """Unit tests for schema profiling and intelligent pruning (solving dev_006 context overflow)."""
-import pytest
 from src.schema import compact_schema_text, is_system_or_empty_table, table_priority_score
 
 

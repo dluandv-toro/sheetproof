@@ -6,8 +6,8 @@ import textwrap
 import threading
 
 from fastapi.testclient import TestClient
-
-from src import api, contracts, engine as proof_engine, llm
+from src import api, contracts, llm
+from src import engine as proof_engine
 from src.workspace import WorkspaceManager
 
 SAMPLE_ORDERS_CSV = textwrap.dedent(

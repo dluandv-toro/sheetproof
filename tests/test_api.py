@@ -4,7 +4,6 @@ from __future__ import annotations
 import textwrap
 
 from fastapi.testclient import TestClient
-
 from src import api, llm
 from src.workspace import WorkspaceManager
 
@@ -861,3 +860,117 @@ def test_cors_exposes_conversation_id_header(tmp_path):
     assert resp.headers.get("access-control-allow-origin") == "https://app.example.com"
     exposed = [h.strip().lower() for h in resp.headers.get("access-control-expose-headers", "").split(",")]
     assert "x-conversation-id" in exposed
+
+
+def test_optional_bearer_auth_disabled_by_default(tmp_path):
+    app = api.create_app(
+        settings=_make_settings(tmp_path),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_auth_off"),
+    )
+    client = TestClient(app)
+    h = client.get("/api/health")
+    assert h.status_code == 200
+    assert h.json()["auth_required"] is False
+    assert client.get("/api/workspaces").status_code == 200
+
+
+def test_optional_bearer_auth_with_cors_and_preflight(tmp_path):
+    token = "sp-test-token-123456"
+    origin = "https://app.example.com"
+    app = api.create_app(
+        settings=_make_settings(
+            tmp_path,
+            sheetproof_api_token=token,
+            sheetproof_cors_origins=origin,
+        ),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_auth_on"),
+    )
+    client = TestClient(app)
+
+    # Health check is exempt and reports auth_required=True
+    r_health = client.get("/api/health", headers={"Origin": origin})
+    assert r_health.status_code == 200
+    assert r_health.json()["auth_required"] is True
+    assert r_health.headers.get("access-control-allow-origin") == origin
+
+    # CORS preflight OPTIONS passes without Authorization
+    r_opt = client.options(
+        "/api/workspaces",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "Authorization",
+        },
+    )
+    assert r_opt.status_code == 200
+    assert r_opt.headers.get("access-control-allow-origin") == origin
+
+    # Missing or wrong token returns 401 AND keeps CORS headers for browsers
+    r_missing = client.get("/api/workspaces", headers={"Origin": origin})
+    assert r_missing.status_code == 401
+    assert r_missing.headers.get("www-authenticate") == "Bearer"
+    assert r_missing.headers.get("access-control-allow-origin") == origin
+
+    r_wrong = client.get(
+        "/api/workspaces",
+        headers={"Origin": origin, "Authorization": "Bearer wrong-token"},
+    )
+    assert r_wrong.status_code == 401
+    assert r_wrong.headers.get("access-control-allow-origin") == origin
+
+    # Valid Bearer token succeeds
+    r_ok = client.get(
+        "/api/workspaces",
+        headers={"Origin": origin, "Authorization": f"Bearer {token}"},
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.headers.get("access-control-allow-origin") == origin
+
+
+def test_structured_logging_and_secret_masking(tmp_path, caplog):
+    import json as _json
+    import logging
+
+    from src.llm import LLMError
+
+    secret = "AIzaSySecretTestKeyForMasking123456"
+
+    class _BoomEngine:
+        def params(self, **kwargs):
+            return kwargs
+
+        def chat(self, *args, **kwargs):
+            raise LLMError(f"upstream rejected key {secret} and sk-abcdefghijklmnopqrstuvwxyz")
+
+    app = api.create_app(
+        settings=_make_settings(
+            tmp_path,
+            openai_base_url="http://mock.local/v1",
+            openai_api_key=secret,
+            model_name="mock-model",
+        ),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_logs"),
+        engine=_BoomEngine(),
+    )
+    client = TestClient(app)
+
+    with caplog.at_level(logging.INFO, logger="sheetproof.api"):
+        assert _upload_sample(client, workspace_id="log_ws").status_code == 201
+        r_ask = client.post("/api/workspaces/log_ws/ask", json={"question": "Doanh thu?"})
+        assert r_ask.status_code == 502
+
+    joined = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert secret not in joined
+    assert "sk-abcdefghijklmnopqrstuvwxyz" not in joined
+    assert "***" in joined
+
+    http_events = []
+    for rec in caplog.records:
+        try:
+            obj = _json.loads(rec.getMessage())
+        except ValueError:
+            continue
+        if obj.get("event") == "http_request":
+            http_events.append(obj)
+    assert any(e["method"] == "GET" or e["path"] == "/api/workspaces/log_ws/ask" for e in http_events)
+    assert all({"method", "path", "status", "elapsed_ms"} <= set(e.keys()) for e in http_events)

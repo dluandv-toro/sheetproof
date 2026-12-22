@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import duckdb
-import pandas as pd
 import pytest
-
 from src import ingest, traps, views
 
 
@@ -163,7 +161,7 @@ def test_scan_raw_traps_dirty_workbook_detects_all_trap_codes(tmp_path):
             unit1 = "lon" if i % 3 else "thùng"
             amt1 = 20000 if unit1 == "lon" else 480000
             rows.append(f"{oid},{dt},Bia Lager,{unit1},{qty1},{amt1},{ship},Hoàn thành")
-            rows.append(f",,Nước ngọt,lon,2,20000,,")
+            rows.append(",,Nước ngọt,lon,2,20000,,")
         else:
             # Ambiguous status & negative amount + voucher + inline add-on + combo
             rows.append(f"{oid},{dt},Cà phê sữa + Trân châu (7.000đ),ly,1,39000,{ship},Đang giao")

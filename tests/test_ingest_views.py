@@ -1,11 +1,11 @@
 """Unit tests for ingest status classification and canonical view helpers."""
 import threading
+
 import duckdb
 import pandas as pd
 import pytest
-
-from src.ingest import CANCELLED, RETURNED, STATUS_COL, canon_spellings, ckey, cleanup_db, norm, prepare, sandbox_db
 from src import views
+from src.ingest import canon_spellings, cleanup_db, prepare, sandbox_db
 
 
 def test_ingest_status_returned_excludes_kiem_tra_lai():
@@ -354,6 +354,7 @@ def test_views_build_zero_rows_raises_value_error_not_type_error():
 
 def test_views_build_splits_inline_topping_and_canonicalizes():
     import datetime as dt
+
     import duckdb
     from src import views
 
@@ -431,6 +432,7 @@ def test_views_build_splits_inline_topping_and_canonicalizes():
 
 def test_views_catalog_test_catches_literal_coalesce_and_missing_or_join():
     import datetime as dt
+
     import duckdb
     from src import views
 
@@ -503,6 +505,7 @@ def test_views_catalog_test_catches_literal_coalesce_and_missing_or_join():
 
 def test_views_and_debts_dedup_cache_and_timed_run_cleanup(monkeypatch):
     import datetime as dt
+
     import duckdb
     import pytest
     from src import debts, views
@@ -700,6 +703,7 @@ def test_unit_coalesce_unit_test_and_hide_raw():
 
 def test_fix_cast_as_order_id_no_backtracking():
     import time
+
     from src import debts
 
     rewritten = debts._fix_cast_as_order_id(
@@ -723,6 +727,7 @@ def test_fix_cast_as_order_id_no_backtracking():
 
 def test_debts_timed_run_interrupts_multi_statement_and_swallowed_exceptions():
     import time
+
     import duckdb
     import pytest
     from src import debts

@@ -1,0 +1,101 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("Browser Wasm Local-First Engine", () => {
+  test("loads demo ledger, detects 4 traps, executes Vietnamese SQL, enforces Guard 2, and persists across reload", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+
+    page.on("console", (msg) => {
+      if (msg.type() === "error") {
+        consoleErrors.push(msg.text());
+      }
+    });
+    page.on("pageerror", (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/css",
+        body: "",
+      }),
+    );
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem("sheetproof:engine-mode", "browser");
+    });
+
+    // 1. Open home and load 100% synthetic demo retail ledger
+    await page.goto("/");
+    const loadDemoBtn = page.getByRole("button", {
+      name: /Load Demo Retail Ledger/i,
+    });
+    await expect(loadDemoBtn).toBeVisible();
+    await loadDemoBtn.click();
+
+    await page.waitForURL("**/workspaces/demo_retail**");
+    await expect(
+      page
+        .getByRole("heading", { name: /demo_retail/i })
+        .or(page.getByText("STATUS_FINGERPRINTS")),
+    ).toBeVisible();
+
+    // 2. Verify all 4 Data Traps are surfaced on the Audit screen
+    for (const trapCode of [
+      "STATUS_FINGERPRINTS",
+      "MIXED_UNIT_PRICE_SPREAD",
+      "DUPLICATE_EXPORT_ROWS",
+      "EXCLUDED_SUMMARY_ROWS",
+    ]) {
+      await expect(page.getByText(trapCode).first()).toBeVisible();
+    }
+    await expect(page.getByText("đã xong").first()).toBeVisible();
+    await expect(page.getByText("Hoàn thành").first()).toBeVisible();
+
+    // 3. Navigate to SQL Playground
+    await page.goto("/workspaces/demo_retail/sql");
+    const editor = page.locator(".cm-content");
+    await expect(editor).toBeVisible();
+
+    const runBtn = page.getByRole("button", { name: /Run/i });
+    const replaceEditorSql = async (sql: string) => {
+      await editor.click();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.insertText(sql);
+      await runBtn.click();
+    };
+
+    // 4. Run accent-insensitive Vietnamese DuckDB query
+    await replaceEditorSql(
+      `SELECT replace(strip_accents(lower("Trạng thái")), 'đ', 'd') AS st, COUNT(*) AS n FROM sales GROUP BY 1 ORDER BY 2 DESC`,
+    );
+    await expect(page.getByText("hoan thanh").first()).toBeVisible();
+    await expect(page.getByText("da xong").first()).toBeVisible();
+
+    // 5. Verify Guard 2 blocks local file scans
+    await replaceEditorSql("SELECT * FROM '/etc/hosts'");
+    await expect(
+      page.getByText(/Blocked by read-only sandbox \(Guard 2/i).first(),
+    ).toBeVisible();
+
+    // 6. Hard reload and confirm OPFS / IndexedDB persistence (3,370 clean rows)
+    await page.reload();
+    await expect(editor).toBeVisible();
+    await replaceEditorSql("SELECT COUNT(*) AS n FROM sales");
+    await expect(
+      page.getByRole("cell", { name: /3,370|3370/ }).first(),
+    ).toBeVisible();
+
+    expect(
+      consoleErrors,
+      `Unexpected console errors: ${consoleErrors.join(" | ")}`,
+    ).toEqual([]);
+    expect(
+      pageErrors,
+      `Unexpected page errors: ${pageErrors.join(" | ")}`,
+    ).toEqual([]);
+  });
+});

@@ -3,11 +3,16 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
 import json
+import logging
+import re
 import tempfile
 import threading
+import time
 import uuid
-from datetime import date, datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -49,6 +54,18 @@ _AUDIO_MIME_ALIASES: dict[str, str] = {
     "audio/mp3": "audio/mpeg",
 }
 _CHUNK_SIZE = 65536
+_SECRET_TOKEN_RE = re.compile(r"\b(?:AIza[0-9A-Za-z_-]{16,}|sk-[0-9A-Za-z_-]{16,})\b")
+logger = logging.getLogger("sheetproof.api")
+
+
+def _mask_secrets(text: str, secrets: Iterable[str] = ()) -> str:
+    """Redact configured secrets and common provider API key shapes from log strings."""
+    masked = str(text or "")
+    for secret in secrets:
+        cleaned = (secret or "").strip()
+        if cleaned:
+            masked = masked.replace(cleaned, "***")
+    return _SECRET_TOKEN_RE.sub("***", masked)
 
 
 class SheetProofSettings(BaseSettings):
@@ -73,6 +90,7 @@ class SheetProofSettings(BaseSettings):
     sheetproof_max_audio_bytes: int | None = None
     sheetproof_max_files_per_upload: int = 20
     sheetproof_cors_origins: str = "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173"
+    sheetproof_api_token: str = ""
 
     @property
     def max_upload_bytes(self) -> int:
@@ -282,7 +300,8 @@ def _extract_gemini_transcript(data: dict[str, Any]) -> str:
     if not isinstance(cands, list) or not cands:
         return ""
     first = cands[0] if isinstance(cands[0], dict) else {}
-    content = first.get("content") if isinstance(first.get("content"), dict) else {}
+    raw_content = first.get("content")
+    content = raw_content if isinstance(raw_content, dict) else {}
     parts = content.get("parts")
     if not isinstance(parts, list):
         return ""
@@ -394,14 +413,68 @@ def create_app(
     app = FastAPI(title="SheetProof API", version="0.1.0")
     # FastAPI 0.136+ ignores openapi_version kwarg in __init__; assign attribute for Swagger /docs Choose File UI.
     app.openapi_version = "3.0.3"
+    configured_token = cfg.sheetproof_api_token.strip()
+
+    def _masked(text: str) -> str:
+        return _mask_secrets(text, (cfg.openai_api_key, cfg.sheetproof_api_token))
 
     @app.exception_handler(LLMTimeoutError)
     def _handle_llm_timeout(_request: Any, exc: LLMTimeoutError) -> JSONResponse:
-        return JSONResponse(status_code=504, content={"detail": str(exc)})
+        detail = _masked(str(exc))
+        logger.warning(json.dumps({"event": "llm_timeout", "detail": detail}))
+        return JSONResponse(status_code=504, content={"detail": detail})
 
     @app.exception_handler(LLMError)
     def _handle_llm_error(_request: Any, exc: LLMError) -> JSONResponse:
-        return JSONResponse(status_code=502, content={"detail": str(exc)})
+        detail = _masked(str(exc))
+        logger.error(json.dumps({"event": "llm_error", "detail": detail}))
+        return JSONResponse(status_code=502, content={"detail": detail})
+
+    # Starlette executes middlewares LIFO (last added = outermost).
+    # Register auth first (innermost), structured logging second, and CORSMiddleware LAST (outermost)
+    # so OPTIONS preflights AND 401 auth rejections both carry proper CORS headers.
+    @app.middleware("http")
+    async def _bearer_auth_middleware(request: Request, call_next: Any):
+        if (
+            configured_token
+            and request.url.path.startswith("/api/")
+            and request.url.path != "/api/health"
+            and request.method.upper() != "OPTIONS"
+        ):
+            auth_header = request.headers.get("authorization", "")
+            scheme, _, provided = auth_header.partition(" ")
+            if scheme.lower() != "bearer" or not provided or not hmac.compare_digest(
+                provided.strip(), configured_token
+            ):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Invalid or missing bearer token"},
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def _request_logging_middleware(request: Request, call_next: Any):
+        t0 = time.perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            logger.info(
+                json.dumps(
+                    {
+                        "event": "http_request",
+                        "method": request.method,
+                        "path": request.url.path,
+                        "status": status_code,
+                        "elapsed_ms": elapsed_ms,
+                    }
+                )
+            )
+
     if cfg.cors_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -424,6 +497,7 @@ def create_app(
             "llm_backend": cfg.sheetproof_llm_backend.strip().lower(),
             "model_name": cfg.model_name.strip() or None,
             "workspaces_count": len(mgr.list_workspaces()),
+            "auth_required": bool(configured_token),
             "fast_budget": FAST_BUDGET.to_dict(),
         }
 
@@ -706,7 +780,7 @@ def create_app(
             ws_id,
             {
                 "id": resp.question_id,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": datetime.now(UTC).isoformat(),
                 "question": question,
                 "resolved_question": resp.resolved_question,
                 "mode": body.mode,
@@ -763,13 +837,14 @@ def create_app(
                         if cancel_event.is_set():
                             break
                         event_name = str(ev.get("event") or "message")
-                        data = ev.get("data") if isinstance(ev.get("data"), dict) else {}
+                        raw_data = ev.get("data")
+                        data: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
                         if event_name == "final" and not cancel_event.is_set():
                             mgr.append_history(
                                 ws_id,
                                 {
                                     "id": str(data.get("question_id") or body.question_id or f"q_{uuid.uuid4().hex[:8]}"),
-                                    "created_at": datetime.now(timezone.utc).isoformat(),
+                                    "created_at": datetime.now(UTC).isoformat(),
                                     "question": question,
                                     "resolved_question": data.get("resolved_question"),
                                     "mode": body.mode,
@@ -780,11 +855,13 @@ def create_app(
                             )
                         _push((event_name, data))
             except Exception as exc:
+                safe_detail = _masked(str(exc))
+                logger.error(json.dumps({"event": "sse_error", "workspace_id": ws_id, "detail": safe_detail}))
                 if not cancel_event.is_set():
                     _push(
                         (
                             "error",
-                            {"code": "internal_error", "detail": str(exc), "status_code": 500},
+                            {"code": "internal_error", "detail": safe_detail, "status_code": 500},
                         )
                     )
             finally:
@@ -798,7 +875,7 @@ def create_app(
                 while True:
                     try:
                         item = await asyncio.wait_for(queue.get(), timeout=0.5)
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         if await request.is_disconnected():
                             cancel_event.set()
                             break

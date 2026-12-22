@@ -15,27 +15,27 @@ SheetProof pairs the warmth and restraint of an editorial ledger with the rigor 
 
 ## Color Tokens & WCAG AA Contrast (`>= 5.2:1`)
 
-Tokens are defined in `web/src/app/globals.css` (`:root` and `.dark`) and shared across Tailwind utilities, CodeMirror 6 (`--cm-*`), and thin warm scrollbars (`--scrollbar-*`).
+Tokens are defined in `web/src/globals.css` (`:root` and `.dark`) and shared across Tailwind utilities, CodeMirror 6 (`--cm-*`), and thin warm scrollbars (`--scrollbar-*`).
 
 | Role | CSS Token | Light (Warm Parchment) | Dark (Warm Espresso) | Contrast (Light / Dark) |
 | :--- | :--- | :--- | :--- | :--- |
-| Canvas | `--bg-canvas` | `#F6F2E9` | `#1C1916` | — |
-| Sidebar | `--bg-sidebar` | `#F0EAE0` | `#171512` | — |
-| Surface | `--bg-surface` | `#FCFAF6` | `#24211D` | — |
-| Surface Subtle | `--bg-surface-subtle` | `#F3EEE4` | `#201D1A` | — |
-| Recessed | `--bg-recessed` | `#EAE3D7` | `#2D2924` | — |
+| Canvas | `--bg-canvas` | `#F6F2E9` | `#1A1714` | — |
+| Sidebar | `--bg-sidebar` | `#F0EAE0` | `#141210` | — |
+| Surface | `--bg-surface` | `#FCFAF6` | `#231F1B` | — |
+| Surface Subtle | `--bg-surface-subtle` | `#F3EEE4` | `#1E1B17` | — |
+| Recessed | `--bg-recessed` | `#EAE3D7` | `#312B25` | — |
 | Warm Tint | `--bg-warm-tint` | `#F4E7DC` | `#2F2620` | — |
-| Primary Ink | `--ink-primary` | `#1F1B18` | `#F2ECE3` | `15.8:1` / `13.6:1` |
-| Muted Ink | `--ink-muted` | `#665E55` | `#A39A90` | `5.9:1` / `6.0:1` |
-| Hairline Border | `--border-hairline` | `#E2DAD0` | `#35302A` | — |
-| Subtle Border | `--border-subtle` | `#EAE3DA` | `#2C2722` | — |
-| Brand Accent (Terracotta) | `--brand-accent` | `#9A4A2E` (fg `#FCFAF6`) | `#D68A67` (fg `#1C1916`) | `6.0:1` / `6.0:1` |
+| Primary Ink | `--ink-primary` | `#1F1B18` | `#F7F2EA` | `15.8:1` / `15.5:1` |
+| Muted Ink | `--ink-muted` | `#595148` | `#B8AEA2` | `7.1:1` / `7.9:1` |
+| Hairline Border | `--border-hairline` | `#DDD4C7` | `#423B33` | — |
+| Subtle Border | `--border-subtle` | `#EAE3DA` | `#332E27` | — |
+| Brand Accent (Terracotta) | `--brand-accent` | `#9A4A2E` (fg `#FCFAF6`) | `#D68A67` (fg `#1A1714`) | `6.0:1` / `6.3:1` |
 | Verified / Run (Moss) | `--status-verified` | `#566B54` (fg `#FFFFFF`) | `#7E9A7A` (fg `#141913`) | `5.8:1` / `5.8:1` |
 | Warning | `--status-warning` | `#9A5216` (bg `#FBF3E6`) | `#E4B168` (bg `#2A2217`) | `5.6:1` / `8.1:1` |
 | Danger | `--status-danger` | `#A5322A` (fg `#FFFFFF`) | `#E28078` (fg `#1F0E0D`) | `6.0:1` / `5.9:1` |
 | Info | `--status-info` | `#375A7F` (bg `#EDF2F7`) | `#8BB0D6` (bg `#1B222B`) | `6.9:1` / `7.2:1` |
 
-## Typography (`next/font/google`, `vietnamese` + `latin`)
+## Typography (Google Fonts via `web/index.html`, `vietnamese` + `latin`)
 
 - **Display Serif**: `Newsreader` (`400`, `500`, `600`, normal & italic) — wordmark, hero heading, section titles, and dialog headings.
 - **UI Sans**: `Inter` (`400`, `500`, `600`, `700`) — navigation, controls, prose, tables, and audit descriptions.

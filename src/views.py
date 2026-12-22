@@ -569,7 +569,7 @@ def meta_col_test(db, prefix, sql):
     if not n or staff_cnt:
         return
     for t in read_tables(db, sql):
-        for c, ty in db.execute("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = ?", [t]).fetchall():
+        for c, _ty in db.execute("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = ?", [t]).fetchall():
             if c.startswith("_"):
                 continue
             if re.search(r"(?i)^(nhân viên|nhan vien|nhân viên bán|nhan vien ban|mã nv|ma nv|tên nv|ten nv|thợ|tho|người bán|nguoi ban|thu ngân|thu ngan)$", c.strip()):
@@ -588,7 +588,7 @@ def tests(db, prefix, sql):
     cost_test(db, prefix, sql)
 
 
-def check(db, texts, timeout=60):
+def check(db, texts, timeout: float = 60):
     out, cache = [], {}
     for t in texts:
         try:
@@ -697,7 +697,7 @@ def _soft_score(db, s, prefix="v_"):
     return passed, filled
 
 
-def pick_soft(db, texts, timeout=60):
+def pick_soft(db, texts, timeout: float = 60):
     fps, sql_fp, failed_sqls = {}, {}, set()
     scores, qsums = {}, {}
     for t in texts:
@@ -739,7 +739,7 @@ def pick_soft(db, texts, timeout=60):
     return best, len(sqls)
 
 
-def pick(db, checked, timeout=60):
+def pick(db, checked, timeout: float = 60):
     fps = {}
     for fp, sql in checked:
         if fp:

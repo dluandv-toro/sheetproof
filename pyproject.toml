@@ -34,4 +34,40 @@ web = [
 dev = [
     "pytest>=9.2.0",
     "httpx>=0.27.0",
+    "ruff>=0.17.8",
+    "pyright>=1.1.414",
+    "pytest-cov>=7.1.0",
 ]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "B905", "E731"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/api.py" = ["B008"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
+include = [
+    "src/api.py",
+    "src/store.py",
+    "src/sqlexec.py",
+    "src/engine.py",
+    "src/contracts.py",
+    "src/context.py",
+    "src/workspace.py",
+    "src/llm.py",
+    "src/traps.py",
+    "scripts/backup_workspaces.py",
+]
+exclude = ["**/__pycache__", ".venv"]
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["src/__init__.py"]

@@ -92,7 +92,12 @@ FastAPI Backend (src/api.py — stateless)
 
 ```text
 .
-├── .github/workflows/ci.yml   # GitHub Actions CI (backend, frontend, Docker build)
+├── .github/
+│   ├── dependabot.yml         # Weekly dependency updates (uv, npm, github-actions)
+│   └── workflows/ci.yml       # CI: ruff, pyright, pytest-cov, web checks, E2E, Docker smoke, dependency-review
+├── scripts/
+│   ├── build_demo_parquet.py  # Generates synthetic Browser Wasm demo dataset
+│   └── backup_workspaces.py   # WAL-safe online backup CLI for app.db & workspaces/
 ├── assets/
 │   └── fewshot_bank.jsonl     # Canonical SQL few-shot retrieval bank
 ├── docs/
@@ -164,19 +169,34 @@ Run SheetProof entirely inside the browser with **DuckDB-Wasm + OPFS** (no backe
 
 ---
 
+## Operations & Security (Server Mode)
+
+- **Optional Bearer Auth (`SHEETPROOF_API_TOKEN`)**: Leave empty in local development (auth disabled). When set, every `/api/*` endpoint except `/api/health` and `OPTIONS` CORS preflights requires `Authorization: Bearer <token>` (checked with constant-time `hmac.compare_digest`). `CORSMiddleware` runs outermost so `401` rejections still carry CORS headers. Intended for private internal Server-mode / reverse-proxy deployments — **never** embed this token in a public static frontend bundle.
+- **Structured Request Logging**: `src/api.py` logs JSON `http_request` events (`method`, `path`, `status`, `elapsed_ms`) and masks configured API keys/tokens before logging LLM or SSE errors.
+- **WAL-Safe Backups (`scripts/backup_workspaces.py`)**:
+  ```bash
+  uv run python scripts/backup_workspaces.py --source workspaces --keep 7
+  ```
+  Uses SQLite's online `.backup()` API for `app.db`, copies all workspace directories, and writes a SHA-256 `backup_manifest.json`.
+
+---
+
 ## Development & Testing
 
 ```bash
-# Backend unit & integration tests
-uv run pytest -v tests/
+# Backend static quality, typecheck, and coverage-gated test suite
+uv run ruff check src/ tests/ scripts/
+uv run pyright
+uv run pytest -v --cov=src --cov-report=term-missing --cov-fail-under=82 tests/
 
-# Frontend unit tests, lint/format, typecheck, and production build
+# Frontend unit tests, lint/format, typecheck, production build, and Playwright E2E
 pnpm --dir web test
 pnpm --dir web lint
 pnpm --dir web typecheck
 pnpm --dir web build
+pnpm --dir web test:e2e
 
-# Backend container smoke build
+# Backend container build & health smoke check
 docker build -t sheetproof-api .
 ```
 

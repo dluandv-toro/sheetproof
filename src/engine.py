@@ -8,9 +8,10 @@ import threading
 import time
 import uuid
 from collections import defaultdict
+from collections.abc import Iterator, Sequence
 from datetime import date
 from pathlib import Path
-from typing import Any, Iterator, Sequence
+from typing import Any
 
 from . import context, fewshot, hints, ingest, prompts, sqlexec, values, views, voting
 from .contracts import (

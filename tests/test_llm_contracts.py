@@ -10,7 +10,6 @@ from decimal import Decimal
 
 import pytest
 import requests
-
 from src import contracts, llm, sqlexec
 
 

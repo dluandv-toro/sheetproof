@@ -6,7 +6,7 @@ import re
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -64,7 +64,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_conv_seq
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def validate_conversation_id(conv_id: str) -> str:
@@ -336,7 +336,7 @@ class ControlPlaneStore:
                     if isinstance(t, dict) and t.get("severity") == "high"
                 )
                 now = _utc_now()
-                stat_mtime = datetime.fromtimestamp(meta_path.stat().st_mtime, tz=timezone.utc).isoformat()
+                stat_mtime = datetime.fromtimestamp(meta_path.stat().st_mtime, tz=UTC).isoformat()
 
                 conn.execute("BEGIN")
                 if existing is None:

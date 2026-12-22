@@ -4,9 +4,10 @@ from __future__ import annotations
 import os
 import threading
 import time
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, Protocol, Sequence, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 import requests
 
@@ -498,8 +499,8 @@ class VLLMEngine:
         os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
         os.environ.setdefault("VLLM_USE_FLASHINFER_SAMPLER", "0")
 
-        from vllm import LLM, SamplingParams
-        from vllm.lora.request import LoRARequest
+        from vllm import LLM, SamplingParams  # type: ignore[reportMissingImports]
+        from vllm.lora.request import LoRARequest  # type: ignore[reportMissingImports]
 
         self.SamplingParams = SamplingParams
         kwargs = dict(engine_kwargs or {})
