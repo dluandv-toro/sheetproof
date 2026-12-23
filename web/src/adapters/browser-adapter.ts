@@ -19,7 +19,22 @@ import {
   executeWorkspaceReadonlySql,
   getBrowserStorageMode,
   ingestWorkspaceFilesInDuckDb,
+  isDuckDbWasmLoaded,
 } from "./browser/duckdb-runtime";
+import {
+  DUCKDB_DEMO_STAGE_LABELS,
+  DUCKDB_UPLOAD_STAGE_LABELS,
+  type DuckDbLoadStage,
+  type DuckDbStageCallback,
+} from "./browser-stages";
+
+export {
+  DUCKDB_DEMO_STAGE_LABELS,
+  DUCKDB_UPLOAD_STAGE_LABELS,
+  type DuckDbLoadStage,
+  type DuckDbStageCallback,
+};
+
 import {
   idbAppendTurn,
   idbClearDefaultHistory,
@@ -93,12 +108,14 @@ async function ingestAndSaveWorkspace({
   files,
   rulebook,
   overwrite,
+  onStage,
 }: {
   workspaceId: string;
   displayName: string | null;
   files: StoredRawFile[];
   rulebook: string;
   overwrite: boolean;
+  onStage?: DuckDbStageCallback;
 }): Promise<WorkspaceDetail> {
   const t0 = performance.now();
   const existing = await idbGetWorkspace(workspaceId);
@@ -109,7 +126,11 @@ async function ingestAndSaveWorkspace({
     );
   }
 
-  const scanned = await ingestWorkspaceFilesInDuckDb(workspaceId, files);
+  const scanned = await ingestWorkspaceFilesInDuckDb(
+    workspaceId,
+    files,
+    onStage,
+  );
   const now = new Date().toISOString();
   const meta: WorkspaceMeta = {
     workspace_id: workspaceId,
@@ -141,7 +162,10 @@ async function ingestAndSaveWorkspace({
   return toWorkspaceDetail(record, performance.now() - t0);
 }
 
-export async function loadDemoRetailWorkspace(): Promise<WorkspaceDetail> {
+export async function loadDemoRetailWorkspace(
+  onStage?: DuckDbStageCallback,
+): Promise<WorkspaceDetail> {
+  onStage?.(isDuckDbWasmLoaded() ? "data" : "engine");
   const manifestRes = await fetch("/demo/demo_manifest.json");
   if (!manifestRes.ok) {
     throw new ApiError(
@@ -152,32 +176,42 @@ export async function loadDemoRetailWorkspace(): Promise<WorkspaceDetail> {
   const manifest = (await manifestRes.json()) as {
     workspace_id: string;
     display_name: string;
-    parquet_url: string;
+    csv_url?: string;
+    parquet_url?: string;
     table_name: string;
     source_file: string;
     rulebook: string;
   };
-  const pqRes = await fetch(manifest.parquet_url);
-  if (!pqRes.ok) {
+  const dataUrl = manifest.csv_url ?? manifest.parquet_url;
+  if (!dataUrl) {
     throw new ApiError(
       500,
-      `Could not load ${manifest.parquet_url} from static assets.`,
+      "Demo manifest is missing both csv_url and parquet_url.",
     );
   }
-  const bytes = new Uint8Array(await pqRes.arrayBuffer());
+  const ext = manifest.csv_url ? ".csv" : ".parquet";
+  const fileName =
+    manifest.source_file ||
+    (manifest.csv_url ? "demo_retail.csv" : "demo_retail.parquet");
+  const dataRes = await fetch(dataUrl);
+  if (!dataRes.ok) {
+    throw new ApiError(500, `Could not load ${dataUrl} from static assets.`);
+  }
+  const bytes = new Uint8Array(await dataRes.arrayBuffer());
   return ingestAndSaveWorkspace({
     workspaceId: manifest.workspace_id,
     displayName: manifest.display_name,
     files: [
       {
-        name: manifest.source_file,
-        ext: ".parquet",
+        name: fileName,
+        ext,
         tableName: manifest.table_name,
         bytes,
       },
     ],
     rulebook: manifest.rulebook,
     overwrite: true,
+    onStage,
   });
 }
 
@@ -295,6 +329,7 @@ export const browserExecutionAdapter: ExecutionAdapter = {
       files: rawFiles,
       rulebook,
       overwrite,
+      onStage: options?.onStage,
     });
   },
 

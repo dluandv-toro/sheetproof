@@ -2,6 +2,7 @@ import * as duckdb from "@duckdb/duckdb-wasm";
 import ehWorkerUrl from "@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url";
 import ehWasmUrl from "@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url";
 import type { SqlExecutionProof } from "@/lib/types";
+import type { DuckDbLoadStage, DuckDbStageCallback } from "../browser-stages";
 import {
   isolateAndScanWorkspace,
   type MinimalQueryRunner,
@@ -14,9 +15,11 @@ import {
 } from "./sql-guard";
 
 export type BrowserStorageMode = "opfs" | "memory-idb";
+export type { DuckDbLoadStage, DuckDbStageCallback };
 
 const OPFS_PREFIX = "sheetproof_ws_";
 let storageMode: BrowserStorageMode = "memory-idb";
+let duckdbInstanceReady = false;
 let duckdbInstancePromise: Promise<{
   db: duckdb.AsyncDuckDB;
   mode: BrowserStorageMode;
@@ -73,9 +76,14 @@ async function getDuckDb(): Promise<{
     await db.instantiate(ehWasmUrl);
     const hasOpfs = await detectOpfsSupport();
     storageMode = hasOpfs ? "opfs" : "memory-idb";
+    duckdbInstanceReady = true;
     return { db, mode: storageMode };
   })();
   return duckdbInstancePromise;
+}
+
+export function isDuckDbWasmLoaded(): boolean {
+  return duckdbInstanceReady;
 }
 
 export async function getBrowserStorageMode(): Promise<BrowserStorageMode> {
@@ -312,6 +320,7 @@ async function hasExistingTables(
 export async function ingestWorkspaceFilesInDuckDb(
   workspaceId: string,
   files: StoredRawFile[],
+  onStage?: DuckDbStageCallback,
 ): Promise<{
   tables: Awaited<ReturnType<typeof isolateAndScanWorkspace>>["tables"];
   excludedTables: Awaited<
@@ -321,6 +330,9 @@ export async function ingestWorkspaceFilesInDuckDb(
   usedOpfs: boolean;
 }> {
   return withDbLock(async () => {
+    if (!duckdbInstanceReady) {
+      onStage?.("engine");
+    }
     const { db, mode } = await getDuckDb();
     const { usedOpfs } = await openWorkspaceDbUnlocked(
       db,
@@ -330,11 +342,13 @@ export async function ingestWorkspaceFilesInDuckDb(
     );
     const conn = await db.connect();
     try {
+      onStage?.("data");
       const { tableNames, sourceFileMap } = await loadRawFilesIntoConn(
         db,
         conn,
         files,
       );
+      onStage?.("traps");
       const scanned = await isolateAndScanWorkspace(
         makeRunner(conn),
         tableNames,

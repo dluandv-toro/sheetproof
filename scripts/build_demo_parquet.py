@@ -3,6 +3,7 @@
 
 Creates:
 - web/public/demo/demo_retail.parquet
+- web/public/demo/demo_retail.csv
 - web/public/demo/demo_manifest.json
 
 Zero real data from `data/` or `workspaces/` is read or referenced.
@@ -19,6 +20,7 @@ import duckdb
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = REPO_ROOT / "web" / "public" / "demo"
 PARQUET_PATH = OUT_DIR / "demo_retail.parquet"
+CSV_PATH = OUT_DIR / "demo_retail.csv"
 MANIFEST_PATH = OUT_DIR / "demo_manifest.json"
 
 RNG = random.Random(20260401)
@@ -186,22 +188,29 @@ def main() -> None:
         con.execute(
             f"COPY demo_sales TO '{out_sql_path}' (FORMAT PARQUET, COMPRESSION ZSTD)"
         )
+        csv_sql_path = str(CSV_PATH).replace("'", "''")
+        con.execute(
+            f"COPY demo_sales TO '{csv_sql_path}' (FORMAT CSV, HEADER, DELIMITER ',')"
+        )
     finally:
         con.close()
 
     manifest = {
         "workspace_id": "demo_retail",
         "display_name": "Tạp Hóa Minh An (Demo)",
+        "csv_url": "/demo/demo_retail.csv",
         "parquet_url": "/demo/demo_retail.parquet",
         "table_name": "sales",
-        "source_file": "demo_retail.parquet",
+        "source_file": "demo_retail.csv",
         "row_count_raw": len(rows),
         "rulebook": RULEBOOK,
     }
     MANIFEST_PATH.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    size_kb = PARQUET_PATH.stat().st_size / 1024.0
-    print(f"Generated {len(rows)} synthetic rows -> {PARQUET_PATH} ({size_kb:.1f} KB)")
+    pq_kb = PARQUET_PATH.stat().st_size / 1024.0
+    csv_kb = CSV_PATH.stat().st_size / 1024.0
+    print(f"Generated {len(rows)} synthetic rows -> {PARQUET_PATH} ({pq_kb:.1f} KB)")
+    print(f"Generated {len(rows)} synthetic rows -> {CSV_PATH} ({csv_kb:.1f} KB)")
     print(f"Manifest written -> {MANIFEST_PATH}")
 
 

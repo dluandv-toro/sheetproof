@@ -29,7 +29,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { loadDemoRetailWorkspace } from "@/adapters/browser-adapter";
+import {
+  DUCKDB_DEMO_STAGE_LABELS,
+  type DuckDbLoadStage,
+  loadDemoRetailWorkspaceLazy,
+} from "@/adapters/browser-stages";
 import { useExecutionAdapter } from "@/adapters/context";
 import {
   DictateMicTrigger,
@@ -169,14 +173,32 @@ export function WorkspaceHome() {
   const { workspaces, loadingWorkspaces, openUpload, setSidebarHidden } =
     useWorkspaceShell();
   const [loadingDemo, setLoadingDemo] = useState(false);
+  const [demoStage, setDemoStage] = useState<DuckDbLoadStage | null>(null);
+  const [demoElapsedSec, setDemoElapsedSec] = useState(0);
   const [demoError, setDemoError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!loadingDemo) {
+      setDemoElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setDemoElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [loadingDemo]);
 
   const handleLoadDemo = useCallback(async () => {
     if (loadingDemo) return;
     setLoadingDemo(true);
+    setDemoStage("engine");
+    setDemoElapsedSec(0);
     setDemoError(null);
     try {
-      const ws = await loadDemoRetailWorkspace();
+      const ws = await loadDemoRetailWorkspaceLazy((stage) =>
+        setDemoStage(stage),
+      );
       queryClient.setQueryData(
         queryKeys.workspace(ws.workspace_id, adapter.mode),
         ws,
@@ -197,6 +219,7 @@ export function WorkspaceHome() {
       );
     } finally {
       setLoadingDemo(false);
+      setDemoStage(null);
     }
   }, [adapter.mode, loadingDemo, navigate, queryClient]);
 
@@ -802,6 +825,30 @@ export function WorkspaceHome() {
                           : "Upload your first Excel/CSV"}
                       </button>
                     </div>
+                    {loadingDemo && (
+                      <output
+                        aria-live="polite"
+                        className="mt-1 w-full max-w-sm space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-3 text-[11px] leading-none">
+                          <span className="truncate text-ink-muted">
+                            {DUCKDB_DEMO_STAGE_LABELS[demoStage ?? "engine"]}
+                          </span>
+                          <span className="shrink-0 font-mono text-ink-muted tabular-nums">
+                            {Math.floor(demoElapsedSec / 60)}:
+                            {String(demoElapsedSec % 60).padStart(2, "0")}
+                          </span>
+                        </div>
+                        <div className="h-0.5 w-full overflow-hidden rounded-full bg-hairline/70">
+                          <progress
+                            aria-label={
+                              DUCKDB_DEMO_STAGE_LABELS[demoStage ?? "engine"]
+                            }
+                            className="sp-upload-progress sp-upload-progress-indeterminate block w-full"
+                          />
+                        </div>
+                      </output>
+                    )}
                     {demoError && (
                       <p role="alert" className="text-xs text-danger">
                         {demoError}

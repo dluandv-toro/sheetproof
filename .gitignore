@@ -25,6 +25,7 @@ runs/
 *.sqlite
 *.xlsx
 *.csv
+!web/public/demo/demo_retail.csv
 
 # Model weights
 weights/

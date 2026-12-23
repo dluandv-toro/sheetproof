@@ -1,9 +1,10 @@
 {
   "workspace_id": "demo_retail",
   "display_name": "Tạp Hóa Minh An (Demo)",
+  "csv_url": "/demo/demo_retail.csv",
   "parquet_url": "/demo/demo_retail.parquet",
   "table_name": "sales",
-  "source_file": "demo_retail.parquet",
+  "source_file": "demo_retail.csv",
   "row_count_raw": 3392,
   "rulebook": "# Quy tắc kinh doanh — Tạp Hóa Minh An (Demo)\n\n> Bộ dữ liệu **giả lập 100%** để dùng thử SheetProof ngay trên trình duyệt (DuckDB-Wasm + OPFS).\n\n1. **Mốc đổi nhãn trạng thái giữa năm**:\n   - Từ `2025-01-01` đến `2025-08-31`: đơn hoàn tất ghi là **`đã xong`**.\n   - Từ `2025-09-01` đến `2026-06-30`: hệ thống đổi sang **`Hoàn thành`**.\n   - Khi tính doanh thu/số đơn hoàn tất cả kỳ, phải gộp **cả hai nhãn** `đã xong` và `Hoàn thành`.\n2. **Đơn hủy và trả hàng**:\n   - Không tính `Hủy đơn` và `Đang giao hàng` vào doanh thu thực nhận.\n   - `Trả hàng` có `Số lượng` và `Thành tiền` âm — trừ trực tiếp khi tính doanh thu thuần.\n3. **Đơn vị tính trộn lẫn (`chai`/`hộp` vs `thùng`)**:\n   - Hai mặt hàng `Nước suối Minh An 500ml` và `Sữa tươi Đồng Xanh 180ml` có bán lẻ theo `chai`/`hộp` và bán sỉ theo `thùng` (24 đơn vị). Cần nhóm theo cột `Đơn vị` trước khi cộng `Số lượng` hoặc so sánh `Đơn giá`.\n4. **Dòng loại trừ (`sales__excluded`)**:\n   - Dòng trùng lặp khi xuất file và các dòng `Tổng cộng` / ghi chú cuối kỳ được tách riêng sang `sales__excluded` (giữ nguyên `__source_row` để đối soát).\n"
 }

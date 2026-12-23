@@ -7,7 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { browserExecutionAdapter } from "./browser-adapter";
+import { browserExecutionAdapterLazy } from "./browser-adapter-lazy";
 import { serverExecutionAdapter } from "./server-adapter";
 import type { ExecutionAdapter, ExecutionMode } from "./types";
 
@@ -69,7 +69,9 @@ export function AdapterProvider({
   const value = useMemo<AdapterContextValue>(() => {
     const active =
       forcedAdapter ??
-      (mode === "browser" ? browserExecutionAdapter : serverExecutionAdapter);
+      (mode === "browser"
+        ? browserExecutionAdapterLazy
+        : serverExecutionAdapter);
     return { adapter: active, mode: active.mode, setMode };
   }, [forcedAdapter, mode, setMode]);
 
