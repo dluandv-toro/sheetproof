@@ -6,12 +6,41 @@ import {
   Outlet,
   useRouterState,
 } from "@tanstack/react-router";
-import { QaWorkbench } from "@/components/ask/qa-workbench";
-import { WorkspaceAuditView } from "@/components/audit/workspace-audit-view";
+import { Loader2 } from "lucide-react";
+import { lazy, Suspense } from "react";
 import { WorkspaceHome } from "@/components/home/workspace-home";
 import { WorkspaceShell } from "@/components/layout/workspace-shell";
-import { WorkspaceSqlView } from "@/components/sql/workspace-sql-view";
 import type { InferenceMode } from "@/lib/types";
+
+const WorkspaceAuditView = lazy(() =>
+  import("@/components/audit/workspace-audit-view").then((m) => ({
+    default: m.WorkspaceAuditView,
+  })),
+);
+
+const QaWorkbench = lazy(() =>
+  import("@/components/ask/qa-workbench").then((m) => ({
+    default: m.QaWorkbench,
+  })),
+);
+
+const WorkspaceSqlView = lazy(() =>
+  import("@/components/sql/workspace-sql-view").then((m) => ({
+    default: m.WorkspaceSqlView,
+  })),
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="flex h-full min-h-[50dvh] w-full items-center justify-center bg-canvas text-ink-muted">
+      <Loader2
+        className="size-5 animate-spin"
+        strokeWidth={1.7}
+        aria-label="Loading view"
+      />
+    </div>
+  );
+}
 
 function RootLayout() {
   const { activeWorkspaceId, viewportLocked } = useRouterState({
@@ -77,7 +106,11 @@ const workspaceAuditRoute = createRoute({
   component: function WorkspaceAuditRoute() {
     const { workspaceId } = workspaceAuditRoute.useParams();
     const decoded = decodeURIComponent(workspaceId);
-    return <WorkspaceAuditView key={decoded} workspaceId={decoded} />;
+    return (
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <WorkspaceAuditView key={decoded} workspaceId={decoded} />
+      </Suspense>
+    );
   },
 });
 
@@ -106,7 +139,11 @@ const workspaceAskRoute = createRoute({
   component: function WorkspaceAskRoute() {
     const { workspaceId } = workspaceAskRoute.useParams();
     const decoded = decodeURIComponent(workspaceId);
-    return <QaWorkbench key={decoded} workspaceId={decoded} />;
+    return (
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <QaWorkbench key={decoded} workspaceId={decoded} />
+      </Suspense>
+    );
   },
 });
 
@@ -125,7 +162,11 @@ const workspaceSqlRoute = createRoute({
   component: function WorkspaceSqlRoute() {
     const { workspaceId } = workspaceSqlRoute.useParams();
     const decoded = decodeURIComponent(workspaceId);
-    return <WorkspaceSqlView key={decoded} workspaceId={decoded} />;
+    return (
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <WorkspaceSqlView key={decoded} workspaceId={decoded} />
+      </Suspense>
+    );
   },
 });
 

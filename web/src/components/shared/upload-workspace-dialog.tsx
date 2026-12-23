@@ -15,8 +15,20 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { type DragEvent, type FormEvent, useId, useRef, useState } from "react";
-import { loadDemoRetailWorkspace } from "@/adapters/browser-adapter";
+import {
+  type DragEvent,
+  type FormEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import {
+  DUCKDB_DEMO_STAGE_LABELS,
+  DUCKDB_UPLOAD_STAGE_LABELS,
+  type DuckDbLoadStage,
+  loadDemoRetailWorkspaceLazy,
+} from "@/adapters/browser-stages";
 import { useExecutionAdapter } from "@/adapters/context";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -151,8 +163,23 @@ export function UploadWorkspaceDialog({
   const [uploadPhase, setUploadPhase] = useState<
     "idle" | "uploading" | "processing"
   >("idle");
+  const [wasmStage, setWasmStage] = useState<DuckDbLoadStage | null>(null);
+  const [wasmSource, setWasmSource] = useState<"demo" | "upload">("upload");
+  const [processingElapsedSec, setProcessingElapsedSec] = useState(0);
   const [uploadBytes, setUploadBytes] = useState({ loaded: 0, total: 0 });
   const [serverError, setServerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (uploadPhase !== "processing") {
+      setProcessingElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setProcessingElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [uploadPhase]);
 
   const effectiveRulebookText = rulebookFile ? "" : rulebookText;
   const allEntries: Array<{ role: FileRole; file: File; index: number }> = [
@@ -325,6 +352,8 @@ export function UploadWorkspaceDialog({
     setTouched({});
     setSubmitted(false);
     setUploadPhase("idle");
+    setWasmStage(null);
+    setProcessingElapsedSec(0);
     setUploadBytes({ loaded: 0, total: 0 });
     setServerError(null);
     if (dropInputRef.current) dropInputRef.current.value = "";
@@ -340,6 +369,7 @@ export function UploadWorkspaceDialog({
       abortRef.current = null;
       setSubmitting(false);
       setUploadPhase("idle");
+      setWasmStage(null);
       setUploadBytes({ loaded: 0, total: 0 });
     }
     setServerError(null);
@@ -385,8 +415,14 @@ export function UploadWorkspaceDialog({
     setUploadBytes({ loaded: 0, total: totalBytes });
 
     try {
+      setWasmSource("upload");
+      setWasmStage(null);
       const created = await adapter.createWorkspace(fd, {
         signal: controller.signal,
+        onStage: (stage) => {
+          setUploadPhase("processing");
+          setWasmStage(stage);
+        },
         onProgress: (loaded, total) => {
           setUploadBytes({ loaded, total });
           if (total > 0 && loaded >= total) {
@@ -412,6 +448,7 @@ export function UploadWorkspaceDialog({
       }
       setSubmitting(false);
       setUploadPhase("idle");
+      setWasmStage(null);
       setUploadBytes({ loaded: 0, total: 0 });
     }
   }
@@ -771,7 +808,7 @@ export function UploadWorkspaceDialog({
 
             <output
               aria-live="polite"
-              className={`text-xs tabular-nums ${
+              className={`inline-flex min-w-0 items-center gap-2 text-xs tabular-nums ${
                 exceedsSizeLimit && !submitting
                   ? "font-medium text-danger"
                   : submitting
@@ -779,13 +816,29 @@ export function UploadWorkspaceDialog({
                     : "text-ink-muted"
               }`}
             >
-              {uploadPhase === "processing"
-                ? "Creating workspace…"
-                : uploadPhase === "uploading"
-                  ? `Uploading · ${progressSnapshot.overallPercent}%`
-                  : totalFileCount === 0
-                    ? "0 files"
-                    : `${totalFileCount} ${totalFileCount === 1 ? "file" : "files"} · ${formatBytes(totalBytes)}`}
+              {uploadPhase === "processing" ? (
+                isBrowserMode && wasmStage ? (
+                  <>
+                    <span className="truncate font-normal text-ink-muted">
+                      {wasmSource === "demo"
+                        ? DUCKDB_DEMO_STAGE_LABELS[wasmStage]
+                        : DUCKDB_UPLOAD_STAGE_LABELS[wasmStage]}
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] font-normal text-ink-muted tabular-nums">
+                      {Math.floor(processingElapsedSec / 60)}:
+                      {String(processingElapsedSec % 60).padStart(2, "0")}
+                    </span>
+                  </>
+                ) : (
+                  "Creating workspace…"
+                )
+              ) : uploadPhase === "uploading" ? (
+                `Uploading · ${progressSnapshot.overallPercent}%`
+              ) : totalFileCount === 0 ? (
+                "0 files"
+              ) : (
+                `${totalFileCount} ${totalFileCount === 1 ? "file" : "files"} · ${formatBytes(totalBytes)}`
+              )}
             </output>
 
             <div className="flex items-center gap-2">
@@ -797,10 +850,15 @@ export function UploadWorkspaceDialog({
                   disabled={submitting}
                   onClick={async () => {
                     setSubmitting(true);
+                    setWasmSource("demo");
+                    setWasmStage("engine");
+                    setProcessingElapsedSec(0);
                     setUploadPhase("processing");
                     setServerError(null);
                     try {
-                      const created = await loadDemoRetailWorkspace();
+                      const created = await loadDemoRetailWorkspaceLazy(
+                        (stage) => setWasmStage(stage),
+                      );
                       resetForm();
                       onOpenChange(false);
                       onCreated(created);
@@ -813,6 +871,7 @@ export function UploadWorkspaceDialog({
                     } finally {
                       setSubmitting(false);
                       setUploadPhase("idle");
+                      setWasmStage(null);
                     }
                   }}
                   className="h-8 cursor-pointer rounded-full text-xs text-verified hover:bg-verified-bg/60 hover:text-verified"

@@ -94,7 +94,7 @@ def to_number(t):
     clean.loc[eu] = clean.loc[eu].str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
     dec = clean.str.fullmatch(r"[+-]?\d+,\d+").fillna(False)
     clean.loc[dec] = clean.loc[dec].str.replace(",", ".", regex=False)
-    return out.fillna(pd.to_numeric(clean, errors="coerce"))
+    return out.fillna(pd.to_numeric(clean, errors="coerce").astype("float64"))
 
 
 ORDER_ID = r"(^|_)(ma|so|id)_?(don|hd|hoa_don|phieu|bill|ct|chung_tu|giao_dich)|^(ma|so)_?(dh|hd)$|^(hd|hoa_don|don_hang|don_so|so_don|order_?id|bill|stt)$"
@@ -269,7 +269,7 @@ def prepare(df, year=None, *, return_excluded=False):
             df[c] = num
             continue
         qty = t.str.extract(r"^([+-]?\d+(?:[.,]\d+)?)\s*([^\d\s.,=:/-][^=:/]{0,15})$")  # "2 gói", "1 ly"
-        both = num.fillna(pd.to_numeric(qty[0].str.replace(",", ".", regex=False), errors="coerce"))
+        both = num.fillna(pd.to_numeric(qty[0].str.replace(",", ".", regex=False), errors="coerce").astype("float64"))
         if both.notna().sum() / len(valid) > 0.97 and qty[1].notna().any():
             df[c] = both
             df.insert(df.columns.get_loc(c) + 1, f"{c} (đơn vị ghi kèm)", qty[1].astype("string"))

@@ -157,6 +157,7 @@ export class UploadAbortedError extends Error {
 
 export interface UploadProgressOptions {
   onProgress?: (loaded: number, total: number) => void;
+  onStage?: (stage: "engine" | "data" | "traps") => void;
   signal?: AbortSignal;
 }
 

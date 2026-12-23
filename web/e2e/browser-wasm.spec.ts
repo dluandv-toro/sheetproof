@@ -6,6 +6,7 @@ test.describe("Browser Wasm Local-First Engine", () => {
   }) => {
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
+    const externalDuckDbExtensionRequests: string[] = [];
 
     page.on("console", (msg) => {
       if (msg.type() === "error") {
@@ -14,6 +15,11 @@ test.describe("Browser Wasm Local-First Engine", () => {
     });
     page.on("pageerror", (err) => {
       pageErrors.push(err.message);
+    });
+
+    await page.route(/^https:\/\/extensions\.duckdb\.org\//, (route) => {
+      externalDuckDbExtensionRequests.push(route.request().url());
+      return route.abort();
     });
 
     await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
@@ -89,6 +95,10 @@ test.describe("Browser Wasm Local-First Engine", () => {
       page.getByRole("cell", { name: /3,370|3370/ }).first(),
     ).toBeVisible();
 
+    expect(
+      externalDuckDbExtensionRequests,
+      `Unexpected external DuckDB extension requests: ${externalDuckDbExtensionRequests.join(" | ")}`,
+    ).toEqual([]);
     expect(
       consoleErrors,
       `Unexpected console errors: ${consoleErrors.join(" | ")}`,

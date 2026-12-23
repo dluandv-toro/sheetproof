@@ -49,5 +49,53 @@ export default defineConfig({
   },
   build: {
     outDir: "dist",
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 40,
+            },
+            {
+              name: "vendor-tanstack",
+              test: /[\\/]node_modules[\\/]@tanstack[\\/]/,
+              priority: 35,
+            },
+            {
+              name: "vendor-motion",
+              test: /[\\/]node_modules[\\/](motion|framer-motion)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: "vendor-markdown",
+              test: /[\\/]node_modules[\\/](react-markdown|remark-|rehype-|unified|micromark|mdast-|hast-|unist-|vfile|property-information|comma-separated-tokens|space-separated-tokens|decode-named-character-reference|character-entities|devlop|trim-lines|ccount|escape-string-regexp|markdown-table|longest-streak)/,
+              priority: 25,
+            },
+            {
+              name: "vendor-codemirror",
+              test: /[\\/]node_modules[\\/](@codemirror|@lezer|style-mod|w3c-keyname|crelt)[\\/]/,
+              priority: 25,
+            },
+            {
+              name: "vendor-duckdb",
+              test: /[\\/]node_modules[\\/]@duckdb[\\/]/,
+              priority: 25,
+            },
+            {
+              name: "vendor-arrow",
+              test: /[\\/]node_modules[\\/](apache-arrow|flatbuffers|tslib)[\\/]/,
+              priority: 24,
+            },
+            {
+              name: "vendor-ui",
+              test: /[\\/]node_modules[\\/](@base-ui|lucide-react|class-variance-authority)[\\/]/,
+              priority: 20,
+            },
+          ],
+        },
+      },
+    },
   },
 });
