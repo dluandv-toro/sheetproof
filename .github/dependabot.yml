@@ -26,6 +26,8 @@ updates:
       web-minor-patch:
         patterns:
           - "*"
+        exclude-patterns:
+          - "@duckdb/duckdb-wasm"
         update-types:
           - "minor"
           - "patch"

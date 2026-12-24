@@ -974,3 +974,10 @@ def test_structured_logging_and_secret_masking(tmp_path, caplog):
             http_events.append(obj)
     assert any(e["method"] == "GET" or e["path"] == "/api/workspaces/log_ws/ask" for e in http_events)
     assert all({"method", "path", "status", "elapsed_ms"} <= set(e.keys()) for e in http_events)
+
+
+def test_testclient_uses_httpx2():
+    import starlette.testclient as stc
+
+    assert TestClient is stc.TestClient
+    assert stc.httpx.__name__ == "httpx2"
