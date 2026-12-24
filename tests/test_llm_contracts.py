@@ -238,7 +238,9 @@ def test_openai_compat_thinking_variants_and_parse_compatibility():
             ]
         },
     ]
-    sess = _FakeSession(lambda idx, call: _FakeResponse(200, payloads[idx]))
+    sess = _FakeSession(
+        lambda _idx, call: _FakeResponse(200, payloads[int(call["json"]["messages"][0]["content"][1:])])
+    )
     eng = llm.OpenAICompatEngine("qwen3.5-9b", base_url="http://localhost:8000/v1", session=sess)
     outs = eng.chat([[{"role": "user", "content": f"q{i}"}] for i in range(4)], eng.params(n=1), thinking=True)
 

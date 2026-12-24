@@ -51,6 +51,7 @@ Thumbs.db
 CONTEXT.md
 
 # Frontend (Vite)
+.vercel/
 web/node_modules/
 web/dist/
 web/.next/
@@ -59,3 +60,4 @@ web/tsconfig.tsbuildinfo
 web/next-env.d.ts
 web/playwright-report/
 web/test-results/
+.vercel

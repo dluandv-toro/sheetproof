@@ -89,7 +89,7 @@ Browser SPA (Vite 8 · React 19 · TanStack Router & Query · Tailwind v4 · Cod
 ## Quick Start
 
 ### Prerequisites
-- Python `3.12+` and [`uv`](https://docs.astral.sh/uv/)
+- Python `3.14+` and [`uv`](https://docs.astral.sh/uv/)
 - Node.js `26+` (LTS) and [`pnpm`](https://pnpm.io/) (`>= 12`)
 
 ### Run Locally in 3 Steps

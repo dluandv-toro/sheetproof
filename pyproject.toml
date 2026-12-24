@@ -5,13 +5,13 @@ description = "Verifiable spreadsheet Q&A with read-only DuckDB SQL proof and da
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.12,<3.14"
+requires-python = ">=3.14"
 dependencies = [
-    "duckdb==2.0.1",
-    "pandas==3.1.2",
-    "openpyxl==3.1.5",
-    "python-calamine==0.11.0",
-    "tabulate==0.10.0",
+    "duckdb>=2.0.1",
+    "pandas>=3.1.2",
+    "openpyxl>=3.1.5",
+    "python-calamine>=0.11.0",
+    "tabulate>=0.10.0",
     "numpy>=1.24.0",
     "requests>=2.33.0",
     "sqlglot>=30.41.0",
@@ -19,9 +19,9 @@ dependencies = [
 
 [project.optional-dependencies]
 llm = [
-    "vllm==0.33.0",
+    "vllm>=0.33.0",
     "torch>=2.14.0",
-    "transformers==5.20.2",
+    "transformers>=5.20.2",
 ]
 web = [
     "fastapi>=0.115.0",
@@ -40,7 +40,7 @@ dev = [
 ]
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py314"
 line-length = 120
 src = ["src", "tests", "scripts"]
 
@@ -52,7 +52,7 @@ ignore = ["E501", "B905", "E731"]
 "src/api.py" = ["B008"]
 
 [tool.pyright]
-pythonVersion = "3.12"
+pythonVersion = "3.14"
 typeCheckingMode = "basic"
 include = [
     "src/api.py",

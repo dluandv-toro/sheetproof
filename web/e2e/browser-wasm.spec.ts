@@ -61,6 +61,20 @@ test.describe("Browser Wasm Local-First Engine", () => {
     await expect(page.getByText("đã xong").first()).toBeVisible();
     await expect(page.getByText("Hoàn thành").first()).toBeVisible();
 
+    // 2b. Verify real OPFS persistence (catches silent opfs:// -> memory-idb regressions)
+    const opfsDbSize = await page.evaluate(async () => {
+      const dir = await navigator.storage.getDirectory();
+      const handle = await dir.getFileHandle(
+        "sheetproof_ws_demo_retail.duckdb",
+        {
+          create: false,
+        },
+      );
+      const file = await handle.getFile();
+      return file.size;
+    });
+    expect(opfsDbSize).toBeGreaterThan(0);
+
     // 3. Navigate to SQL Playground
     await page.goto("/workspaces/demo_retail/sql");
     const editor = page.locator(".cm-content");

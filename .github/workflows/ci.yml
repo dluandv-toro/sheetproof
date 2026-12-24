@@ -8,16 +8,22 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   backend:
-    name: Backend (ruff, pyright, pytest-cov)
+    name: Backend (Python 3.14, ruff, pyright, pytest-cov)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - run: uv python install
+      - run: uv lock --check
       - run: uv sync --locked --extra web
       - run: uv run ruff check src/ tests/ scripts/
       - run: uv run pyright
@@ -26,6 +32,7 @@ jobs:
   frontend:
     name: Frontend (test, lint, typecheck, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web
@@ -48,6 +55,7 @@ jobs:
   e2e:
     name: E2E (Playwright Browser Wasm)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -77,6 +85,7 @@ jobs:
   docker:
     name: Docker (CPU image build & health smoke)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t sheetproof-api:ci .
@@ -103,6 +112,7 @@ jobs:
     name: Supply-Chain (dependency-review)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/dependency-review-action@v5
