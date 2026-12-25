@@ -61,17 +61,24 @@ test.describe("Browser Wasm Local-First Engine", () => {
     await expect(page.getByText("đã xong").first()).toBeVisible();
     await expect(page.getByText("Hoàn thành").first()).toBeVisible();
 
-    // 2b. Verify real OPFS persistence (catches silent opfs:// -> memory-idb regressions)
+    // 2b. Verify real OPFS persistence with versioned filename (catches silent opfs:// -> memory-idb regressions)
     const opfsDbSize = await page.evaluate(async () => {
       const dir = await navigator.storage.getDirectory();
-      const handle = await dir.getFileHandle(
-        "sheetproof_ws_demo_retail.duckdb",
-        {
-          create: false,
-        },
-      );
-      const file = await handle.getFile();
-      return file.size;
+      const entries = (
+        dir as unknown as {
+          entries(): AsyncIterable<[string, FileSystemHandle]>;
+        }
+      ).entries();
+      for await (const [name, handle] of entries) {
+        if (
+          handle.kind === "file" &&
+          /^sheetproof_ws_demo_retail.*\.duckdb$/.test(name)
+        ) {
+          const file = await (handle as FileSystemFileHandle).getFile();
+          return file.size;
+        }
+      }
+      return 0;
     });
     expect(opfsDbSize).toBeGreaterThan(0);
 

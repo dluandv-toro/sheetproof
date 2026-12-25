@@ -269,7 +269,7 @@ export function SettingsDialog({
                   <span className="text-xs font-medium text-ink">BYOK LLM</span>
                   <InfoHint
                     label="BYOK API key privacy"
-                    text="Your API key is stored strictly in this browser's localStorage and sent directly to the provider. Demo data, Data Traps, and SQL Playground work without a key."
+                    text="Your API key is kept in this browser tab's sessionStorage (cleared when the tab closes) and sent directly to the provider. Provider and model preferences stay in localStorage."
                   />
                 </div>
                 <fieldset className="inline-flex items-center gap-0.5 rounded-full border border-subtle-border bg-recessed/80 p-0.5">

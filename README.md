@@ -105,7 +105,7 @@ Browser SPA (Vite 8 · React 19 · TanStack Router & Query · Tailwind v4 · Cod
    uv sync --extra web
    pnpm --dir web install
    ```
-   *(Optional extras `[web]` and `[llm]` are declared mutually exclusive via `[tool.uv] conflicts` in `pyproject.toml` so `vllm`'s pinned `fastapi` range never blocks Server-mode upgrades.)*
+   *(Optional local GPU `VLLMEngine` dependencies live in an isolated, lockfile-managed project at [`llm/`](llm/) so CUDA/`vllm` packages are never pulled into the web/Docker environment. Install locally with `uv sync --directory llm --locked`.)*
 3. **Start both services together:**
    ```bash
    ./dev.sh
@@ -140,7 +140,7 @@ Browser SPA (Vite 8 · React 19 · TanStack Router & Query · Tailwind v4 · Cod
 ```text
 .
 ├── .github/
-│   ├── dependabot.yml         # Weekly grouped updates (uv ignoring vllm, npm, github-actions)
+│   ├── dependabot.yml         # Weekly grouped updates (uv /, uv /llm, npm, github-actions)
 │   └── workflows/ci.yml       # CI: ruff, pyright, pytest-cov, web checks, E2E, Docker smoke, dependency-review
 ├── assets/
 │   └── fewshot_bank.jsonl     # Canonical SQL few-shot retrieval bank

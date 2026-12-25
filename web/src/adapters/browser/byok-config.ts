@@ -11,7 +11,14 @@ export interface ByokConfig {
   apiKey: string;
 }
 
+interface StoredByokMeta {
+  preset: ByokPreset;
+  baseUrl: string;
+  model: string;
+}
+
 export const BYOK_STORAGE_KEY = "sheetproof:byok-config";
+export const BYOK_SESSION_KEY = "sheetproof:byok-api-key";
 const BYOK_EVENT = "sheetproof:byok-changed";
 
 export const BYOK_PRESETS: Record<
@@ -44,16 +51,65 @@ export function defaultByokConfig(): ByokConfig {
   };
 }
 
-export function readByokConfig(): ByokConfig {
+function getSafeStorage(kind: "local" | "session"): Storage | null {
   try {
-    const raw = localStorage.getItem(BYOK_STORAGE_KEY);
-    if (!raw) return defaultByokConfig();
+    if (typeof globalThis === "undefined") return null;
+    const store =
+      kind === "local" ? globalThis.localStorage : globalThis.sessionStorage;
+    return store ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeMetaOnly(local: Storage | null, meta: StoredByokMeta): void {
+  if (!local) return;
+  try {
+    local.setItem(BYOK_STORAGE_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore storage quota/access errors.
+  }
+}
+
+function readSessionApiKey(session: Storage | null): string {
+  if (!session) return "";
+  try {
+    return (session.getItem(BYOK_SESSION_KEY) ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function writeSessionApiKey(session: Storage | null, apiKey: string): void {
+  if (!session) return;
+  const cleaned = apiKey.trim();
+  try {
+    if (cleaned) {
+      session.setItem(BYOK_SESSION_KEY, cleaned);
+    } else {
+      session.removeItem(BYOK_SESSION_KEY);
+    }
+  } catch {
+    // Ignore storage quota/access errors.
+  }
+}
+
+export function readByokConfig(): ByokConfig {
+  const local = getSafeStorage("local");
+  const session = getSafeStorage("session");
+  let sessionKey = readSessionApiKey(session);
+
+  try {
+    const raw = local?.getItem(BYOK_STORAGE_KEY);
+    if (!raw) {
+      return { ...defaultByokConfig(), apiKey: sessionKey };
+    }
     const parsed = JSON.parse(raw) as Partial<ByokConfig>;
     const preset: ByokPreset =
       parsed.preset === "openrouter" || parsed.preset === "custom"
         ? parsed.preset
         : "gemini";
-    return {
+    const meta: StoredByokMeta = {
       preset,
       baseUrl:
         typeof parsed.baseUrl === "string"
@@ -63,25 +119,36 @@ export function readByokConfig(): ByokConfig {
         typeof parsed.model === "string"
           ? parsed.model.trim()
           : BYOK_PRESETS[preset].model,
-      apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey.trim() : "",
     };
+
+    // Deliberate migration: move any legacy apiKey out of persistent localStorage
+    // into tab-scoped sessionStorage, then purge apiKey from localStorage immediately.
+    if (Object.hasOwn(parsed, "apiKey")) {
+      const legacyKey =
+        typeof parsed.apiKey === "string" ? parsed.apiKey.trim() : "";
+      if (legacyKey && !sessionKey && session) {
+        writeSessionApiKey(session, legacyKey);
+        sessionKey = legacyKey;
+      }
+      writeMetaOnly(local, meta);
+    }
+
+    return { ...meta, apiKey: sessionKey };
   } catch {
-    return defaultByokConfig();
+    return { ...defaultByokConfig(), apiKey: sessionKey };
   }
 }
 
 export function saveByokConfig(next: ByokConfig): void {
-  const cleaned: ByokConfig = {
+  const local = getSafeStorage("local");
+  const session = getSafeStorage("session");
+  const meta: StoredByokMeta = {
     preset: next.preset,
     baseUrl: next.baseUrl.trim().replace(/\/+$/, ""),
     model: next.model.trim(),
-    apiKey: next.apiKey.trim(),
   };
-  try {
-    localStorage.setItem(BYOK_STORAGE_KEY, JSON.stringify(cleaned));
-  } catch {
-    // Ignore storage quota/access errors.
-  }
+  writeMetaOnly(local, meta);
+  writeSessionApiKey(session, next.apiKey);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(BYOK_EVENT));
   }
@@ -108,7 +175,13 @@ export function useByokConfig(): {
     setConfig(readByokConfig());
     const sync = () => setConfig(readByokConfig());
     const onStorage = (e: StorageEvent) => {
-      if (e.key === BYOK_STORAGE_KEY || e.key === null) sync();
+      if (
+        e.key === BYOK_STORAGE_KEY ||
+        e.key === BYOK_SESSION_KEY ||
+        e.key === null
+      ) {
+        sync();
+      }
     };
     window.addEventListener("storage", onStorage);
     window.addEventListener(BYOK_EVENT, sync);

@@ -29,6 +29,10 @@ export const SAMPLE_HEADER_EN: Record<string, string> = {
   rows: "Rows",
   value: "Value",
   suggestion: "Closest match",
+  line: "Line",
+  error_type: "Error",
+  error_message: "Reason",
+  csv_line: "Raw CSV line",
 };
 
 export const GROUP_TITLE_EN: Record<string, string> = {
@@ -96,6 +100,15 @@ export function formatTrapCopy(trap: TrapWarning): {
             ? `${rowsText} duplicate ${rw} excluded`
             : "Duplicate export rows detected",
         detail: `Found ${rowsText} exact duplicate ${rw} in ${tbl}. Duplicates were isolated in "${excludedTarget(trap)}" when ingested to prevent double-counting revenue or quantities.`,
+      };
+
+    case "MALFORMED_CSV_ROWS":
+      return {
+        title:
+          rows > 0
+            ? `${rowsText} malformed CSV ${rw} skipped`
+            : "Malformed CSV rows skipped during import",
+        detail: `DuckDB rejected ${rowsText} malformed ${rw} while importing ${tbl}. Review the sample lines below — totals may be incomplete until the source CSV is fixed.`,
       };
 
     case "CONTINUATION_BLANK_FILL":

@@ -391,3 +391,12 @@ def test_openai_compat_gemini_auto_disables_seed_and_presence_penalty():
     eng_local.chat([[{"role": "user", "content": "hi"}]], sp)
     assert sess_local.calls[0]["json"]["seed"] == 7
     assert sess_local.calls[0]["json"]["presence_penalty"] == 0.5
+
+    # Spoofed URL containing Gemini domain in path/query must NOT match Gemini hostname check
+    eng_spoof = llm.OpenAICompatEngine(
+        "custom-model",
+        base_url="https://evil.example/generativelanguage.googleapis.com/v1",
+        session=sess_local,
+    )
+    assert eng_spoof.supports_seed is True
+    assert eng_spoof.supports_presence_penalty is True

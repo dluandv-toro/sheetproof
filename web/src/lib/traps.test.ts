@@ -8,9 +8,10 @@ import {
 } from "./traps.ts";
 import type { TrapWarning } from "./types.ts";
 
-const ALL_20_CODES = [
+const ALL_21_CODES = [
   "EXCLUDED_SUMMARY_ROWS",
   "DUPLICATE_EXPORT_ROWS",
+  "MALFORMED_CSV_ROWS",
   "CONTINUATION_BLANK_FILL",
   "ORDER_LEVEL_REPEAT",
   "NON_ITEM_ADJUST_LINES",
@@ -49,9 +50,9 @@ function makeTrap(code: string, overrides?: Partial<TrapWarning>): TrapWarning {
   };
 }
 
-describe("formatTrapCopy (all 20 backend TrapWarning codes)", () => {
-  it("renders clean English copy with zero Vietnamese backend leakage for all 20 codes", () => {
-    for (const code of ALL_20_CODES) {
+describe("formatTrapCopy (all 21 TrapWarning codes)", () => {
+  it("renders clean English copy with zero Vietnamese backend leakage for all 21 codes", () => {
+    for (const code of ALL_21_CODES) {
       const sampleRows =
         code === "STATUS_FINGERPRINTS"
           ? [

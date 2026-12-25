@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
+from urllib.parse import urlparse
 
 import requests
 
@@ -209,7 +210,7 @@ class OpenAICompatEngine:
         self.max_concurrency = int(max_concurrency)
         self.supports_thinking = bool(supports_thinking)
         self.supports_n = bool(supports_n)
-        is_gemini_compat = "generativelanguage.googleapis.com" in resolved_base.lower()
+        is_gemini_compat = (urlparse(resolved_base).hostname or "").lower() == "generativelanguage.googleapis.com"
         self.supports_seed = (not is_gemini_compat) if supports_seed is None else bool(supports_seed)
         self.supports_presence_penalty = (
             (not is_gemini_compat) if supports_presence_penalty is None else bool(supports_presence_penalty)

@@ -981,3 +981,21 @@ def test_testclient_uses_httpx2():
 
     assert TestClient is stc.TestClient
     assert stc.httpx.__name__ == "httpx2"
+
+
+def test_api_rejects_dot_workspace_id_on_overwrite_and_preserves_root(tmp_path):
+    ws_root = tmp_path / "workspaces"
+    ws_root.mkdir()
+    sentinel = ws_root / "sentinel.txt"
+    sentinel.write_text("do-not-delete", encoding="utf-8")
+
+    app = api.create_app(settings=_make_settings(tmp_path), workspace_manager=WorkspaceManager(ws_root))
+    client = TestClient(app)
+
+    r_dot = _upload_sample(client, workspace_id=".", overwrite="true")
+    assert r_dot.status_code == 400
+    assert sentinel.read_text(encoding="utf-8") == "do-not-delete"
+
+    r_dotdot = _upload_sample(client, workspace_id="..", overwrite="true")
+    assert r_dotdot.status_code == 400
+    assert sentinel.read_text(encoding="utf-8") == "do-not-delete"

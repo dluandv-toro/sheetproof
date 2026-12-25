@@ -195,6 +195,26 @@ export function buildPriceSpreadSql(
   `;
 }
 
+export interface CsvRejectInfo {
+  rejectedCount: number;
+  sampleRows: Array<Record<string, unknown>>;
+}
+
+export function buildRepeatedHeaderPredicate(colNames: string[]): string {
+  if (colNames.length < 2) return "FALSE";
+  const nonEmptyTerms = colNames.map(
+    (name) =>
+      `CASE WHEN ${quoteIdent(name)} IS NOT NULL AND TRIM(CAST(${quoteIdent(name)} AS VARCHAR)) <> '' THEN 1 ELSE 0 END`,
+  );
+  const matchTerms = colNames.map((name) => {
+    const lit = name.trim().toLowerCase().replaceAll("'", "''");
+    return `CASE WHEN LOWER(TRIM(COALESCE(CAST(${quoteIdent(name)} AS VARCHAR), ''))) = '${lit}' THEN 1 ELSE 0 END`;
+  });
+  const nonEmptySum = `(${nonEmptyTerms.join(" + ")})`;
+  const matchSum = `(${matchTerms.join(" + ")})`;
+  return `(${nonEmptySum} >= 2 AND (${matchSum}) * 1.0 / (${nonEmptySum}) >= 0.6)`;
+}
+
 export interface BrowserScanResult {
   tables: TableProfile[];
   excludedTables: Record<string, ExcludedTableInfo>;
@@ -205,12 +225,27 @@ export async function isolateAndScanWorkspace(
   runner: MinimalQueryRunner,
   tableNames: string[],
   sourceFileMap: Record<string, string>,
+  csvRejectsByTable: Record<string, CsvRejectInfo> = {},
 ): Promise<BrowserScanResult> {
   const tables: TableProfile[] = [];
   const excludedTables: Record<string, ExcludedTableInfo> = {};
   const traps: TrapWarning[] = [];
 
   for (const tname of tableNames) {
+    const rejectInfo = csvRejectsByTable[tname];
+    if (rejectInfo && rejectInfo.rejectedCount > 0) {
+      traps.push({
+        code: "MALFORMED_CSV_ROWS",
+        severity: "high",
+        scope: "workspace",
+        table: tname,
+        column: null,
+        title: `Skipped ${rejectInfo.rejectedCount} malformed CSV rows`,
+        detail: `DuckDB rejected ${rejectInfo.rejectedCount} malformed CSV row(s) while importing ${sourceFileMap[tname] ?? tname}. Totals may be incomplete until the source file is repaired.`,
+        affected_rows: rejectInfo.rejectedCount,
+        sample_rows: rejectInfo.sampleRows,
+      });
+    }
     const qt = quoteIdent(tname);
     const desc = await runner.queryRows(`DESCRIBE ${qt}`);
     const colsInfo = desc.rows.map((r) => ({
@@ -238,6 +273,9 @@ export async function isolateAndScanWorkspace(
       "''",
     );
 
+    const repeatedHeaderPred = buildRepeatedHeaderPredicate(
+      dataCols.map((c) => c.name),
+    );
     const summaryPredParts: string[] = [];
     if (oidCol) {
       summaryPredParts.push(
@@ -261,7 +299,7 @@ export async function isolateAndScanWorkspace(
     const totalRowPred =
       totalRowPredParts.length > 0 ? totalRowPredParts.join(" OR ") : "FALSE";
 
-    // Build reason classification: summary/footer first, then exact duplicates among remaining rows
+    // Build reason classification: repeated headers, summary/footer, then exact duplicates among remaining rows
     const stagedName = `__sp_stage_${tname.replace(/[^a-zA-Z0-9_]/g, "_")}`;
     const qStaged = quoteIdent(stagedName);
     await runner.exec(`
@@ -270,6 +308,7 @@ export async function isolateAndScanWorkspace(
         SELECT
           *,
           CASE
+            WHEN ${repeatedHeaderPred} THEN 'repeated_header'
             WHEN ${summaryPred} THEN
               CASE WHEN ${totalRowPred} THEN 'total_row' ELSE 'footer_note' END
             ELSE NULL

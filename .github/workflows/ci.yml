@@ -24,6 +24,7 @@ jobs:
           enable-cache: true
       - run: uv python install
       - run: uv lock --check
+      - run: uv lock --check --directory llm
       - run: uv sync --locked --extra web
       - run: uv run ruff check src/ tests/ scripts/
       - run: uv run pyright

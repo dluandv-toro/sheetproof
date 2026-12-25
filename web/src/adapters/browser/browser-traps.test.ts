@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildPriceSpreadSql,
+  buildRepeatedHeaderPredicate,
   buildStatusFingerprintSql,
   classifyStatusLabel,
   isCustomerColumn,
+  isolateAndScanWorkspace,
   isProductColumn,
 } from "./browser-traps.ts";
 
@@ -50,5 +52,75 @@ describe("browser-traps heuristics & SQL builders", () => {
     assert.ok(spreadSql.includes('"Mặt hàng"'));
     assert.ok(spreadSql.includes("p95_p05_ratio"));
     assert.ok(spreadSql.includes("percentile_cont(0.95)"));
+  });
+
+  it("builds repeated_header predicate and emits MALFORMED_CSV_ROWS trap", async () => {
+    const pred = buildRepeatedHeaderPredicate(["Mã đơn", "Mặt hàng", "Ngày"]);
+    assert.ok(pred.includes("ma đơn".replace("a", "ã")));
+    assert.ok(pred.includes(">= 0.6"));
+    assert.equal(buildRepeatedHeaderPredicate(["OnlyOne"]), "FALSE");
+
+    const queries: string[] = [];
+    const scanned = await isolateAndScanWorkspace(
+      {
+        async queryRows(sql) {
+          queries.push(sql);
+          if (sql.startsWith("DESCRIBE")) {
+            return {
+              columns: ["column_name", "column_type"],
+              rows: [
+                ["Mã đơn", "VARCHAR"],
+                ["Mặt hàng", "VARCHAR"],
+                ["__source_row", "BIGINT"],
+              ],
+            };
+          }
+          if (sql.includes("GROUP BY 1") && sql.includes("__excluded_reason")) {
+            return {
+              columns: ["__excluded_reason", "cnt"],
+              rows: [["repeated_header", 2]],
+            };
+          }
+          if (sql.startsWith("SELECT * FROM") && sql.includes("__excluded")) {
+            return { columns: ["__excluded_reason"], rows: [] };
+          }
+          if (sql.startsWith("SELECT COUNT(*)")) {
+            return { columns: ["cnt"], rows: [[10]] };
+          }
+          return { columns: ["v"], rows: [[1]] };
+        },
+        async exec(sql) {
+          queries.push(sql);
+        },
+      },
+      ["sales"],
+      { sales: "dirty.csv" },
+      {
+        sales: {
+          rejectedCount: 3,
+          sampleRows: [
+            {
+              line: 5,
+              error_type: "TOO MANY COLUMNS",
+              error_message: "bad",
+              csv_line: "a,b,c,d",
+            },
+          ],
+        },
+      },
+    );
+    assert.ok(queries.some((q) => q.includes("'repeated_header'")));
+    assert.ok(
+      scanned.traps.some(
+        (t) =>
+          t.code === "MALFORMED_CSV_ROWS" &&
+          t.severity === "high" &&
+          t.affected_rows === 3,
+      ),
+    );
+    assert.equal(
+      scanned.excludedTables.sales__excluded?.reasons.repeated_header,
+      2,
+    );
   });
 });

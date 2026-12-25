@@ -154,9 +154,12 @@ class RenameWorkspaceRequest(BaseModel):
     display_name: str = Field(..., min_length=1, max_length=80)
 
 
-def _validate_ws_id_or_400(workspace_id: str) -> str:
+def _validate_ws_id_or_400(workspace_id: str, mgr: WorkspaceManager | None = None) -> str:
     try:
-        return workspace._validate_workspace_id(workspace_id)
+        ws_id = workspace._validate_workspace_id(workspace_id)
+        if mgr is not None:
+            mgr.workspace_dir(ws_id)
+        return ws_id
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -263,8 +266,9 @@ def _read_upload_bytes_in_memory(upload: UploadFile, max_bytes: int) -> bytes:
 
 def _build_transcribe_context(mgr: WorkspaceManager, ws_id: str) -> str:
     """Extract a concise (<400 char) list of table/column names for Vietnamese STT disambiguation."""
-    meta_path = mgr.workspace_dir(ws_id) / "meta.json"
-    if not meta_path.is_file():
+    ws_dir = mgr.workspace_dir(ws_id)
+    meta_path = (ws_dir / "meta.json").resolve()
+    if not meta_path.is_relative_to(ws_dir) or not meta_path.is_file():
         return ""
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -527,7 +531,7 @@ def create_app(
             )
 
         ws_id = (
-            _validate_ws_id_or_400(workspace_id)
+            _validate_ws_id_or_400(workspace_id, mgr)
             if (workspace_id is not None and workspace_id.strip())
             else f"ws_{uuid.uuid4().hex[:8]}"
         )
@@ -640,7 +644,7 @@ def create_app(
 
     @app.get("/api/workspaces/{workspace_id}")
     def get_workspace(workspace_id: str) -> dict[str, Any]:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         try:
             with mgr.open(ws_id) as ws:
                 return _serialize_workspace(ws)
@@ -649,7 +653,7 @@ def create_app(
 
     @app.patch("/api/workspaces/{workspace_id}")
     def rename_workspace(workspace_id: str, body: RenameWorkspaceRequest) -> dict[str, Any]:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         try:
             mgr.rename(ws_id, body.display_name)
         except ValueError as exc:
@@ -660,7 +664,7 @@ def create_app(
 
     @app.delete("/api/workspaces/{workspace_id}")
     def delete_workspace(workspace_id: str) -> dict[str, Any]:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         deleted = mgr.delete(ws_id)
         if not deleted:
             raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found")
@@ -669,7 +673,7 @@ def create_app(
 
     @app.post("/api/workspaces/{workspace_id}/build-semantic")
     def build_workspace_semantic(workspace_id: str, body: BuildSemanticRequest) -> dict[str, Any]:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         if not body.build_views and not body.build_debts:
             raise HTTPException(
                 status_code=400,
@@ -694,7 +698,7 @@ def create_app(
 
     @app.get("/api/workspaces/{workspace_id}/history")
     def get_workspace_history(workspace_id: str) -> dict[str, Any]:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         try:
             turns = mgr.read_history(ws_id)
         except FileNotFoundError as exc:
@@ -703,7 +707,7 @@ def create_app(
 
     @app.delete("/api/workspaces/{workspace_id}/history")
     def clear_workspace_history(workspace_id: str) -> dict[str, Any]:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         try:
             mgr.clear_history(ws_id)
         except FileNotFoundError as exc:
@@ -712,7 +716,7 @@ def create_app(
 
     @app.get("/api/workspaces/{workspace_id}/conversations")
     def list_conversations(workspace_id: str) -> dict[str, Any]:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         try:
             items = mgr.list_conversations(ws_id)
         except FileNotFoundError as exc:
@@ -721,7 +725,7 @@ def create_app(
 
     @app.post("/api/workspaces/{workspace_id}/conversations", status_code=201)
     def create_conversation(workspace_id: str, body: CreateConversationRequest | None = None) -> dict[str, Any]:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         title = body.title if body is not None else ""
         try:
             return mgr.create_conversation(ws_id, title=title)
@@ -749,7 +753,7 @@ def create_app(
 
     @app.post("/api/workspaces/{workspace_id}/ask")
     def ask_workspace(workspace_id: str, body: AskRequest) -> dict[str, Any]:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         question = body.question.strip()
         if not question:
             raise HTTPException(status_code=400, detail="Question must not be empty")
@@ -797,7 +801,7 @@ def create_app(
         body: AskRequest,
         request: Request,
     ) -> StreamingResponse:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         question = body.question.strip()
         if not question:
             raise HTTPException(status_code=400, detail="Question must not be empty")
@@ -901,7 +905,7 @@ def create_app(
 
     @app.post("/api/workspaces/{workspace_id}/transcribe")
     def transcribe_audio(workspace_id: str, audio: UploadFile = File(...)) -> dict[str, Any]:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         if not mgr.exists(ws_id):
             raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found")
         api_key = cfg.openai_api_key.strip()
@@ -979,7 +983,7 @@ def create_app(
 
     @app.post("/api/workspaces/{workspace_id}/sql")
     def run_sql_playground(workspace_id: str, body: SqlRequest) -> Any:
-        ws_id = _validate_ws_id_or_400(workspace_id)
+        ws_id = _validate_ws_id_or_400(workspace_id, mgr)
         if not mgr.exists(ws_id):
             raise HTTPException(status_code=404, detail=f"Workspace {ws_id!r} not found")
 

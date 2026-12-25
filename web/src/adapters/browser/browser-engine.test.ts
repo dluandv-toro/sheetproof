@@ -4,6 +4,7 @@ import type { AskStreamEvent, WorkspaceMeta } from "../../lib/types.ts";
 import {
   buildOpenAiChatPayload,
   extractSqlAndType,
+  isGeminiOpenAiBaseUrl,
   normalizeAnswerValue,
   runBrowserAskStream,
 } from "./browser-engine.ts";
@@ -48,6 +49,27 @@ describe("browser-engine helpers", () => {
       100,
     );
     assert.equal(openRouter.seed, 100);
+
+    // Spoofed URL containing Gemini hostname in path must NOT match Gemini endpoint
+    assert.equal(
+      isGeminiOpenAiBaseUrl(
+        "https://evil.example/generativelanguage.googleapis.com/v1",
+      ),
+      false,
+    );
+    assert.equal(
+      isGeminiOpenAiBaseUrl(
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+      ),
+      true,
+    );
+    const spoofed = buildOpenAiChatPayload(
+      "m",
+      "https://evil.example/generativelanguage.googleapis.com/v1",
+      [{ role: "user", content: "hi" }],
+      100,
+    );
+    assert.equal(spoofed.seed, 100);
   });
 
   it("normalizes scalars, lists, and tables", () => {
@@ -160,5 +182,70 @@ describe("runBrowserAskStream", () => {
       events.map((e) => e.event),
       ["wave_start", "sample_done", "sample_done", "vote_update", "final"],
     );
+  });
+
+  it("rewrites follow-up questions using prior history and counts rewrite in Guard 1 budget", async () => {
+    const events: AskStreamEvent[] = [];
+    const seenPrompts: string[] = [];
+    const mockFetch: typeof fetch = async (_url, init) => {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      const userMsg =
+        parsed.messages[parsed.messages.length - 1]?.content ?? "";
+      seenPrompts.push(userMsg);
+      const isRewrite =
+        parsed.messages[0]?.content.includes("rewrite follow-up");
+      const reply = isRewrite
+        ? "Doanh thu tháng 5 là bao nhiêu?"
+        : "TYPE: number\n```sql\nSELECT 500 AS rev\n```";
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: reply } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+
+    const res = await runBrowserAskStream({
+      question: "còn tháng trước?",
+      questionId: "q3",
+      mode: "fast",
+      asOfDate: "2026-06-30",
+      meta: sampleMeta,
+      traps: [],
+      rulebook: "",
+      history: [
+        {
+          question: "Doanh thu tháng 6 là bao nhiêu?",
+          sql: "SELECT SUM(amount) FROM sales",
+          answerSummary: "1000",
+        },
+      ],
+      llmConfig: {
+        baseUrl: "https://api.example.com/v1",
+        model: "m",
+        apiKey: "k",
+      },
+      execSql: async (sql) => ({
+        blocked: false,
+        proof: {
+          sql,
+          columns: ["rev"],
+          rows: [[500]],
+          total_rows_returned: 1,
+          elapsed_ms: 1,
+          error: null,
+          missing_filter_values: [],
+          sample_index: 0,
+        },
+      }),
+      fetchImpl: mockFetch,
+      onEvent: (ev) => events.push(ev),
+    });
+
+    assert.ok(res);
+    assert.equal(res.resolved_question, "Doanh thu tháng 5 là bao nhiêu?");
+    assert.equal(res.llm_calls_used, 3);
+    assert.equal(events[0].event, "rewrite");
+    assert.ok(seenPrompts.some((p) => p === "Doanh thu tháng 5 là bao nhiêu?"));
   });
 });

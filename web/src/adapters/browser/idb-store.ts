@@ -27,20 +27,23 @@ export interface StoredWorkspaceRecord {
   semantic_layer: SemanticLayerStatus;
   created_at: string;
   updated_at: string;
-  /** Stored only as a fallback when OPFS is unavailable so reload can rehydrate DuckDB-Wasm. */
+  /** Versioned OPFS filename for atomic overwrites without deleting the old DB up front. */
+  opfsFileName?: string;
+  /** Stored only as a fallback when OPFS is unavailable (or <= 20 MB) so reload can rehydrate DuckDB-Wasm. */
   rawFiles?: StoredRawFile[];
 }
 
 const DB_NAME = "sheetproof_browser_v4";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_WORKSPACES = "workspaces";
 const STORE_CONVERSATIONS = "conversations";
 const STORE_MESSAGES = "messages";
 
-// Graceful in-memory fallback when IndexedDB is unavailable (e.g. private/restricted contexts)
+// Graceful in-memory fallback when IndexedDB is unavailable (e.g. private/restricted contexts or node tests)
 const memWorkspaces = new Map<string, StoredWorkspaceRecord>();
 const memConversations = new Map<string, ConversationSummary>();
 const memMessages = new Map<string, ConversationMessage>();
+let memAppendLock: Promise<unknown> = Promise.resolve();
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -52,6 +55,7 @@ function openIdb(): Promise<IDBDatabase | null> {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
+        const tx = req.transaction;
         if (!db.objectStoreNames.contains(STORE_WORKSPACES)) {
           db.createObjectStore(STORE_WORKSPACES, { keyPath: "workspace_id" });
         }
@@ -63,8 +67,9 @@ function openIdb(): Promise<IDBDatabase | null> {
             unique: false,
           });
         }
+        let msgStore: IDBObjectStore;
         if (!db.objectStoreNames.contains(STORE_MESSAGES)) {
-          const msgStore = db.createObjectStore(STORE_MESSAGES, {
+          msgStore = db.createObjectStore(STORE_MESSAGES, {
             keyPath: "id",
           });
           msgStore.createIndex("conversation_id", "conversation_id", {
@@ -73,6 +78,46 @@ function openIdb(): Promise<IDBDatabase | null> {
           msgStore.createIndex("workspace_id", "workspace_id", {
             unique: false,
           });
+        } else if (tx) {
+          msgStore = tx.objectStore(STORE_MESSAGES);
+        } else {
+          return;
+        }
+        if (!msgStore.indexNames.contains("conversation_id_seq")) {
+          // Resequence any legacy duplicate (conversation_id, seq) rows before adding unique index.
+          const getAllReq = msgStore.getAll();
+          getAllReq.onsuccess = () => {
+            const all = (getAllReq.result ?? []) as ConversationMessage[];
+            const byConv = new Map<string, ConversationMessage[]>();
+            for (const m of all) {
+              const list = byConv.get(m.conversation_id) ?? [];
+              list.push(m);
+              byConv.set(m.conversation_id, list);
+            }
+            for (const list of byConv.values()) {
+              list.sort(
+                (a, b) =>
+                  a.seq - b.seq ||
+                  Date.parse(a.created_at) - Date.parse(b.created_at),
+              );
+              const seen = new Set<number>();
+              let next = 1;
+              for (const m of list) {
+                if (seen.has(m.seq)) {
+                  m.seq = next;
+                  msgStore.put(m);
+                } else {
+                  next = Math.max(next, m.seq + 1);
+                }
+                seen.add(m.seq);
+              }
+            }
+            msgStore.createIndex(
+              "conversation_id_seq",
+              ["conversation_id", "seq"],
+              { unique: true },
+            );
+          };
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -316,6 +361,17 @@ export async function idbCreateConversation(
   return conv;
 }
 
+export async function idbGetConversationForWorkspace(
+  workspaceId: string,
+  conversationId: string,
+): Promise<ConversationSummary | null> {
+  const res = await idbListMessages(conversationId);
+  if (!res || res.conversation.workspace_id !== workspaceId) {
+    return null;
+  }
+  return res.conversation;
+}
+
 export async function idbGetOrCreateDefaultConversation(
   workspaceId: string,
 ): Promise<ConversationSummary> {
@@ -359,7 +415,9 @@ export async function idbListMessages(
   };
 }
 
-export async function idbAppendTurn({
+function buildTurnRecords({
+  conv,
+  msgs,
   workspaceId,
   conversationId,
   question,
@@ -367,17 +425,22 @@ export async function idbAppendTurn({
   asOfDate,
   proof,
 }: {
+  conv: ConversationSummary;
+  msgs: ConversationMessage[];
   workspaceId: string;
   conversationId: string;
   question: string;
   mode: InferenceMode;
   asOfDate: string | null;
   proof: ProofResponse;
-}): Promise<void> {
-  const existing = await idbListMessages(conversationId);
-  if (!existing) return;
+}): {
+  userMsg: ConversationMessage;
+  assistantMsg: ConversationMessage;
+  updatedConv: ConversationSummary;
+} {
   const now = new Date().toISOString();
-  const nextSeq = existing.messages.length + 1;
+  const maxSeq = msgs.reduce((max, item) => Math.max(max, item.seq), 0);
+  const nextSeq = maxSeq + 1;
   const userMsg: ConversationMessage = {
     id: randomId("bmsg"),
     conversation_id: conversationId,
@@ -405,28 +468,99 @@ export async function idbAppendTurn({
     created_at: now,
   };
   const cleanTitle =
-    existing.conversation.title?.trim() ||
+    conv.title?.trim() ||
     (question.trim().length > 60
       ? `${question.trim().slice(0, 59)}…`
       : question.trim());
   const updatedConv: ConversationSummary = {
-    ...existing.conversation,
+    ...conv,
     title: cleanTitle,
-    message_count: nextSeq + 1,
+    message_count: msgs.length + 2,
     updated_at: now,
   };
+  return { userMsg, assistantMsg, updatedConv };
+}
 
+export async function idbAppendTurn({
+  workspaceId,
+  conversationId,
+  question,
+  mode,
+  asOfDate,
+  proof,
+}: {
+  workspaceId: string;
+  conversationId: string;
+  question: string;
+  mode: InferenceMode;
+  asOfDate: string | null;
+  proof: ProofResponse;
+}): Promise<void> {
   const db = await openIdb();
   if (!db) {
-    memMessages.set(userMsg.id, userMsg);
-    memMessages.set(assistantMsg.id, assistantMsg);
-    memConversations.set(updatedConv.id, updatedConv);
+    const run = async () => {
+      const conv = memConversations.get(conversationId);
+      if (!conv || conv.workspace_id !== workspaceId) {
+        throw new Error(
+          `Conversation '${conversationId}' does not belong to workspace '${workspaceId}'.`,
+        );
+      }
+      const msgs = Array.from(memMessages.values()).filter(
+        (m) => m.conversation_id === conversationId,
+      );
+      const { userMsg, assistantMsg, updatedConv } = buildTurnRecords({
+        conv,
+        msgs,
+        workspaceId,
+        conversationId,
+        question,
+        mode,
+        asOfDate,
+        proof,
+      });
+      memMessages.set(userMsg.id, userMsg);
+      memMessages.set(assistantMsg.id, assistantMsg);
+      memConversations.set(updatedConv.id, updatedConv);
+    };
+    const next = memAppendLock.then(run, run);
+    memAppendLock = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    await next;
     return;
   }
+
+  // Single readwrite transaction serializes seq allocation atomically across browser tabs.
   const tx = db.transaction([STORE_CONVERSATIONS, STORE_MESSAGES], "readwrite");
-  tx.objectStore(STORE_MESSAGES).put(userMsg);
-  tx.objectStore(STORE_MESSAGES).put(assistantMsg);
-  tx.objectStore(STORE_CONVERSATIONS).put(updatedConv);
+  const convStore = tx.objectStore(STORE_CONVERSATIONS);
+  const msgStore = tx.objectStore(STORE_MESSAGES);
+  const conv = (await reqToPromise(convStore.get(conversationId))) as
+    | ConversationSummary
+    | undefined;
+  if (!conv || conv.workspace_id !== workspaceId) {
+    tx.abort();
+    await txDone(tx).catch(() => undefined);
+    throw new Error(
+      `Conversation '${conversationId}' does not belong to workspace '${workspaceId}'.`,
+    );
+  }
+  const msgs = (await reqToPromise(
+    msgStore.index("conversation_id").getAll(conversationId),
+  )) as ConversationMessage[];
+  const { userMsg, assistantMsg, updatedConv } = buildTurnRecords({
+    conv,
+    msgs,
+    workspaceId,
+    conversationId,
+    question,
+    mode,
+    asOfDate,
+    proof,
+  });
+  msgStore.put(userMsg);
+  msgStore.put(assistantMsg);
+  convStore.put(updatedConv);
   await txDone(tx);
 }
 

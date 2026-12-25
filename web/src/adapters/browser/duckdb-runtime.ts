@@ -4,6 +4,7 @@ import ehWasmUrl from "@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url";
 import type { SqlExecutionProof } from "@/lib/types";
 import type { DuckDbLoadStage, DuckDbStageCallback } from "../browser-stages";
 import {
+  type CsvRejectInfo,
   isolateAndScanWorkspace,
   type MinimalQueryRunner,
   quoteIdent,
@@ -24,7 +25,7 @@ let duckdbInstancePromise: Promise<{
   db: duckdb.AsyncDuckDB;
   mode: BrowserStorageMode;
 }> | null = null;
-let openWorkspaceId: string | null = null;
+let openWorkspaceFile: string | null = null;
 let opQueue: Promise<unknown> = Promise.resolve();
 
 function withDbLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -36,9 +37,32 @@ function withDbLock<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-function opfsFileName(workspaceId: string): string {
+export function legacyOpfsFileName(workspaceId: string): string {
   const safe = workspaceId.replace(/[^A-Za-z0-9._-]/g, "_");
   return `${OPFS_PREFIX}${safe}.duckdb`;
+}
+
+export function newVersionedOpfsFileName(workspaceId: string): string {
+  const safe = workspaceId.replace(/[^A-Za-z0-9._-]/g, "_");
+  const stamp = Date.now().toString(36);
+  const rand = Math.random().toString(36).slice(2, 6);
+  return `${OPFS_PREFIX}${safe}_${stamp}_${rand}.duckdb`;
+}
+
+async function removeOpfsEntryAndWal(fileName: string): Promise<void> {
+  try {
+    if (
+      typeof navigator !== "undefined" &&
+      navigator.storage &&
+      typeof navigator.storage.getDirectory === "function"
+    ) {
+      const dir = await navigator.storage.getDirectory();
+      await dir.removeEntry(fileName).catch(() => undefined);
+      await dir.removeEntry(`${fileName}.wal`).catch(() => undefined);
+    }
+  } catch {
+    // Ignore OPFS cleanup errors
+  }
 }
 
 async function detectOpfsSupport(): Promise<boolean> {
@@ -205,43 +229,42 @@ function makeRunner(conn: duckdb.AsyncDuckDBConnection): MinimalQueryRunner {
   };
 }
 
-async function openWorkspaceDbUnlocked(
+async function openWorkspaceDbFileUnlocked(
   db: duckdb.AsyncDuckDB,
   mode: BrowserStorageMode,
-  workspaceId: string,
-  forceReset = false,
+  fileName: string,
+  forceNew = false,
 ): Promise<{ usedOpfs: boolean }> {
-  if (!forceReset && openWorkspaceId === workspaceId) {
+  if (!forceNew && openWorkspaceFile === fileName) {
     return { usedOpfs: mode === "opfs" };
   }
-  const fname = opfsFileName(workspaceId);
   if (mode === "opfs") {
     try {
       const root = await navigator.storage.getDirectory();
-      if (forceReset) {
-        // Release any open OPFS handle before replacing an existing database file.
+      if (forceNew) {
+        // Release the previously open handle without deleting the old workspace DB file.
         await db.open({ path: ":memory:" }).catch(() => undefined);
         await db.dropFiles().catch(() => undefined);
-        await root.removeEntry(fname).catch(() => undefined);
-        await root.removeEntry(`${fname}.wal`).catch(() => undefined);
       } else {
         // Remove empty 0-byte OPFS files left behind by interrupted opens.
         try {
-          const existing = await root.getFileHandle(fname, { create: false });
+          const existing = await root.getFileHandle(fileName, {
+            create: false,
+          });
           const file = await existing.getFile();
           if (file.size === 0) {
-            await root.removeEntry(fname).catch(() => undefined);
+            await root.removeEntry(fileName).catch(() => undefined);
           }
         } catch {
           // File does not exist yet — DuckDB-Wasm will initialize it on open.
         }
       }
       await db.open({
-        path: `opfs://${fname}`,
+        path: `opfs://${fileName}`,
         accessMode: duckdb.DuckDBAccessMode.READ_WRITE,
         opfs: { fileHandling: "auto" },
       });
-      openWorkspaceId = workspaceId;
+      openWorkspaceFile = fileName;
       return { usedOpfs: true };
     } catch {
       await db.dropFiles().catch(() => undefined);
@@ -250,17 +273,55 @@ async function openWorkspaceDbUnlocked(
     }
   }
   await db.open({ path: ":memory:" });
-  openWorkspaceId = workspaceId;
+  openWorkspaceFile = fileName;
   return { usedOpfs: false };
+}
+
+async function readCsvRejects(
+  conn: duckdb.AsyncDuckDBConnection,
+): Promise<CsvRejectInfo | null> {
+  try {
+    const countRes = await conn.query(
+      "SELECT COUNT(DISTINCT line) AS cnt FROM reject_errors",
+    );
+    const cnt = Number(arrowTableToRows(countRes).rows[0]?.[0] ?? 0);
+    if (!Number.isFinite(cnt) || cnt <= 0) return null;
+    const sampleRes = await conn.query(
+      "SELECT line, error_type, error_message, csv_line FROM reject_errors ORDER BY line LIMIT 5",
+    );
+    const { columns, rows } = arrowTableToRows(sampleRes);
+    const sampleRows = rows.map((r) => {
+      const obj: Record<string, unknown> = {};
+      columns.forEach((col, i) => {
+        obj[col] = r[i];
+      });
+      return obj;
+    });
+    return { rejectedCount: cnt, sampleRows };
+  } catch {
+    return null;
+  } finally {
+    await conn
+      .query("DROP TABLE IF EXISTS reject_errors")
+      .catch(() => undefined);
+    await conn
+      .query("DROP TABLE IF EXISTS reject_scans")
+      .catch(() => undefined);
+  }
 }
 
 async function loadRawFilesIntoConn(
   db: duckdb.AsyncDuckDB,
   conn: duckdb.AsyncDuckDBConnection,
   files: StoredRawFile[],
-): Promise<{ tableNames: string[]; sourceFileMap: Record<string, string> }> {
+): Promise<{
+  tableNames: string[];
+  sourceFileMap: Record<string, string>;
+  csvRejectsByTable: Record<string, CsvRejectInfo>;
+}> {
   const tableNames: string[] = [];
   const sourceFileMap: Record<string, string> = {};
+  const csvRejectsByTable: Record<string, CsvRejectInfo> = {};
 
   for (const file of files) {
     const virtualName = `__sp_upload_${file.tableName}.${file.ext.replace(/^\./, "")}`;
@@ -277,9 +338,25 @@ async function loadRawFilesIntoConn(
           `CREATE OR REPLACE TEMP TABLE ${qStaged} AS SELECT * FROM read_parquet('${vLit}')`,
         );
       } else {
-        await conn.query(
-          `CREATE OR REPLACE TEMP TABLE ${qStaged} AS SELECT * FROM read_csv_auto('${vLit}', header=true, ignore_errors=true)`,
-        );
+        await conn
+          .query("DROP TABLE IF EXISTS reject_errors")
+          .catch(() => undefined);
+        await conn
+          .query("DROP TABLE IF EXISTS reject_scans")
+          .catch(() => undefined);
+        try {
+          await conn.query(
+            `CREATE OR REPLACE TEMP TABLE ${qStaged} AS SELECT * FROM read_csv_auto('${vLit}', header=true, ignore_errors=true, store_rejects=true)`,
+          );
+          const rejects = await readCsvRejects(conn);
+          if (rejects) {
+            csvRejectsByTable[file.tableName] = rejects;
+          }
+        } catch {
+          await conn.query(
+            `CREATE OR REPLACE TEMP TABLE ${qStaged} AS SELECT * FROM read_csv_auto('${vLit}', header=true, ignore_errors=false)`,
+          );
+        }
       }
       await conn.query(`
         CREATE OR REPLACE TABLE ${qt} AS
@@ -298,7 +375,7 @@ async function loadRawFilesIntoConn(
     }
   }
 
-  return { tableNames, sourceFileMap };
+  return { tableNames, sourceFileMap, csvRejectsByTable };
 }
 
 async function hasExistingTables(
@@ -328,40 +405,53 @@ export async function ingestWorkspaceFilesInDuckDb(
   >["excludedTables"];
   traps: Awaited<ReturnType<typeof isolateAndScanWorkspace>>["traps"];
   usedOpfs: boolean;
+  opfsFileName?: string;
 }> {
   return withDbLock(async () => {
     if (!duckdbInstanceReady) {
       onStage?.("engine");
     }
     const { db, mode } = await getDuckDb();
-    const { usedOpfs } = await openWorkspaceDbUnlocked(
+    // Write to a fresh versioned OPFS file so a failed overwrite never destroys the previous workspace DB.
+    const targetFile = newVersionedOpfsFileName(workspaceId);
+    const { usedOpfs } = await openWorkspaceDbFileUnlocked(
       db,
       mode,
-      workspaceId,
+      targetFile,
       true,
     );
     const conn = await db.connect();
     try {
       onStage?.("data");
-      const { tableNames, sourceFileMap } = await loadRawFilesIntoConn(
-        db,
-        conn,
-        files,
-      );
+      const { tableNames, sourceFileMap, csvRejectsByTable } =
+        await loadRawFilesIntoConn(db, conn, files);
       onStage?.("traps");
       const scanned = await isolateAndScanWorkspace(
         makeRunner(conn),
         tableNames,
         sourceFileMap,
+        csvRejectsByTable,
       );
       if (usedOpfs) {
         await conn.query("CHECKPOINT").catch(() => undefined);
         await conn.query("FORCE CHECKPOINT").catch(() => undefined);
         await db.flushFiles().catch(() => undefined);
       }
-      return { ...scanned, usedOpfs };
+      return {
+        ...scanned,
+        usedOpfs,
+        opfsFileName: usedOpfs ? targetFile : undefined,
+      };
+    } catch (err) {
+      await conn.close().catch(() => undefined);
+      if (usedOpfs) {
+        await db.open({ path: ":memory:" }).catch(() => undefined);
+        openWorkspaceFile = null;
+        await removeOpfsEntryAndWal(targetFile);
+      }
+      throw err;
     } finally {
-      await conn.close();
+      await conn.close().catch(() => undefined);
     }
   });
 }
@@ -371,23 +461,26 @@ async function ensureWorkspaceHydratedUnlocked(
   mode: BrowserStorageMode,
   workspaceId: string,
 ): Promise<duckdb.AsyncDuckDBConnection> {
-  const { usedOpfs } = await openWorkspaceDbUnlocked(
+  const record = await idbGetWorkspace(workspaceId);
+  const targetFile = record?.opfsFileName ?? legacyOpfsFileName(workspaceId);
+  const { usedOpfs } = await openWorkspaceDbFileUnlocked(
     db,
     mode,
-    workspaceId,
+    targetFile,
     false,
   );
   const conn = await db.connect();
-  const record = await idbGetWorkspace(workspaceId);
   const expectedNames = (record?.meta.tables ?? []).map((t) => t.name);
   const alreadyPresent = await hasExistingTables(conn, expectedNames);
   if (!alreadyPresent && record?.rawFiles && record.rawFiles.length > 0) {
-    const { tableNames, sourceFileMap } = await loadRawFilesIntoConn(
-      db,
-      conn,
-      record.rawFiles,
+    const { tableNames, sourceFileMap, csvRejectsByTable } =
+      await loadRawFilesIntoConn(db, conn, record.rawFiles);
+    await isolateAndScanWorkspace(
+      makeRunner(conn),
+      tableNames,
+      sourceFileMap,
+      csvRejectsByTable,
     );
-    await isolateAndScanWorkspace(makeRunner(conn), tableNames, sourceFileMap);
     if (usedOpfs) {
       await conn.query("CHECKPOINT").catch(() => undefined);
       await conn.query("FORCE CHECKPOINT").catch(() => undefined);
@@ -501,32 +594,28 @@ export async function executeWorkspaceReadonlySql(
   });
 }
 
-export async function deleteWorkspaceDuckDbFile(
-  workspaceId: string,
-): Promise<void> {
+export async function deleteOpfsFileByName(fileName: string): Promise<void> {
   return withDbLock(async () => {
-    if (openWorkspaceId === workspaceId && duckdbInstancePromise) {
+    if (openWorkspaceFile === fileName && duckdbInstancePromise) {
       try {
         const { db } = await duckdbInstancePromise;
         await db.open({ path: ":memory:" });
       } catch {
         // Ignore close/reopen errors during cleanup
       }
-      openWorkspaceId = null;
+      openWorkspaceFile = null;
     }
-    try {
-      if (
-        typeof navigator !== "undefined" &&
-        navigator.storage &&
-        typeof navigator.storage.getDirectory === "function"
-      ) {
-        const dir = await navigator.storage.getDirectory();
-        const fname = opfsFileName(workspaceId);
-        await dir.removeEntry(fname).catch(() => undefined);
-        await dir.removeEntry(`${fname}.wal`).catch(() => undefined);
-      }
-    } catch {
-      // Ignore OPFS cleanup errors
-    }
+    await removeOpfsEntryAndWal(fileName);
   });
+}
+
+export async function deleteWorkspaceDuckDbFile(
+  workspaceId: string,
+): Promise<void> {
+  const record = await idbGetWorkspace(workspaceId);
+  const candidates = new Set<string>([legacyOpfsFileName(workspaceId)]);
+  if (record?.opfsFileName) candidates.add(record.opfsFileName);
+  for (const fname of candidates) {
+    await deleteOpfsFileByName(fname);
+  }
 }

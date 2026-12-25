@@ -319,3 +319,55 @@ def test_workspace_rename_updates_meta_only(tmp_path):
 
     with pytest.raises(FileNotFoundError):
         mgr.rename("missing_ws", "Valid Name")
+
+
+def test_workspace_rejects_dot_and_symlink_escape(tmp_path):
+    base = tmp_path / "ws_root"
+    base.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = base / "keep.txt"
+    sentinel.write_text("safe", encoding="utf-8")
+
+    mgr = workspace.WorkspaceManager(base)
+    csv_file = tmp_path / "orders.csv"
+    csv_file.write_text("id,amount\n1,100\n", encoding="utf-8")
+
+    for bad_id in (".", "..", "./ws", "a/b", "a\\b", ".hidden"):
+        with pytest.raises(ValueError):
+            mgr.workspace_dir(bad_id)
+        with pytest.raises(ValueError):
+            mgr.create(bad_id, csv_file, overwrite=True, build_views=False, build_debts=False)
+        with pytest.raises(ValueError):
+            mgr.delete(bad_id)
+
+    assert sentinel.read_text(encoding="utf-8") == "safe"
+
+    sym = base / "escape_link"
+    sym.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError):
+        mgr.workspace_dir("escape_link")
+    with pytest.raises(ValueError):
+        mgr.delete("escape_link")
+    assert outside.is_dir()
+
+
+def test_workspace_overwrite_failure_preserves_existing_data(tmp_path):
+    base = tmp_path / "ws_root"
+    mgr = workspace.WorkspaceManager(base)
+    good_csv = tmp_path / "orders.csv"
+    good_csv.write_text("order_id,amount\nDH01,100\nDH02,200\n", encoding="utf-8")
+
+    with mgr.create("safe_ws", good_csv, build_views=False, build_debts=False, canon=False) as ws:
+        assert ws.workspace_id == "safe_ws"
+
+    bad_dir = tmp_path / "empty_bad"
+    bad_dir.mkdir()
+    with pytest.raises(ValueError):
+        mgr.create("safe_ws", bad_dir, overwrite=True, build_views=False, build_debts=False, canon=False)
+
+    # Original workspace and its DuckDB data must remain completely intact.
+    with mgr.open("safe_ws") as ws_after:
+        cols, rows = ws_after.execute_readonly("SELECT COUNT(*) FROM orders")
+        assert cols and rows == [(2,)]
+    assert not any(p.name.startswith(".staging_") or p.name.startswith(".backup_") for p in base.iterdir())

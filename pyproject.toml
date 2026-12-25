@@ -5,7 +5,7 @@ description = "Verifiable spreadsheet Q&A with read-only DuckDB SQL proof and da
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.14"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "duckdb>=2.0.1",
     "pandas>=3.1.2",
@@ -18,11 +18,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-llm = [
-    "vllm>=0.33.0",
-    "torch>=2.14.0",
-    "transformers>=5.20.2",
-]
 web = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
@@ -77,11 +72,3 @@ exclude = ["**/__pycache__", ".venv"]
 [tool.coverage.run]
 source = ["src"]
 omit = ["src/__init__.py"]
-
-[tool.uv]
-conflicts = [
-    [
-        { extra = "llm" },
-        { extra = "web" },
-    ],
-]

@@ -8,6 +8,13 @@ import type {
   WorkspaceMeta,
 } from "../../lib/types.ts";
 import {
+  type BrowserHistoryTurn,
+  buildBrowserRewriteMessages,
+  cleanRewrittenQuestion,
+  looksBrowserFollowup,
+  sameQuestionText,
+} from "./browser-context.ts";
+import {
   extractBrowserSqlLineage,
   validateBrowserReadonlySql,
 } from "./sql-guard.ts";
@@ -219,6 +226,17 @@ export function tallyVotes(samples: SampleOutcome[]): {
   };
 }
 
+export function isGeminiOpenAiBaseUrl(baseUrl: string): boolean {
+  try {
+    return (
+      new URL(baseUrl).hostname.toLowerCase() ===
+      "generativelanguage.googleapis.com"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function buildOpenAiChatPayload(
   model: string,
   baseUrl: string,
@@ -230,10 +248,7 @@ export function buildOpenAiChatPayload(
     messages,
     temperature: 0.25,
   };
-  const isGeminiOpenAi = baseUrl
-    .toLowerCase()
-    .includes("generativelanguage.googleapis.com");
-  if (!isGeminiOpenAi && typeof seed === "number") {
+  if (!isGeminiOpenAiBaseUrl(baseUrl) && typeof seed === "number") {
     payload.seed = seed;
   }
   return payload;
@@ -249,6 +264,7 @@ export async function runBrowserAskStream({
   rulebook,
   llmConfig,
   execSql,
+  history,
   fetchImpl = fetch,
   signal,
   onEvent,
@@ -265,6 +281,7 @@ export async function runBrowserAskStream({
     blocked: boolean;
     proof: SqlExecutionProof;
   }>;
+  history?: BrowserHistoryTurn[];
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
   onEvent?: (event: AskStreamEvent) => void;
@@ -364,7 +381,7 @@ export async function runBrowserAskStream({
       content: string;
     }> = [
       { role: "system", content: systemPrompt },
-      { role: "user", content: question },
+      { role: "user", content: effectiveQuestion },
     ];
     let repaired = false;
 
@@ -517,6 +534,48 @@ export async function runBrowserAskStream({
     }
   }
 
+  // Multi-turn standalone rewrite (0-LLM gate + Guard 1 budget counted)
+  let effectiveQuestion = question;
+  let resolvedQuestion: string | null = null;
+  if (
+    history &&
+    history.length > 0 &&
+    looksBrowserFollowup(question) &&
+    performance.now() < deadline - 1000
+  ) {
+    try {
+      const rewrittenRaw = await callLlm(
+        buildBrowserRewriteMessages(question, history),
+        10,
+      );
+      const cleaned = cleanRewrittenQuestion(rewrittenRaw);
+      if (cleaned && !sameQuestionText(cleaned, question)) {
+        effectiveQuestion = cleaned;
+        resolvedQuestion = cleaned;
+      }
+      onEvent?.({
+        event: "rewrite",
+        data: {
+          original_question: question,
+          resolved_question: resolvedQuestion,
+          rewritten: Boolean(resolvedQuestion),
+          llm_calls_used: llmCallsUsed,
+        },
+      });
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      onEvent?.({
+        event: "rewrite",
+        data: {
+          original_question: question,
+          resolved_question: null,
+          rewritten: false,
+          llm_calls_used: llmCallsUsed,
+        },
+      });
+    }
+  }
+
   // Wave 1
   onEvent?.({
     event: "wave_start",
@@ -609,6 +668,7 @@ export async function runBrowserAskStream({
   const response: ProofResponse = {
     question_id: questionId,
     question,
+    resolved_question: resolvedQuestion,
     as_of_date: asOfDate,
     answer,
     confidence: tally.confidence,

@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import threading
 import time
+import uuid
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -26,9 +28,16 @@ _SUPPORTED_DATA_EXTS = frozenset({".xlsx", ".csv", ".db", ".sqlite", ".sqlite3"}
 
 def _validate_workspace_id(workspace_id: str) -> str:
     ws_id = str(workspace_id or "").strip()
-    if not ws_id or ".." in ws_id or not _WORKSPACE_ID_RE.fullmatch(ws_id):
+    if (
+        not ws_id
+        or ws_id in {".", ".."}
+        or ".." in ws_id
+        or "/" in ws_id
+        or "\\" in ws_id
+        or not _WORKSPACE_ID_RE.fullmatch(ws_id)
+    ):
         raise ValueError(
-            f"Invalid workspace_id {workspace_id!r}: must match {_WORKSPACE_ID_RE.pattern} without '..'"
+            f"Invalid workspace_id {workspace_id!r}: must match {_WORKSPACE_ID_RE.pattern} without '..' or path separators"
         )
     return ws_id
 
@@ -150,10 +159,25 @@ class WorkspaceManager:
     def _has_store_db(self) -> bool:
         return self._store_instance is not None or (self.base_dir / "app.db").is_file()
 
+    def _safe_workspace_dir(self, workspace_id: str) -> tuple[str, Path]:
+        ws_id = _validate_workspace_id(workspace_id)
+        base_resolved = self.base_dir.resolve()
+        raw_target = base_resolved / ws_id
+        if raw_target.is_symlink():
+            raise ValueError(f"Workspace path {ws_id!r} must not be a symlink")
+        resolved = raw_target.resolve()
+        if (
+            resolved == base_resolved
+            or not str(resolved).startswith(str(base_resolved) + os.sep)
+            or not resolved.is_relative_to(base_resolved)
+        ):
+            raise ValueError(f"Workspace path {ws_id!r} escapes base_dir")
+        return ws_id, resolved
+
     def _ensure_synced(self, ws_id: str) -> None:
-        ws_dir = self.base_dir / ws_id
+        safe_id, ws_dir = self._safe_workspace_dir(ws_id)
         if (ws_dir / "shop.duckdb").is_file() and (ws_dir / "meta.json").is_file():
-            self.store.import_legacy_workspace(ws_id, ws_dir)
+            self.store.import_legacy_workspace(safe_id, ws_dir)
 
     def _sync_workspace_from_meta(
         self,
@@ -184,10 +208,11 @@ class WorkspaceManager:
         )
 
     def workspace_dir(self, workspace_id: str) -> Path:
-        return self.base_dir / _validate_workspace_id(workspace_id)
+        _, ws_dir = self._safe_workspace_dir(workspace_id)
+        return ws_dir
 
     def exists(self, workspace_id: str) -> bool:
-        ws_dir = self.workspace_dir(workspace_id)
+        _, ws_dir = self._safe_workspace_dir(workspace_id)
         return (ws_dir / "shop.duckdb").is_file() and (ws_dir / "meta.json").is_file()
 
     def list_workspaces(self) -> list[str]:
@@ -195,15 +220,14 @@ class WorkspaceManager:
             return []
         found: list[str] = []
         for entry in sorted(self.base_dir.iterdir()):
-            if entry.is_dir() and _WORKSPACE_ID_RE.fullmatch(entry.name) and ".." not in entry.name:
+            if entry.is_dir() and not entry.is_symlink() and _WORKSPACE_ID_RE.fullmatch(entry.name) and ".." not in entry.name:
                 if (entry / "shop.duckdb").is_file() and (entry / "meta.json").is_file():
                     found.append(entry.name)
                     self._ensure_synced(entry.name)
         return found
 
     def delete(self, workspace_id: str) -> bool:
-        ws_id = _validate_workspace_id(workspace_id)
-        ws_dir = self.base_dir / ws_id
+        ws_id, ws_dir = self._safe_workspace_dir(workspace_id)
         existed = ws_dir.exists()
         if existed:
             shutil.rmtree(ws_dir)
@@ -213,9 +237,8 @@ class WorkspaceManager:
 
     def rename(self, workspace_id: str, display_name: str) -> dict[str, Any]:
         """Update only `meta.json['display_name']` and SQLite control-plane metadata."""
-        ws_id = _validate_workspace_id(workspace_id)
+        ws_id, ws_dir = self._safe_workspace_dir(workspace_id)
         cleaned = _validate_display_name(display_name)
-        ws_dir = self.base_dir / ws_id
         db_path = ws_dir / "shop.duckdb"
         meta_path = ws_dir / "meta.json"
         if not db_path.is_file() or not meta_path.is_file():
@@ -403,20 +426,22 @@ class WorkspaceManager:
         seed: int = 0,
         timeout_s: float = 60.0,
     ) -> Workspace:
-        ws_id = _validate_workspace_id(workspace_id)
-        ws_dir = self.base_dir / ws_id
-        if ws_dir.exists():
-            if not overwrite:
-                raise FileExistsError(f"Workspace {ws_id!r} already exists at {ws_dir}")
-            shutil.rmtree(ws_dir)
+        ws_id, ws_dir = self._safe_workspace_dir(workspace_id)
+        if ws_dir.exists() and not overwrite:
+            raise FileExistsError(f"Workspace {ws_id!r} already exists at {ws_dir}")
 
         files = self._collect_source_files(source_paths)
         cal_p = Path(calendar_path) if calendar_path is not None else None
         if cal_p is not None and not cal_p.is_file():
             raise FileNotFoundError(cal_p)
 
-        ws_dir.mkdir(parents=True, exist_ok=True)
-        db_path = ws_dir / "shop.duckdb"
+        base_resolved = self.base_dir.resolve()
+        base_resolved.mkdir(parents=True, exist_ok=True)
+        staging_dir = (base_resolved / f".staging_{ws_id}_{uuid.uuid4().hex[:8]}").resolve()
+        if staging_dir == base_resolved or not staging_dir.is_relative_to(base_resolved):
+            raise ValueError(f"Staging path escapes base_dir for workspace {ws_id!r}")
+        staging_dir.mkdir(parents=True, exist_ok=False)
+        db_path = staging_dir / "shop.duckdb"
         try:
             db = duckdb.connect(str(db_path))
             try:
@@ -584,24 +609,43 @@ class WorkspaceManager:
 
             # Save user rulebook verbatim without any automatic rewriting.
             if rulebook_text is not None:
-                with open(ws_dir / "rulebook.md", "w", encoding="utf-8", newline="") as fh:
+                with open(staging_dir / "rulebook.md", "w", encoding="utf-8", newline="") as fh:
                     fh.write(rulebook_text)
 
-            (ws_dir / "meta.json").write_text(
+            (staging_dir / "meta.json").write_text(
                 json.dumps(_json_safe(meta), ensure_ascii=False, allow_nan=False, indent=2),
                 encoding="utf-8",
             )
-            (ws_dir / "traps.json").write_text(
+            (staging_dir / "traps.json").write_text(
                 json.dumps([w.to_dict() for w in all_traps], ensure_ascii=False, allow_nan=False, indent=2),
                 encoding="utf-8",
             )
-            if overwrite and self._has_store_db():
-                self.store.delete_workspace(ws_id)
-            self._sync_workspace_from_meta(ws_id, meta, all_traps, history_imported=True)
         except Exception:
-            shutil.rmtree(ws_dir, ignore_errors=True)
+            shutil.rmtree(staging_dir, ignore_errors=True)
             raise
 
+        # Atomic stage-and-swap so a failed overwrite never destroys the existing workspace.
+        backup_dir: Path | None = None
+        try:
+            if ws_dir.exists():
+                if not overwrite:
+                    raise FileExistsError(f"Workspace {ws_id!r} already exists at {ws_dir}")
+                backup_dir = (base_resolved / f".backup_{ws_id}_{uuid.uuid4().hex[:8]}").resolve()
+                if backup_dir == base_resolved or not backup_dir.is_relative_to(base_resolved):
+                    raise ValueError(f"Backup path escapes base_dir for workspace {ws_id!r}")
+                ws_dir.rename(backup_dir)
+            staging_dir.rename(ws_dir)
+        except Exception:
+            if backup_dir is not None and backup_dir.exists() and not ws_dir.exists():
+                backup_dir.rename(ws_dir)
+            shutil.rmtree(staging_dir, ignore_errors=True)
+            raise
+        if backup_dir is not None and backup_dir.exists():
+            shutil.rmtree(backup_dir, ignore_errors=True)
+
+        if overwrite and self._has_store_db():
+            self.store.delete_workspace(ws_id)
+        self._sync_workspace_from_meta(ws_id, meta, all_traps, history_imported=True)
         return self.open(ws_id)
 
     def build_semantic(
@@ -621,8 +665,7 @@ class WorkspaceManager:
 
         Never modifies `rulebook.md` or raw ingested tables.
         """
-        ws_id = _validate_workspace_id(workspace_id)
-        ws_dir = self.base_dir / ws_id
+        ws_id, ws_dir = self._safe_workspace_dir(workspace_id)
         db_path = ws_dir / "shop.duckdb"
         meta_path = ws_dir / "meta.json"
         if not db_path.is_file() or not meta_path.is_file():
@@ -668,8 +711,7 @@ class WorkspaceManager:
         return self.open(ws_id)
 
     def get_workspace_summary(self, workspace_id: str) -> dict[str, Any]:
-        ws_id = _validate_workspace_id(workspace_id)
-        ws_dir = self.base_dir / ws_id
+        ws_id, ws_dir = self._safe_workspace_dir(workspace_id)
         meta_path = ws_dir / "meta.json"
         if not (ws_dir / "shop.duckdb").is_file() or not meta_path.is_file():
             raise FileNotFoundError(f"Workspace {ws_id!r} not found in {self.base_dir}")
@@ -768,8 +810,7 @@ class WorkspaceManager:
         memory_limit: str = "6GB",
         max_temp_directory_size: str = "4GB",
     ) -> Workspace:
-        ws_id = _validate_workspace_id(workspace_id)
-        ws_dir = self.base_dir / ws_id
+        ws_id, ws_dir = self._safe_workspace_dir(workspace_id)
         db_path = ws_dir / "shop.duckdb"
         meta_path = ws_dir / "meta.json"
         if not db_path.is_file() or not meta_path.is_file():

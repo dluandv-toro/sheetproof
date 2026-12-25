@@ -740,12 +740,34 @@ def load_business(root, business, canon=False):
     return db, meta
 
 
+def _extract_capitalized_last_words(question: str) -> set[str]:
+    """O(n) replacement for nested capitalized-phrase regex (prevents polynomial ReDoS)."""
+    out: set[str] = set()
+    run: list[str] = []
+
+    def _flush() -> None:
+        if len(run) >= 2:
+            last = run[-1]
+            if len(last) >= 2:
+                out.add(norm(last))
+        run.clear()
+
+    for raw_tok in str(question or "").split():
+        tok = raw_tok.strip(".,;:!?()[]{}\"'`“”‘’/\\")
+        if tok and (tok[0].isupper() or tok[0] == "Đ"):
+            run.append(tok)
+        else:
+            _flush()
+    _flush()
+    return out
+
+
 def entity_hits(db, meta, question, limit=12):
     """Exact values of text columns whose words appear in the question (product/customer names, statuses)."""
     q = norm(question)
     qw = set(q.split("_"))
     q_nums = set(re.findall(r"\d+", q))
-    cap_lasts = {norm(m.group(1)) for m in re.finditer(r"(?:[A-ZĐÀ-Ỹ][\wÀ-ỹ]*\s+)+([A-ZĐÀ-Ỹ][\wÀ-ỹ]{1,})", question)}
+    cap_lasts = _extract_capitalized_last_words(question)
     hits, pfx_counts = [], defaultdict(int)
     for t in meta["tables"]:
         for col, typ, d, _ in t["columns"]:

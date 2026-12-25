@@ -326,3 +326,27 @@ def test_period_hints_thang_vua_roi():
     assert any("[2026-05-01, 2026-06-01)" in h for h in h2)
     h3 = period_hints("doanh thu tháng vừa qua là bao nhiêu", "2026-06-10")
     assert any("[2026-05-01, 2026-06-01)" in h for h in h3)
+
+
+def test_redos_safe_capitalized_extractor_and_prompts_vay():
+    import time
+
+    from src.ingest import _extract_capitalized_last_words
+    from src.prompts import chat as build_chat
+
+    t0 = time.perf_counter()
+    caps = _extract_capitalized_last_words("A " * 500 + "Minh Anh!")
+    assert "anh" in caps
+    assert time.perf_counter() - t0 < 0.2
+
+    t1 = time.perf_counter()
+    adv_q = "bao nhiêu " + " " * 5000 + "x"
+    msgs = build_chat("sys", "ctx", {"question": adv_q, "as_of_date": "2026-06-10"})
+    assert len(msgs) == 2
+    assert time.perf_counter() - t1 < 0.2
+
+    # Particle "vay" at end still triggers gloss; loan "tiền vay" does not
+    gloss_msgs = build_chat("sys", "ctx", {"question": "có mấy đơn vay?", "as_of_date": "2026-06-10"})
+    assert "trợ từ" in gloss_msgs[1]["content"]
+    loan_msgs = build_chat("sys", "ctx", {"question": "mấy khoản tiền vay?", "as_of_date": "2026-06-10"})
+    assert "trợ từ" not in loan_msgs[1]["content"]

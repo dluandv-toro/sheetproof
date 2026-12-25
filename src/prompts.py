@@ -82,7 +82,11 @@ def chat(system, biz_ctx, q, shots=""):
         phrase_gloss.append("xi ô đi = COD (giao hàng thu hộ)")
     if re.search(r"\bl[aầ]n\s+n[ưự][ơợ]t\b", ql):
         phrase_gloss.append("lần nượt = lần lượt (trả về TYPE: list theo thứ tự được hỏi)")
-    if re.search(r"\b(?:m[aấ]y|bao\s*nhi[eê]u|bnhiu|bnh|bn|n[aà]o|g[iì]|sao|[đd][aâ]u)\b.*\bvay\s*\??\s*$", ql) and not re.search(r"\b(?:ti[eề]n|cho|kho[aả]n|đi)\s+vay\b", ql):
+    if (
+        re.search(r"\bvay$", ql.rstrip("? \t\r\n"))
+        and re.search(r"\b(?:m[aấ]y|bao\s*nhi[eê]u|bnhiu|bnh|bn|n[aà]o|g[iì]|sao|[đd][aâ]u)\b", ql)
+        and not re.search(r"\b(?:ti[eề]n|cho|kho[aả]n|đi)\s+vay\b", ql)
+    ):
         phrase_gloss.append("vay (cuối câu hỏi) = vậy (trợ từ, KHÔNG phải tiền vay)")
     gloss = [f"{w} = {SLANG[w]}" for w in dict.fromkeys(words) if w in SLANG] + phrase_gloss + money_gloss(q["question"])
     user = (biz_ctx + "\n\nDATE ANCHORS:\n" + date_anchors(q["as_of_date"])

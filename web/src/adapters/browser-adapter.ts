@@ -12,14 +12,17 @@ import type {
   WorkspaceMeta,
   WorkspaceSummary,
 } from "@/lib/types";
+import { summarizeBrowserHistory } from "./browser/browser-context";
 import { runBrowserAskStream } from "./browser/browser-engine";
 import { isByokConfigured, readByokConfig } from "./browser/byok-config";
 import {
+  deleteOpfsFileByName,
   deleteWorkspaceDuckDbFile,
   executeWorkspaceReadonlySql,
   getBrowserStorageMode,
   ingestWorkspaceFilesInDuckDb,
   isDuckDbWasmLoaded,
+  legacyOpfsFileName,
 } from "./browser/duckdb-runtime";
 import {
   DUCKDB_DEMO_STAGE_LABELS,
@@ -126,6 +129,10 @@ async function ingestAndSaveWorkspace({
     );
   }
 
+  const prevOpfsFile = existing
+    ? (existing.opfsFileName ?? legacyOpfsFileName(workspaceId))
+    : undefined;
+
   const scanned = await ingestWorkspaceFilesInDuckDb(
     workspaceId,
     files,
@@ -152,6 +159,7 @@ async function ingestAndSaveWorkspace({
     semantic_layer: { has_views: false, has_debts: false },
     created_at: existing?.created_at ?? now,
     updated_at: now,
+    opfsFileName: scanned.opfsFileName,
     // Keep raw buffers in IndexedDB as a self-healing safety net (<= 20 MB) or when OPFS is unavailable
     rawFiles:
       !scanned.usedOpfs || totalRawBytes <= 20 * 1024 * 1024
@@ -159,6 +167,9 @@ async function ingestAndSaveWorkspace({
         : undefined,
   };
   await idbPutWorkspace(record);
+  if (prevOpfsFile && prevOpfsFile !== scanned.opfsFileName) {
+    await deleteOpfsFileByName(prevOpfsFile);
+  }
   return toWorkspaceDetail(record, performance.now() - t0);
 }
 
@@ -386,11 +397,30 @@ export const browserExecutionAdapter: ExecutionAdapter = {
     if (!rec) {
       throw new ApiError(404, `Workspace '${workspaceId}' not found.`);
     }
-    const conv = body.conversation_id
-      ? ((await idbListMessages(body.conversation_id))?.conversation ??
-        (await idbCreateConversation(workspaceId, body.question.slice(0, 60))))
-      : await idbGetOrCreateDefaultConversation(workspaceId);
+    let conv: ConversationSummary;
+    let convMessages: Awaited<ReturnType<typeof idbListMessages>>;
+    if (body.conversation_id) {
+      convMessages = await idbListMessages(body.conversation_id);
+      if (
+        !convMessages ||
+        convMessages.conversation.workspace_id !== workspaceId
+      ) {
+        throw new ApiError(
+          404,
+          `Conversation '${body.conversation_id}' not found in workspace '${workspaceId}'.`,
+        );
+      }
+      conv = convMessages.conversation;
+    } else {
+      conv = await idbGetOrCreateDefaultConversation(workspaceId);
+      convMessages = await idbListMessages(conv.id);
+    }
     callbacks?.onConversationId?.(conv.id);
+
+    const history =
+      body.use_history === false
+        ? undefined
+        : summarizeBrowserHistory(convMessages?.messages ?? [], 3);
 
     const cfg = readByokConfig();
     const qId = body.question_id || `bq_${Date.now()}`;
@@ -404,6 +434,7 @@ export const browserExecutionAdapter: ExecutionAdapter = {
         traps: rec.traps,
         rulebook: rec.rulebook,
         llmConfig: cfg,
+        history,
         signal: callbacks?.signal,
         onEvent: callbacks?.onEvent,
         execSql: (sql) =>
