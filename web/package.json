@@ -14,7 +14,7 @@
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "test": "node --test src/lib/answer.test.ts src/lib/csv.test.ts src/lib/format.test.ts src/lib/markdown-export.test.ts src/lib/sse.test.ts src/lib/suggestions.test.ts src/lib/traps.test.ts src/lib/upload-progress.test.ts src/adapters/browser/sql-guard.test.ts src/adapters/browser/browser-traps.test.ts src/adapters/browser/browser-engine.test.ts src/adapters/browser/browser-context.test.ts src/adapters/browser/byok-config.test.ts src/adapters/browser/idb-store.test.ts"
+    "test": "node --test src/lib/answer.test.ts src/lib/csv.test.ts src/lib/format.test.ts src/lib/markdown-export.test.ts src/lib/sse.test.ts src/lib/suggestions.test.ts src/lib/telemetry.test.ts src/lib/traps.test.ts src/lib/upload-progress.test.ts src/adapters/browser/sql-guard.test.ts src/adapters/browser/browser-traps.test.ts src/adapters/browser/browser-engine.test.ts src/adapters/browser/browser-context.test.ts src/adapters/browser/byok-config.test.ts src/adapters/browser/idb-store.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -28,6 +28,8 @@
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-router": "^1.172.1",
     "@tanstack/react-table": "^9.3.7",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.96.0",

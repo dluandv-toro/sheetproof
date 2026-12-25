@@ -269,7 +269,7 @@ export function SettingsDialog({
                   <span className="text-xs font-medium text-ink">BYOK LLM</span>
                   <InfoHint
                     label="BYOK API key privacy"
-                    text="Your API key is kept in this browser tab's sessionStorage (cleared when the tab closes) and sent directly to the provider. Provider and model preferences stay in localStorage."
+                    text="Your API key stays in this tab's sessionStorage (cleared when the tab closes) and provider/model settings stay in localStorage. Questions, table schema/sample labels, and up to 3 recent follow-up turns (including short answer summaries) are sent directly to your chosen provider; raw spreadsheet rows stay local in DuckDB-Wasm."
                   />
                 </div>
                 <fieldset className="inline-flex items-center gap-0.5 rounded-full border border-subtle-border bg-recessed/80 p-0.5">
