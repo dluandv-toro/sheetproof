@@ -55,17 +55,36 @@ _AUDIO_MIME_ALIASES: dict[str, str] = {
 }
 _CHUNK_SIZE = 65536
 _SECRET_TOKEN_RE = re.compile(r"\b(?:AIza[0-9A-Za-z_-]{16,}|sk-[0-9A-Za-z_-]{16,})\b")
+_BEARER_HEADER_RE = re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/-]+=*")
+_API_KEY_PARAM_RE = re.compile(r"(?i)\b((?:api_?key|access_?token|key)\s*[=:]\s*)[^\s&\"',;]+")
 logger = logging.getLogger("sheetproof.api")
 
 
+def _redact_api_keys(text: str) -> str:
+    """Redact common API key, Bearer token, and query-param secret shapes using regex only."""
+    redacted = _SECRET_TOKEN_RE.sub("***", str(text or ""))
+    redacted = _BEARER_HEADER_RE.sub(r"\1***", redacted)
+    return _API_KEY_PARAM_RE.sub(r"\1***", redacted)
+
+
+def _contains_configured_secret(text: str, secrets: Iterable[str] = ()) -> bool:
+    """Return True if any configured secret value appears verbatim in `text`."""
+    haystack = str(text or "")
+    for secret in secrets:
+        cleaned = (secret or "").strip()
+        if cleaned and cleaned in haystack:
+            return True
+    return False
+
+
 def _mask_secrets(text: str, secrets: Iterable[str] = ()) -> str:
-    """Redact configured secrets and common provider API key shapes from log strings."""
+    """Redact configured secrets and common provider API key shapes from HTTP error strings."""
     masked = str(text or "")
     for secret in secrets:
         cleaned = (secret or "").strip()
         if cleaned:
             masked = masked.replace(cleaned, "***")
-    return _SECRET_TOKEN_RE.sub("***", masked)
+    return _redact_api_keys(masked)
 
 
 class SheetProofSettings(BaseSettings):
@@ -422,16 +441,39 @@ def create_app(
     def _masked(text: str) -> str:
         return _mask_secrets(text, (cfg.openai_api_key, cfg.sheetproof_api_token))
 
+    def _safe_log_detail(text: str) -> str:
+        # Regex-redact first and check configured secrets via bool only so secret values never flow into log text.
+        redacted = _redact_api_keys(text)
+        if _contains_configured_secret(redacted, (cfg.openai_api_key, cfg.sheetproof_api_token)):
+            return "[redacted sensitive error detail]"
+        return redacted
+
     @app.exception_handler(LLMTimeoutError)
     def _handle_llm_timeout(_request: Any, exc: LLMTimeoutError) -> JSONResponse:
         detail = _masked(str(exc))
-        logger.warning(json.dumps({"event": "llm_timeout", "detail": detail}))
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "llm_timeout",
+                    "error_type": type(exc).__name__,
+                    "detail": _safe_log_detail(str(exc)),
+                }
+            )
+        )
         return JSONResponse(status_code=504, content={"detail": detail})
 
     @app.exception_handler(LLMError)
     def _handle_llm_error(_request: Any, exc: LLMError) -> JSONResponse:
         detail = _masked(str(exc))
-        logger.error(json.dumps({"event": "llm_error", "detail": detail}))
+        logger.error(
+            json.dumps(
+                {
+                    "event": "llm_error",
+                    "error_type": type(exc).__name__,
+                    "detail": _safe_log_detail(str(exc)),
+                }
+            )
+        )
         return JSONResponse(status_code=502, content={"detail": detail})
 
     # Starlette executes middlewares LIFO (last added = outermost).
@@ -860,7 +902,16 @@ def create_app(
                         _push((event_name, data))
             except Exception as exc:
                 safe_detail = _masked(str(exc))
-                logger.error(json.dumps({"event": "sse_error", "workspace_id": ws_id, "detail": safe_detail}))
+                logger.error(
+                    json.dumps(
+                        {
+                            "event": "sse_error",
+                            "workspace_id": ws_id,
+                            "error_type": type(exc).__name__,
+                            "detail": _safe_log_detail(str(exc)),
+                        }
+                    )
+                )
                 if not cancel_event.is_set():
                     _push(
                         (
@@ -990,11 +1041,12 @@ def create_app(
         # Explicitly enforce Guard 2 before execution to return HTTP 400 cleanly.
         try:
             sqlexec.validate_readonly_sql(body.sql, allow_from_first=False)
-        except ValueError as exc:
-            proof = SqlExecutionProof(sql=body.sql.strip(), error=str(exc), elapsed_ms=0.0)
+        except sqlexec.ReadOnlySqlError as exc:
+            reason = exc.reason
+            proof = SqlExecutionProof(sql=body.sql.strip(), error=reason, elapsed_ms=0.0)
             return JSONResponse(
                 status_code=400,
-                content={"detail": str(exc), "proof": proof.to_dict()},
+                content={"detail": reason, "proof": proof.to_dict()},
             )
 
         pe = _get_proof_engine(require_llm=False)

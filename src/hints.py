@@ -346,7 +346,7 @@ def grain_hints(question, meta=None):
     if INSTALLMENT_CUE.search(t) or (meta and "qua_han" in t and inst_cols):
         inst_tab_info = ""
         id_col_hint = "<contract_id>"
-        if inst_cols:
+        if inst_cols and meta:
             t_inst = inst_cols[0][0]
             tab_obj = next((tab for tab in meta.get("tables", []) if tab.get("name") == t_inst), None)
             if tab_obj:

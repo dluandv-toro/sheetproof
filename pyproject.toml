@@ -50,21 +50,7 @@ ignore = ["E501", "B905", "E731"]
 pythonVersion = "3.14"
 typeCheckingMode = "basic"
 include = [
-    "src/api.py",
-    "src/store.py",
-    "src/sqlexec.py",
-    "src/engine.py",
-    "src/contracts.py",
-    "src/context.py",
-    "src/workspace.py",
-    "src/llm.py",
-    "src/traps.py",
-    "src/fewshot.py",
-    "src/prompts.py",
-    "src/schema.py",
-    "src/scoring.py",
-    "src/utils.py",
-    "src/values.py",
+    "src",
     "scripts/backup_workspaces.py",
 ]
 exclude = ["**/__pycache__", ".venv"]

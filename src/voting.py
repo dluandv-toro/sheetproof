@@ -56,7 +56,7 @@ def vote(preds, k, question=""):
     elif has_pct and types["percent"] and types["percent"] >= types["number"]:
         kind = "percent"
     else:
-        kind = max(types, key=types.get)
+        kind = max(types, key=lambda k: types[k])
     pick = Counter(dump(p) for p in best if p["type"] == kind).most_common(1)[0][0]
     return json.loads(pick), len(best) / k
 

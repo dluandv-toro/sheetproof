@@ -94,7 +94,8 @@ def to_number(t):
     clean.loc[eu] = clean.loc[eu].str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
     dec = clean.str.fullmatch(r"[+-]?\d+,\d+").fillna(False)
     clean.loc[dec] = clean.loc[dec].str.replace(",", ".", regex=False)
-    return out.fillna(pd.to_numeric(clean, errors="coerce").astype("float64"))
+    parsed = pd.Series(pd.to_numeric(clean, errors="coerce"), index=clean.index, dtype="float64")
+    return out.fillna(parsed)
 
 
 ORDER_ID = r"(^|_)(ma|so|id)_?(don|hd|hoa_don|phieu|bill|ct|chung_tu|giao_dich)|^(ma|so)_?(dh|hd)$|^(hd|hoa_don|don_hang|don_so|so_don|order_?id|bill|stt)$"
@@ -269,7 +270,12 @@ def prepare(df, year=None, *, return_excluded=False):
             df[c] = num
             continue
         qty = t.str.extract(r"^([+-]?\d+(?:[.,]\d+)?)\s*([^\d\s.,=:/-][^=:/]{0,15})$")  # "2 gói", "1 ly"
-        both = num.fillna(pd.to_numeric(qty[0].str.replace(",", ".", regex=False), errors="coerce").astype("float64"))
+        qty_num = pd.Series(
+            pd.to_numeric(qty[0].str.replace(",", ".", regex=False), errors="coerce"),
+            index=qty.index,
+            dtype="float64",
+        )
+        both = num.fillna(qty_num)
         if both.notna().sum() / len(valid) > 0.97 and qty[1].notna().any():
             df[c] = both
             df.insert(df.columns.get_loc(c) + 1, f"{c} (đơn vị ghi kèm)", qty[1].astype("string"))
@@ -393,7 +399,8 @@ def read_rows(f):
             excel = pd.ExcelFile(f, engine="openpyxl")
             for sheet in excel.sheet_names:
                 df = excel.parse(sheet, header=None)
-                yield f"{f.stem}_{sheet}" if len(excel.sheet_names) > 1 else f.stem, sheet, df.values.tolist()
+                rows = df.to_numpy().tolist() if isinstance(df, pd.DataFrame) else []
+                yield f"{f.stem}_{sheet}" if len(excel.sheet_names) > 1 else f.stem, sheet, rows
     elif ext == ".csv":
         try:
             text = f.read_text(encoding="utf-8-sig")
@@ -630,7 +637,7 @@ def _stringify_excluded(excluded_df):
     out = excluded_df.copy()
     for col in out.columns:
         if col == "__source_row":
-            out[col] = pd.to_numeric(out[col], errors="coerce").astype("Int64")
+            out[col] = pd.Series(pd.to_numeric(out[col], errors="coerce"), index=out.index).astype("Int64")
         else:
             out[col] = out[col].map(lambda v: None if v is None or (isinstance(v, float) and pd.isna(v)) or v is pd.NA else str(v)).astype(object)
     return out

@@ -161,18 +161,18 @@ class WorkspaceManager:
 
     def _safe_workspace_dir(self, workspace_id: str) -> tuple[str, Path]:
         ws_id = _validate_workspace_id(workspace_id)
-        base_resolved = self.base_dir.resolve()
-        raw_target = base_resolved / ws_id
-        if raw_target.is_symlink():
+        base_real = os.path.realpath(str(self.base_dir))
+        raw_path = os.path.join(base_real, ws_id)
+        if os.path.islink(raw_path):
             raise ValueError(f"Workspace path {ws_id!r} must not be a symlink")
-        resolved = raw_target.resolve()
+        target_real = os.path.realpath(raw_path)
         if (
-            resolved == base_resolved
-            or not str(resolved).startswith(str(base_resolved) + os.sep)
-            or not resolved.is_relative_to(base_resolved)
+            target_real == base_real
+            or not target_real.startswith(base_real + os.sep)
+            or os.path.commonpath([base_real, target_real]) != base_real
         ):
             raise ValueError(f"Workspace path {ws_id!r} escapes base_dir")
-        return ws_id, resolved
+        return ws_id, Path(target_real)
 
     def _ensure_synced(self, ws_id: str) -> None:
         safe_id, ws_dir = self._safe_workspace_dir(ws_id)
@@ -437,7 +437,7 @@ class WorkspaceManager:
 
         base_resolved = self.base_dir.resolve()
         base_resolved.mkdir(parents=True, exist_ok=True)
-        staging_dir = (base_resolved / f".staging_{ws_id}_{uuid.uuid4().hex[:8]}").resolve()
+        staging_dir = base_resolved / f".staging_{uuid.uuid4().hex}"
         if staging_dir == base_resolved or not staging_dir.is_relative_to(base_resolved):
             raise ValueError(f"Staging path escapes base_dir for workspace {ws_id!r}")
         staging_dir.mkdir(parents=True, exist_ok=False)
@@ -630,7 +630,7 @@ class WorkspaceManager:
             if ws_dir.exists():
                 if not overwrite:
                     raise FileExistsError(f"Workspace {ws_id!r} already exists at {ws_dir}")
-                backup_dir = (base_resolved / f".backup_{ws_id}_{uuid.uuid4().hex[:8]}").resolve()
+                backup_dir = base_resolved / f".backup_{uuid.uuid4().hex}"
                 if backup_dir == base_resolved or not backup_dir.is_relative_to(base_resolved):
                     raise ValueError(f"Backup path escapes base_dir for workspace {ws_id!r}")
                 ws_dir.rename(backup_dir)
