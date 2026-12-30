@@ -1,74 +1,150 @@
 "use client";
 
-import { Check, ChevronDown, Code2, Copy, FileText, Lock } from "lucide-react";
-import { useState } from "react";
+import { Check, Code2, Copy, FileText, Lock } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
+import {
+  createHeadingIdFactory,
+  extractMarkdownHeadings,
+  isSafeMarkdownHref,
+} from "@/lib/markdown-doc";
 
-function ReadmeNotesSection({ readme }: { readme: string }) {
+function extractNodeText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(extractNodeText).join("");
+  }
+  if (node && typeof node === "object" && "props" in node) {
+    const props = (node as { props?: { children?: ReactNode } }).props;
+    return props?.children ? extractNodeText(props.children) : "";
+  }
+  return "";
+}
+
+export function MarkdownDocument({ content }: { content: string }) {
+  const nextHeadingId = createHeadingIdFactory();
+
   return (
-    <details className="group rounded-lg border border-hairline bg-surface">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-xs font-medium text-ink select-none hover:bg-surface-subtle/60">
-        <span className="inline-flex items-center gap-2">
-          <FileText
-            className="size-3.5 shrink-0 text-ink-muted"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          Workspace notes (README)
-        </span>
-        <ChevronDown
-          className="size-3.5 text-ink-muted transition-transform duration-150 group-open:rotate-180"
-          strokeWidth={1.75}
-          aria-hidden="true"
-        />
-      </summary>
-      <div className="border-t border-subtle-border px-5 py-4 text-xs leading-relaxed text-ink">
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          components={{
-            h1: ({ children }) => (
-              <h3 className="mb-2 font-serif text-base font-medium text-ink">
+    <div className="mx-auto w-full max-w-[68ch] text-ink">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          h1: ({ children }) => (
+            <h1 className="mb-4 border-b border-subtle-border pb-2.5 font-serif text-2xl font-medium tracking-[-0.015em] text-ink">
+              {children}
+            </h1>
+          ),
+          h2: ({ children }) => {
+            const id = nextHeadingId(extractNodeText(children));
+            return (
+              <h2
+                id={id}
+                className="mt-7 mb-2.5 scroll-mt-20 border-b border-subtle-border/60 pb-1.5 font-serif text-[1.2rem] font-medium tracking-[-0.01em] text-ink first:mt-0"
+              >
+                {children}
+              </h2>
+            );
+          },
+          h3: ({ children }) => {
+            const id = nextHeadingId(extractNodeText(children));
+            return (
+              <h3
+                id={id}
+                className="mt-5 mb-1.5 scroll-mt-20 font-serif text-[1.02rem] font-medium text-ink"
+              >
                 {children}
               </h3>
-            ),
-            h2: ({ children }) => (
-              <h4 className="mt-3 mb-1.5 font-serif text-sm font-medium text-ink">
+            );
+          },
+          p: ({ children }) => (
+            <p className="mb-3.5 text-[14px] leading-[1.7] text-ink/95">
+              {children}
+            </p>
+          ),
+          ul: ({ children }) => (
+            <ul className="mb-3.5 list-disc space-y-1.5 pl-5 text-[14px] leading-[1.68] text-ink/95">
+              {children}
+            </ul>
+          ),
+          ol: ({ children }) => (
+            <ol className="mb-3.5 list-decimal space-y-1.5 pl-5 text-[14px] leading-[1.68] text-ink/95">
+              {children}
+            </ol>
+          ),
+          li: ({ children }) => <li className="pl-0.5">{children}</li>,
+          blockquote: ({ children }) => (
+            <blockquote className="my-4 rounded-r-md border-l-2 border-brand-accent bg-warm-tint/55 px-4 py-2.5 text-sm leading-relaxed text-ink [&>p:last-child]:mb-0">
+              {children}
+            </blockquote>
+          ),
+          hr: () => <hr className="my-6 border-subtle-border" />,
+          a: ({ href, children }) => {
+            if (!isSafeMarkdownHref(href)) {
+              return <span>{children}</span>;
+            }
+            return (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-brand-accent underline decoration-brand-accent/40 underline-offset-2 transition-colors hover:decoration-brand-accent"
+              >
                 {children}
-              </h4>
-            ),
-            p: ({ children }) => (
-              <p className="mb-2 text-xs leading-relaxed text-ink">
+              </a>
+            );
+          },
+          pre: ({ children }) => (
+            <pre className="my-4 overflow-x-auto rounded-md border border-subtle-border bg-surface-subtle p-3.5 font-mono text-xs leading-relaxed text-ink [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-inherit">
+              {children}
+            </pre>
+          ),
+          code: ({ children }) => (
+            <code className="rounded bg-recessed px-1.5 py-0.5 font-mono text-[12.5px] text-ink">
+              {children}
+            </code>
+          ),
+          table: ({ children }) => (
+            <section
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for markdown tables
+              tabIndex={0}
+              aria-label="Markdown table"
+              className="my-4 overflow-x-auto rounded-md border border-hairline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <table className="w-full border-collapse text-sm">
                 {children}
-              </p>
-            ),
-            ul: ({ children }) => (
-              <ul className="mb-2 list-disc space-y-1 pl-4 text-xs text-ink">
-                {children}
-              </ul>
-            ),
-            ol: ({ children }) => (
-              <ol className="mb-2 list-decimal space-y-1 pl-4 text-xs text-ink">
-                {children}
-              </ol>
-            ),
-            code: ({ children, className }) =>
-              className ? (
-                <code className="block overflow-x-auto rounded-md border border-subtle-border bg-surface-subtle p-2.5 font-mono text-[11px] text-ink">
-                  {children}
-                </code>
-              ) : (
-                <code className="rounded bg-recessed px-1 py-0.5 font-mono text-[11px] text-ink">
-                  {children}
-                </code>
-              ),
-          }}
-        >
-          {readme}
-        </ReactMarkdown>
-      </div>
-    </details>
+              </table>
+            </section>
+          ),
+          thead: ({ children }) => (
+            <thead className="bg-surface-subtle">{children}</thead>
+          ),
+          tbody: ({ children }) => (
+            <tbody className="divide-y divide-subtle-border">{children}</tbody>
+          ),
+          tr: ({ children }) => (
+            <tr className="transition-colors hover:bg-recessed/25">
+              {children}
+            </tr>
+          ),
+          th: ({ children }) => (
+            <th className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td className="px-3 py-2 text-xs leading-relaxed text-ink/90 tabular-nums">
+              {children}
+            </td>
+          ),
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
   );
 }
 
@@ -81,74 +157,185 @@ export function RulebookViewer({
   rulebookSha256?: string | null;
   readme?: string | null;
 }) {
+  const hasRulebook = Boolean(rulebook?.trim());
+  const hasReadme = Boolean(readme?.trim());
+
+  const [activeDoc, setActiveDoc] = useState<"rulebook" | "readme">(
+    hasRulebook ? "rulebook" : "readme",
+  );
   const [viewMode, setViewMode] = useState<"formatted" | "raw">("formatted");
   const [copied, setCopied] = useState(false);
-  const trimmedReadme = readme?.trim() ?? "";
+  const [copiedHash, setCopiedHash] = useState(false);
+  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
 
-  async function handleCopy() {
-    if (!rulebook) return;
+  const effectiveDoc: "rulebook" | "readme" =
+    (activeDoc === "readme" && hasReadme) || !hasRulebook
+      ? "readme"
+      : "rulebook";
+  const activeContent = effectiveDoc === "rulebook" ? rulebook : (readme ?? "");
+
+  const headings = useMemo(
+    () => extractMarkdownHeadings(activeContent),
+    [activeContent],
+  );
+  const showToc = viewMode === "formatted" && headings.length >= 2;
+
+  async function handleCopyContent() {
+    if (!activeContent) return;
     try {
-      await navigator.clipboard.writeText(rulebook);
+      await navigator.clipboard.writeText(activeContent);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
     }
   }
 
-  if (!rulebook?.trim()) {
+  async function handleCopyHash() {
+    if (!rulebookSha256) return;
+    try {
+      await navigator.clipboard.writeText(rulebookSha256);
+      setCopiedHash(true);
+      window.setTimeout(() => setCopiedHash(false), 1800);
+    } catch {
+      setCopiedHash(false);
+    }
+  }
+
+  function handleSelectDoc(next: "rulebook" | "readme") {
+    setActiveDoc(next);
+    setCopied(false);
+    setActiveHeadingId(null);
+  }
+
+  function handleTocClick(
+    event: React.MouseEvent<HTMLAnchorElement>,
+    id: string,
+  ) {
+    event.preventDefault();
+    setActiveHeadingId(id);
+    const el = document.getElementById(id);
+    if (!el) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({
+      behavior: prefersReduced ? "auto" : "smooth",
+      block: "start",
+    });
+  }
+
+  if (!hasRulebook && !hasReadme) {
     return (
-      <div className="space-y-3">
-        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface px-6 py-12 text-center">
-          <FileText
-            className="size-8 text-ink-muted/60"
-            strokeWidth={1.5}
-            aria-hidden="true"
-          />
-          <h2 className="font-serif text-lg font-medium text-ink">
-            No rulebook attached
-          </h2>
-          <p className="max-w-md text-xs leading-relaxed text-ink-muted">
-            Attach a <code className="font-mono text-[11px]">.md</code> or{" "}
-            <code className="font-mono text-[11px]">.txt</code> file — or paste
-            business definitions — when creating a workspace. SheetProof
-            preserves your rulebook verbatim as read-only.
-          </p>
-        </div>
-        {trimmedReadme && <ReadmeNotesSection readme={trimmedReadme} />}
+      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface px-6 py-12 text-center">
+        <FileText
+          className="size-8 text-ink-muted/60"
+          strokeWidth={1.5}
+          aria-hidden="true"
+        />
+        <h2 className="font-serif text-lg font-medium text-ink">
+          No rulebook or notes attached
+        </h2>
+        <p className="max-w-md text-xs leading-relaxed text-ink-muted">
+          Attach a <code className="font-mono text-[11px]">.md</code> or{" "}
+          <code className="font-mono text-[11px]">.txt</code> file — or paste
+          business definitions — when creating a workspace. SheetProof preserves
+          your documents verbatim as read-only.
+        </p>
       </div>
     );
   }
 
   return (
     <div className="space-y-3">
-      {/* Quiet editorial toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-1 text-xs">
-        <div className="flex flex-wrap items-center gap-2 text-ink-muted">
-          <Lock
-            className="size-3.5 shrink-0 text-info"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          <span className="font-medium text-ink">
-            Read-only — preserved verbatim
-          </span>
-          {rulebookSha256 && (
-            <span className="font-mono text-[11px] tabular-nums">
-              · sha256: {rulebookSha256.slice(0, 10)}
-            </span>
+      {/* Flat editorial toolbar matching Data Traps & Schema */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-1 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {hasRulebook && hasReadme && (
+            <div className="inline-flex items-center rounded-md border border-hairline bg-recessed/70 p-0.5">
+              <button
+                type="button"
+                aria-pressed={effectiveDoc === "rulebook"}
+                onClick={() => handleSelectDoc("rulebook")}
+                className={`cursor-pointer rounded-[5px] px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  effectiveDoc === "rulebook"
+                    ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                Rulebook
+              </button>
+              <button
+                type="button"
+                aria-pressed={effectiveDoc === "readme"}
+                onClick={() => handleSelectDoc("readme")}
+                className={`cursor-pointer rounded-[5px] px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  effectiveDoc === "readme"
+                    ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                Notes (README)
+              </button>
+            </div>
+          )}
+
+          {effectiveDoc === "rulebook" ? (
+            <div className="flex flex-wrap items-center gap-1.5 text-ink-muted">
+              <Lock
+                className="size-3.5 shrink-0 text-info"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span className="font-medium text-ink">Read-only</span>
+              {rulebookSha256 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyHash()}
+                    title="Click to copy full SHA-256 hash"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-subtle-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink-muted tabular-nums transition-colors hover:border-hairline hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {copiedHash ? (
+                      <>
+                        <Check
+                          className="size-3 text-verified"
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                        <span className="font-sans text-verified">
+                          Copied hash
+                        </span>
+                      </>
+                    ) : (
+                      <span>sha256: {rulebookSha256.slice(0, 10)}</span>
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-ink-muted">
+              <FileText
+                className="size-3.5 shrink-0 text-ink-muted"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span>Workspace notes · read-only</span>
+            </div>
           )}
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-full border border-subtle-border bg-recessed/75 p-0.5 text-xs">
+          <div className="inline-flex items-center rounded-md border border-hairline bg-recessed/70 p-0.5 text-xs">
             <button
               type="button"
               aria-pressed={viewMode === "formatted"}
               onClick={() => setViewMode("formatted")}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-[5px] px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 viewMode === "formatted"
-                  ? "bg-surface text-ink shadow-(--shadow-pill)"
+                  ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
                   : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -163,9 +350,9 @@ export function RulebookViewer({
               type="button"
               aria-pressed={viewMode === "raw"}
               onClick={() => setViewMode("raw")}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-[5px] px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 viewMode === "raw"
-                  ? "bg-surface text-ink shadow-(--shadow-pill)"
+                  ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
                   : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -178,8 +365,8 @@ export function RulebookViewer({
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => void handleCopy()}
-            className="h-7 cursor-pointer rounded-full text-xs text-ink-muted hover:bg-recessed hover:text-ink whitespace-nowrap"
+            onClick={() => void handleCopyContent()}
+            className="h-7 cursor-pointer rounded-md border border-subtle-border px-2.5 text-xs text-ink-muted hover:border-hairline hover:bg-recessed hover:text-ink whitespace-nowrap"
           >
             {copied ? (
               <>
@@ -205,98 +392,55 @@ export function RulebookViewer({
       </div>
 
       {viewMode === "formatted" ? (
-        <div className="w-full rounded-lg border border-hairline bg-surface px-6 py-7 sm:px-10">
-          <div className="mx-auto w-full max-w-4xl text-sm leading-relaxed text-ink">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                h1: ({ children }) => (
-                  <h1 className="mb-3 border-b border-subtle-border pb-2 font-serif text-2xl font-medium tracking-tight text-ink">
-                    {children}
-                  </h1>
-                ),
-                h2: ({ children }) => (
-                  <h2 className="mt-6 mb-2 font-serif text-lg font-medium text-ink">
-                    {children}
-                  </h2>
-                ),
-                h3: ({ children }) => (
-                  <h3 className="mt-4 mb-1.5 text-sm font-semibold text-ink">
-                    {children}
-                  </h3>
-                ),
-                p: ({ children }) => (
-                  <p className="mb-3 text-sm leading-relaxed text-ink">
-                    {children}
-                  </p>
-                ),
-                ul: ({ children }) => (
-                  <ul className="mb-3 list-disc space-y-1.5 pl-5 text-sm text-ink">
-                    {children}
-                  </ul>
-                ),
-                ol: ({ children }) => (
-                  <ol className="mb-3 list-decimal space-y-1.5 pl-5 text-sm text-ink">
-                    {children}
-                  </ol>
-                ),
-                blockquote: ({ children }) => (
-                  <blockquote className="my-3.5 border-l-2 border-brand-accent bg-warm-tint/60 px-3.5 py-2 text-sm text-ink">
-                    {children}
-                  </blockquote>
-                ),
-                code: ({ children, className }) => {
-                  const isBlock = Boolean(className);
-                  if (isBlock) {
-                    return (
-                      <code className="block overflow-x-auto rounded-md border border-subtle-border bg-surface-subtle p-3 font-mono text-xs text-ink">
-                        {children}
-                      </code>
-                    );
-                  }
-                  return (
-                    <code className="rounded bg-recessed px-1 py-0.5 font-mono text-xs text-ink">
-                      {children}
-                    </code>
-                  );
-                },
-                table: ({ children }) => (
-                  <section
-                    // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for markdown tables
-                    tabIndex={0}
-                    aria-label="Rulebook table"
-                    className="my-4 overflow-x-auto rounded-md border border-hairline"
-                  >
-                    <table className="w-full border-collapse text-sm">
-                      {children}
-                    </table>
-                  </section>
-                ),
-                thead: ({ children }) => (
-                  <thead className="bg-surface-subtle">{children}</thead>
-                ),
-                th: ({ children }) => (
-                  <th className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-                    {children}
-                  </th>
-                ),
-                td: ({ children }) => (
-                  <td className="border-b border-subtle-border px-3 py-2 text-xs text-ink-muted">
-                    {children}
-                  </td>
-                ),
-              }}
+        showToc ? (
+          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start lg:gap-8">
+            <article className="min-w-0 rounded-lg border border-hairline bg-surface px-6 py-7 sm:px-10">
+              <MarkdownDocument content={activeContent} />
+            </article>
+
+            <nav
+              aria-label="On this page"
+              className="hidden lg:sticky lg:top-20 lg:block"
             >
-              {rulebook}
-            </ReactMarkdown>
+              <p className="mb-2.5 text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+                On this page
+              </p>
+              <ul className="space-y-1 border-l border-subtle-border">
+                {headings.map((h) => {
+                  const isActive = activeHeadingId === h.id;
+                  return (
+                    <li key={h.id}>
+                      <a
+                        href={`#${h.id}`}
+                        onClick={(e) => handleTocClick(e, h.id)}
+                        className={`-ml-px block border-l py-1 pr-1 leading-snug transition-colors ${
+                          h.level === 3
+                            ? "pl-5 text-[11.5px]"
+                            : "pl-3 text-xs font-medium"
+                        } ${
+                          isActive
+                            ? "border-brand-accent text-ink"
+                            : "border-transparent text-ink-muted hover:border-hairline hover:text-ink"
+                        }`}
+                      >
+                        {h.text}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
           </div>
-        </div>
+        ) : (
+          <article className="w-full rounded-lg border border-hairline bg-surface px-6 py-7 sm:px-10">
+            <MarkdownDocument content={activeContent} />
+          </article>
+        )
       ) : (
         <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface p-5 font-mono text-xs leading-relaxed text-ink">
-          {rulebook}
+          {activeContent}
         </pre>
       )}
-      {trimmedReadme && <ReadmeNotesSection readme={trimmedReadme} />}
     </div>
   );
 }

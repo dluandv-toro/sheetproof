@@ -516,7 +516,9 @@ test.describe("Browser BYOK, IndexedDB v1->v2 Migration & .xlsx Upload", () => {
     await expect(
       page.getByText(/Đơn hủy không tính doanh thu/).first(),
     ).toBeVisible();
-    await page.getByText("Workspace notes (README)").click();
+    await page
+      .getByRole("button", { name: "Notes (README)", exact: true })
+      .click();
     await expect(
       page.getByText(/Dữ liệu xuất từ POS cũ/).first(),
     ).toBeVisible();
