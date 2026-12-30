@@ -443,8 +443,12 @@ export function UploadWorkspaceDialog({
       if (err instanceof UploadAbortedError) {
         return;
       }
+      console.error("[SheetProof Upload]", err);
       if (err instanceof ApiError) {
         setServerError(err.detail);
+      } else if (err instanceof Error && err.message.trim()) {
+        const msg = err.message.trim();
+        setServerError(msg.length > 240 ? `${msg.slice(0, 237)}…` : msg);
       } else {
         setServerError("Failed to upload workspace. Please try again.");
       }
@@ -461,7 +465,7 @@ export function UploadWorkspaceDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleCancelOrClose}>
-      <DialogContent className="max-h-[90vh] gap-0 overflow-hidden border-hairline bg-surface p-0 sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] min-w-0 gap-0 overflow-hidden border-hairline bg-surface p-0 sm:max-w-lg">
         <DialogHeader className="border-b border-subtle-border px-5 py-4">
           <DialogTitle className="font-serif text-xl font-medium text-ink">
             Create workspace
@@ -472,7 +476,11 @@ export function UploadWorkspaceDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col" noValidate>
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-w-0 flex-col overflow-x-hidden"
+          noValidate
+        >
           <div className="max-h-[64vh] space-y-5 overflow-y-auto px-5 py-4">
             {serverError && (
               <Alert className="border-danger-border bg-danger-bg text-danger">
@@ -482,7 +490,7 @@ export function UploadWorkspaceDialog({
                   aria-hidden="true"
                 />
                 <AlertTitle>Unable to create workspace</AlertTitle>
-                <AlertDescription className="text-danger/90">
+                <AlertDescription className="wrap-break-word text-danger/90">
                   {serverError}
                 </AlertDescription>
               </Alert>
@@ -814,7 +822,7 @@ export function UploadWorkspaceDialog({
 
             <output
               aria-live="polite"
-              className={`inline-flex min-w-0 items-center gap-2 text-xs tabular-nums ${
+              className={`inline-flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-xs tabular-nums ${
                 exceedsSizeLimit && !submitting
                   ? "font-medium text-danger"
                   : submitting
@@ -825,7 +833,7 @@ export function UploadWorkspaceDialog({
               {uploadPhase === "processing" ? (
                 isBrowserMode && wasmStage ? (
                   <>
-                    <span className="truncate font-normal text-ink-muted">
+                    <span className="min-w-0 truncate font-normal text-ink-muted">
                       {wasmSource === "demo"
                         ? DUCKDB_DEMO_STAGE_LABELS[wasmStage]
                         : DUCKDB_UPLOAD_STAGE_LABELS[wasmStage]}
@@ -847,13 +855,12 @@ export function UploadWorkspaceDialog({
               )}
             </output>
 
-            <div className="flex items-center gap-2">
-              {isBrowserMode && (
+            <div className="flex shrink-0 items-center gap-2">
+              {isBrowserMode && !submitting && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  disabled={submitting}
                   onClick={async () => {
                     setSubmitting(true);
                     setWasmSource("demo");
@@ -869,9 +876,14 @@ export function UploadWorkspaceDialog({
                       onOpenChange(false);
                       onCreated(created);
                     } catch (err) {
+                      console.error("[SheetProof Upload]", err);
+                      const msg =
+                        err instanceof Error ? err.message.trim() : "";
                       setServerError(
-                        err instanceof Error
-                          ? err.message
+                        msg
+                          ? msg.length > 240
+                            ? `${msg.slice(0, 237)}…`
+                            : msg
                           : "Failed to load demo dataset.",
                       );
                     } finally {
