@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AskStreamEvent, WorkspaceMeta } from "../../lib/types.ts";
 import {
+  buildBrowserQuestionHints,
+  buildBrowserSystemPrompt,
   buildOpenAiChatPayload,
   extractSqlAndType,
   isGeminiOpenAiBaseUrl,
@@ -247,5 +249,60 @@ describe("runBrowserAskStream", () => {
     assert.equal(res.llm_calls_used, 3);
     assert.equal(events[0].event, "rewrite");
     assert.ok(seenPrompts.some((p) => p === "Doanh thu tháng 5 là bao nhiêu?"));
+  });
+});
+
+describe("buildBrowserQuestionHints (Package 3.1 0-LLM hints)", () => {
+  it("matches Vietnamese status/sample values and notes excluded tables", () => {
+    const metaWithExcluded: WorkspaceMeta = {
+      ...sampleMeta,
+      excluded_tables: {
+        sales__excluded: {
+          source_table: "sales",
+          rows: 2,
+          reasons: { total_row: 2 },
+        },
+      },
+    };
+    const hints = buildBrowserQuestionHints(
+      "Co bao nhieu don da xong?",
+      metaWithExcluded,
+      [
+        {
+          code: "STATUS_FINGERPRINTS",
+          severity: "high",
+          scope: "workspace",
+          title: "Status shift",
+          detail: "Status shifted",
+          table: "sales",
+          column: "Trạng thái",
+          affected_rows: 10,
+          sample_rows: [{ status: "đã xong" }, { status: "Hoàn thành" }],
+        },
+      ],
+    );
+    assert.ok(hints.some((h) => h.includes(`"sales"."Trạng thái": 'đã xong'`)));
+    assert.ok(hints.some((h) => h.includes("strip_accents")));
+    assert.ok(hints.some((h) => h.includes("__excluded")));
+
+    const prompt = buildBrowserSystemPrompt(
+      metaWithExcluded,
+      [],
+      "",
+      null,
+      "Co bao nhieu don da xong?",
+    );
+    assert.ok(prompt.includes("Matched value hints:"));
+  });
+
+  it("returns empty array when no values or excluded tables match", () => {
+    assert.deepEqual(
+      buildBrowserQuestionHints(
+        "What is the weather tomorrow?",
+        sampleMeta,
+        [],
+      ),
+      [],
+    );
   });
 });

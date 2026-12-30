@@ -358,13 +358,15 @@ async function loadRawFilesIntoConn(
           );
         }
       }
+      const sheetLit = (file.sheetName ?? file.tableName).replaceAll("'", "''");
+      const rowOffset = Math.max(1, Math.trunc(file.sourceRowOffset ?? 1));
       await conn.query(`
         CREATE OR REPLACE TABLE ${qt} AS
         SELECT
           *,
           '${srcLit}' AS "__source_file",
-          '${file.tableName.replaceAll("'", "''")}' AS "__source_sheet",
-          ROW_NUMBER() OVER () AS "__source_row"
+          '${sheetLit}' AS "__source_sheet",
+          (ROW_NUMBER() OVER () + ${rowOffset - 1}) AS "__source_row"
         FROM ${qStaged}
       `);
       await conn.query(`DROP TABLE IF EXISTS ${qStaged}`);

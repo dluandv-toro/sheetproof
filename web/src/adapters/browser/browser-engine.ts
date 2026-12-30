@@ -114,11 +114,91 @@ export function normalizeAnswerValue(
   };
 }
 
+function foldForHint(text: string): string {
+  return String(text ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replaceAll("đ", "d")
+    .replaceAll("Đ", "D")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Lightweight 0-LLM hint generator matching question terms against schema sample
+ * values, STATUS_FINGERPRINTS labels, and isolated __excluded tables.
+ */
+export function buildBrowserQuestionHints(
+  question: string,
+  meta: WorkspaceMeta,
+  traps: TrapWarning[],
+): string[] {
+  const foldedQ = foldForHint(question);
+  if (!foldedQ) return [];
+
+  const hints: string[] = [];
+  const matchedLabels = new Set<string>();
+  const addMatch = (table: string, col: string, value: string) => {
+    const key = `${table}|${col}|${value.toLowerCase()}`;
+    if (matchedLabels.has(key) || matchedLabels.size >= 8) return;
+    matchedLabels.add(key);
+    hints.push(`Exact value in "${table}"."${col}": '${value}'`);
+  };
+
+  let sawVietnameseDiacritics = false;
+  for (const trap of traps) {
+    if (trap.code !== "STATUS_FINGERPRINTS" || !trap.table || !trap.column) {
+      continue;
+    }
+    for (const row of trap.sample_rows ?? []) {
+      const val = String(row.status ?? row.value ?? row.label ?? "").trim();
+      if (val.length < 2) continue;
+      const foldedVal = foldForHint(val);
+      if (foldedVal.length >= 2 && foldedQ.includes(foldedVal)) {
+        addMatch(trap.table, trap.column, val);
+        if (foldedVal !== val.toLowerCase()) sawVietnameseDiacritics = true;
+      }
+    }
+  }
+
+  for (const tbl of meta.tables ?? []) {
+    for (const [col, , , samples] of tbl.columns ?? []) {
+      if (col.startsWith("_") || !Array.isArray(samples)) continue;
+      for (const raw of samples) {
+        const val = String(raw ?? "").trim();
+        if (val.length < 2) continue;
+        const foldedVal = foldForHint(val);
+        if (foldedVal.length >= 2 && foldedQ.includes(foldedVal)) {
+          addMatch(tbl.name, col, val);
+          if (foldedVal !== val.toLowerCase()) sawVietnameseDiacritics = true;
+        }
+      }
+    }
+  }
+
+  if (sawVietnameseDiacritics) {
+    hints.push(
+      "For accent-insensitive Vietnamese matching in DuckDB, use replace(strip_accents(lower(col)), 'đ', 'd').",
+    );
+  }
+
+  const excludedCount = Object.keys(meta.excluded_tables ?? {}).length;
+  if (excludedCount > 0) {
+    hints.push(
+      "Summary/footer/repeated-header rows are already isolated into <table>__excluded; query the main tables directly.",
+    );
+  }
+
+  return hints;
+}
+
 export function buildBrowserSystemPrompt(
   meta: WorkspaceMeta,
   traps: TrapWarning[],
   rulebook: string,
   asOfDate: string | null,
+  question = "",
 ): string {
   const schemaLines: string[] = [];
   for (const tbl of meta.tables ?? []) {
@@ -156,6 +236,10 @@ export function buildBrowserSystemPrompt(
     parts.push(
       `Detected data traps (MUST account for):\n${trapLines.join("\n")}`,
     );
+  }
+  const questionHints = buildBrowserQuestionHints(question, meta, traps);
+  if (questionHints.length > 0) {
+    parts.push(`Matched value hints:\n- ${questionHints.join("\n- ")}`);
   }
   if (rulebook.trim()) {
     parts.push(`Business rulebook:\n${rulebook.trim().slice(0, 2500)}`);
@@ -304,12 +388,7 @@ export async function runBrowserAskStream({
     return null;
   }
 
-  const systemPrompt = buildBrowserSystemPrompt(
-    meta,
-    traps,
-    rulebook,
-    asOfDate,
-  );
+  let systemPrompt = "";
   let llmCallsUsed = 0;
   const allOutcomes: SampleOutcome[] = [];
   const sampleProofs: SqlExecutionProof[] = [];
@@ -575,6 +654,14 @@ export async function runBrowserAskStream({
       });
     }
   }
+
+  systemPrompt = buildBrowserSystemPrompt(
+    meta,
+    traps,
+    rulebook,
+    asOfDate,
+    effectiveQuestion,
+  );
 
   // Wave 1
   onEvent?.({

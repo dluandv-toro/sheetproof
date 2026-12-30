@@ -56,7 +56,13 @@ const SERVER_TABULAR_EXTS = new Set([
   ".sqlite",
   ".sqlite3",
 ]);
-const BROWSER_TABULAR_EXTS = new Set([".csv", ".parquet"]);
+const BROWSER_TABULAR_EXTS = new Set([".xlsx", ".csv", ".parquet"]);
+const SERVER_ONLY_BROWSER_EXTS = new Set([
+  ".xls",
+  ".db",
+  ".sqlite",
+  ".sqlite3",
+]);
 const TABULAR_EXTS = new Set([...SERVER_TABULAR_EXTS, ...BROWSER_TABULAR_EXTS]);
 const SUPPORTED_EXTS = new Set([...TABULAR_EXTS, ".md", ".txt"]);
 
@@ -223,7 +229,7 @@ export function UploadWorkspaceDialog({
 
   const filesError = !hasTabular
     ? isBrowserMode
-      ? "Attach at least one data file (.csv or .parquet)."
+      ? "Attach at least one data file (.xlsx, .csv, or .parquet)."
       : "Attach at least one data file (.xlsx, .csv, .db, .sqlite)."
     : exceedsSizeLimit
       ? `Total size ${formatBytes(totalBytes)} exceeds the 50 MB limit.`
@@ -249,9 +255,9 @@ export function UploadWorkspaceDialog({
 
     for (const file of list) {
       const ext = getExt(file.name);
-      if (isBrowserMode && SERVER_TABULAR_EXTS.has(ext) && ext !== ".csv") {
+      if (isBrowserMode && SERVER_ONLY_BROWSER_EXTS.has(ext)) {
         notices.push(
-          `Browser Wasm mode supports .csv and .parquet — switch to Server mode in Settings for '${file.name}'.`,
+          `Browser Wasm mode supports .xlsx, .csv, and .parquet — switch to Server mode in Settings for '${file.name}'.`,
         );
         continue;
       }
@@ -511,7 +517,7 @@ export function UploadWorkspaceDialog({
                 </span>
                 <span className="text-[11px] text-ink-muted">
                   {isBrowserMode
-                    ? ".csv · .parquet · rulebook.md · calendar.csv (local DuckDB-Wasm)"
+                    ? ".xlsx (≤15 MB) · .csv · .parquet · rulebook.md · calendar.csv — use Server mode for .sqlite or large workbooks"
                     : ".xlsx · .csv · .sqlite / .db · rulebook.md · calendar.csv (max 50 MB)"}
                 </span>
               </button>
@@ -523,7 +529,7 @@ export function UploadWorkspaceDialog({
                 multiple
                 accept={
                   isBrowserMode
-                    ? ".csv,.parquet,.md,.txt"
+                    ? ".xlsx,.csv,.parquet,.md,.txt"
                     : ".xlsx,.csv,.db,.sqlite,.sqlite3,.md,.txt"
                 }
                 className="sr-only"
