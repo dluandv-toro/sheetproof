@@ -136,7 +136,7 @@ def _drop_prefix(db, prefix):
             pass
 
 
-def _timed_run(db, fn, timeout=60, cleanup_prefix=None):
+def _timed_run(db, fn, timeout: float = 60, cleanup_prefix=None):
     done = threading.Event()
     timed_out = False
 

@@ -976,6 +976,48 @@ def test_structured_logging_and_secret_masking(tmp_path, caplog):
     assert all({"method", "path", "status", "elapsed_ms"} <= set(e.keys()) for e in http_events)
 
 
+def test_safe_log_detail_redacts_arbitrary_non_prefixed_secret(tmp_path, caplog):
+    import logging
+
+    from src.llm import LLMError
+
+    arbitrary_secret = "opaque-vendor-token-9f8e7d6c5b"
+
+    class _BoomEngine:
+        def params(self, **kwargs):
+            return kwargs
+
+        def chat(self, *args, **kwargs):
+            raise LLMError(
+                f"upstream rejected {arbitrary_secret}, Bearer tok123.abc, and key=xyz987"
+            )
+
+    app = api.create_app(
+        settings=_make_settings(
+            tmp_path,
+            openai_base_url="http://mock.local/v1",
+            openai_api_key=arbitrary_secret,
+            model_name="mock-model",
+        ),
+        workspace_manager=WorkspaceManager(tmp_path / "ws_logs_opaque"),
+        engine=_BoomEngine(),
+    )
+    client = TestClient(app)
+
+    with caplog.at_level(logging.INFO, logger="sheetproof.api"):
+        assert _upload_sample(client, workspace_id="log_ws_opaque").status_code == 201
+        r_ask = client.post("/api/workspaces/log_ws_opaque/ask", json={"question": "Doanh thu?"})
+        assert r_ask.status_code == 502
+
+    joined = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert arbitrary_secret not in joined
+    assert "tok123.abc" not in joined
+    assert "xyz987" not in joined
+    assert "[redacted sensitive error detail]" in joined
+    assert arbitrary_secret not in r_ask.text
+    assert "***" in r_ask.text
+
+
 def test_testclient_uses_httpx2():
     import starlette.testclient as stc
 

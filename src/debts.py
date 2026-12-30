@@ -588,7 +588,9 @@ def _outcome_key(fp):
             fp = ast.literal_eval(fp)
         except Exception:
             return fp
-    return tuple(fp[-2:]) if isinstance(fp, (tuple, list)) and len(fp) >= 2 else fp
+    if isinstance(fp, (tuple, list)):
+        return tuple(fp[-2:]) if len(fp) >= 2 else tuple(fp)
+    return fp
 
 
 def pick(checked):

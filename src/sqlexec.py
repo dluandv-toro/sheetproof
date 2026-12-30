@@ -265,36 +265,44 @@ def asks_change(question: str) -> bool:
     return bool(CHANGE.search(norm(NOT_RISE.sub("x", question or ""))))
 
 
+class ReadOnlySqlError(ValueError):
+    """Raised when SQL violates the read-only sandbox (Guard 2)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 def validate_readonly_sql(sql: str, *, allow_from_first: bool = True) -> str:
     """Validate that `sql` is a single read-only query via sqlglot DuckDB AST (Guard 2)."""
     if not isinstance(sql, str) or not sql.strip():
-        raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
+        raise ReadOnlySqlError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
     no_comments, masked = _strip_comments_and_mask_strings(sql)
     clean_masked = masked.strip().rstrip(";").strip()
     clean_sql = no_comments.strip().rstrip(";").strip()
     if not clean_masked:
-        raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
+        raise ReadOnlySqlError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
     if ";" in clean_masked:
-        raise ValueError("multiple SQL statements are not allowed in read-only sandbox")
+        raise ReadOnlySqlError("multiple SQL statements are not allowed in read-only sandbox")
     start_pat = r"(?is)^(?:with|select|from|\()" if allow_from_first else r"(?is)^(?:with|select|\()"
     if not re.match(start_pat, clean_masked):
-        raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
+        raise ReadOnlySqlError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
 
     # Parse clean_masked so single-quoted file replacement scans (e.g. FROM '/etc/hosts')
     # become empty quoted identifiers Table(this=Identifier(this='', quoted=True)) and are blocked.
     try:
         raw_stmts = sqlglot.parse(clean_masked, read="duckdb")
     except sqlglot_errors.SqlglotError as exc:
-        raise ValueError(f"blocked invalid or unparseable SQL in read-only sandbox: {exc}") from exc
+        raise ReadOnlySqlError(f"blocked invalid or unparseable SQL in read-only sandbox: {exc}") from exc
     except Exception as exc:
-        raise ValueError(f"blocked invalid or unparseable SQL in read-only sandbox: {exc}") from exc
+        raise ReadOnlySqlError(f"blocked invalid or unparseable SQL in read-only sandbox: {exc}") from exc
 
     stmts = [s for s in raw_stmts if s is not None]
     if len(stmts) != 1:
-        raise ValueError("multiple SQL statements are not allowed in read-only sandbox")
+        raise ReadOnlySqlError("multiple SQL statements are not allowed in read-only sandbox")
     stmt = stmts[0]
     if not isinstance(stmt, _READONLY_ROOT_TYPES):
-        raise ValueError(
+        raise ReadOnlySqlError(
             f"blocked forbidden SQL operation '{type(stmt).__name__}' (need one read-only SELECT query)"
         )
 
@@ -302,29 +310,29 @@ def validate_readonly_sql(sql: str, *, allow_from_first: bool = True) -> str:
     try:
         unmasked_stmts = [s for s in sqlglot.parse(clean_sql, read="duckdb") if s is not None]
     except Exception as exc:
-        raise ValueError(f"blocked invalid or unparseable SQL in read-only sandbox: {exc}") from exc
+        raise ReadOnlySqlError(f"blocked invalid or unparseable SQL in read-only sandbox: {exc}") from exc
     if len(unmasked_stmts) != 1 or not isinstance(unmasked_stmts[0], _READONLY_ROOT_TYPES):
-        raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
+        raise ReadOnlySqlError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
 
     for tree in (stmt, unmasked_stmts[0]):
         is_masked_tree = tree is stmt
         for node in tree.walk():
             if isinstance(node, _FORBIDDEN_AST_NODES):
-                raise ValueError(
+                raise ReadOnlySqlError(
                     f"blocked forbidden SQL operation '{type(node).__name__}' (need one read-only SELECT query)"
                 )
             if isinstance(node, exp.Select) and node.args.get("into") is not None:
-                raise ValueError("blocked forbidden SELECT INTO operation in read-only sandbox")
+                raise ReadOnlySqlError("blocked forbidden SELECT INTO operation in read-only sandbox")
             if isinstance(node, exp.Table):
                 tbl_this = node.this
                 if isinstance(tbl_this, exp.Literal):
-                    raise ValueError("blocked file-path table scan in read-only sandbox")
+                    raise ReadOnlySqlError("blocked file-path table scan in read-only sandbox")
                 if is_masked_tree and isinstance(tbl_this, exp.Identifier) and tbl_this.quoted and tbl_this.this == "":
-                    raise ValueError("blocked file-path table scan in read-only sandbox")
+                    raise ReadOnlySqlError("blocked file-path table scan in read-only sandbox")
             if isinstance(node, (exp.Func, exp.Anonymous)):
                 for fname in _candidate_func_names(node):
                     if _is_forbidden_function_name(fname):
-                        raise ValueError(
+                        raise ReadOnlySqlError(
                             f"blocked forbidden SQL function '{fname}' (need one read-only SELECT query)"
                         )
 
