@@ -4,15 +4,15 @@ export type DuckDbLoadStage = "engine" | "data" | "traps";
 export type DuckDbStageCallback = (stage: DuckDbLoadStage) => void;
 
 export const DUCKDB_DEMO_STAGE_LABELS: Record<DuckDbLoadStage, string> = {
-  engine: "Loading DuckDB-Wasm engine (first visit)…",
-  data: "Loading demo retail ledger…",
-  traps: "Scanning data traps…",
+  engine: "Starting DuckDB…",
+  data: "Loading demo…",
+  traps: "Scanning traps…",
 };
 
 export const DUCKDB_UPLOAD_STAGE_LABELS: Record<DuckDbLoadStage, string> = {
-  engine: "Loading DuckDB-Wasm engine (first visit)…",
-  data: "Loading data into DuckDB-Wasm…",
-  traps: "Scanning data traps…",
+  engine: "Starting DuckDB…",
+  data: "Loading files…",
+  traps: "Scanning traps…",
 };
 
 export async function loadDemoRetailWorkspaceLazy(

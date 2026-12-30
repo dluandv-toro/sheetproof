@@ -295,7 +295,7 @@ export function RulebookViewer({
                     type="button"
                     onClick={() => void handleCopyHash()}
                     title="Click to copy full SHA-256 hash"
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-subtle-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink-muted tabular-nums transition-colors hover:border-hairline hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded font-mono text-[11px] text-ink-muted/80 tabular-nums transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {copiedHash ? (
                       <>

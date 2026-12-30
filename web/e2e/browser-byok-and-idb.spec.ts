@@ -511,7 +511,7 @@ test.describe("Browser BYOK, IndexedDB v1->v2 Migration & .xlsx Upload", () => {
     await expect(page.getByText("STATUS_FINGERPRINTS").first()).toBeVisible();
     await expect(page.getByText("EXCLUDED_SUMMARY_ROWS").first()).toBeVisible();
 
-    await page.getByRole("tab", { name: /Rulebook/i }).click();
+    await page.getByRole("tab", { name: /Documents/i }).click();
     await expect(page.getByText(/sha256: [0-9a-f]{10}/).first()).toBeVisible();
     await expect(
       page.getByText(/Đơn hủy không tính doanh thu/).first(),

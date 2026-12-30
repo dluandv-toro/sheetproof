@@ -78,12 +78,15 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
       (sum, item) => sum + (item.rows ?? 0),
       0,
     );
+    const docCount =
+      (ws.rulebook?.trim() ? 1 : 0) + (ws.meta.readme?.trim() ? 1 : 0);
     return {
       tableCount: (ws.meta.tables ?? []).length,
       totalRows,
       highCount,
       warningCount,
       excludedCount,
+      docCount,
     };
   }, [ws]);
 
@@ -315,7 +318,12 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
                   value="rulebook"
                   className="relative flex-none cursor-pointer rounded-none px-0 pt-1 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:hidden"
                 >
-                  <span>Rulebook</span>
+                  <span>Documents</span>
+                  {stats.docCount > 0 && (
+                    <span className="ml-1 font-mono text-xs text-ink-muted tabular-nums">
+                      {formatNumber(stats.docCount)}
+                    </span>
+                  )}
                   {activeTab === "rulebook" && (
                     <motion.span
                       layoutId="audit-tab-underline"
