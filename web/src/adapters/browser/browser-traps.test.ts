@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   buildPriceSpreadSql,
   buildRepeatedHeaderPredicate,
+  buildSafeDateExpr,
   buildStatusFingerprintSql,
   classifyStatusLabel,
   isCustomerColumn,
@@ -42,6 +43,15 @@ describe("browser-traps heuristics & SQL builders", () => {
     assert.ok(statusSql.includes('"Mã đơn"'));
     assert.ok(statusSql.includes("negative_amount_share"));
     assert.ok(statusSql.includes("date_span"));
+    assert.ok(statusSql.includes("TRY_CAST("));
+    assert.ok(statusSql.includes("BETWEEN 19900101 AND 21001231"));
+    assert.ok(statusSql.includes("BETWEEN 30000 AND 80000"));
+    assert.equal(statusSql.includes("CAST(MIN("), false);
+    assert.equal(statusSql.includes("CAST(MAX("), false);
+
+    const safeExpr = buildSafeDateExpr('"ngay_ban"');
+    assert.ok(safeExpr.includes('TRIM(CAST("ngay_ban" AS VARCHAR))'));
+    assert.ok(safeExpr.includes("DATE '1899-12-30'"));
 
     const spreadSql = buildPriceSpreadSql(
       "sales",

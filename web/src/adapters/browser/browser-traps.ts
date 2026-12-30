@@ -118,6 +118,29 @@ export function classifyStatusLabel(
   return "ambiguous";
 }
 
+/**
+ * Converts a heterogeneous DuckDB column (DATE, TIMESTAMP, ISO/DMY VARCHAR,
+ * YYYYMMDD integer, or Excel serial integer) to DATE without bind-time
+ * `BIGINT -> DATE` cast failures.
+ */
+export function buildSafeDateExpr(colIdent: string): string {
+  const asText = `TRIM(CAST(${colIdent} AS VARCHAR))`;
+  const asBigInt = `TRY_CAST(${asText} AS BIGINT)`;
+  const asDouble = `TRY_CAST(${asText} AS DOUBLE)`;
+  return `COALESCE(
+    TRY_CAST(${asText} AS DATE),
+    CASE
+      WHEN ${asBigInt} BETWEEN 19900101 AND 21001231
+        THEN CAST(TRY_STRPTIME(CAST(${asBigInt} AS VARCHAR), '%Y%m%d') AS DATE)
+      WHEN ${asDouble} BETWEEN 30000 AND 80000
+        THEN DATE '1899-12-30' + CAST(ROUND(${asDouble}) AS INTEGER)
+      ELSE NULL
+    END,
+    CAST(TRY_STRPTIME(${asText}, '%d/%m/%Y') AS DATE),
+    CAST(TRY_STRPTIME(${asText}, '%d-%m-%Y') AS DATE)
+  )`;
+}
+
 export function buildStatusFingerprintSql(
   tableName: string,
   statusCol: string,
@@ -133,8 +156,9 @@ export function buildStatusFingerprintSql(
   const negExpr = amountCol
     ? `ROUND(AVG(CASE WHEN COALESCE(TRY_CAST(${quoteIdent(amountCol)} AS DOUBLE), 0) < 0 THEN 1.0 ELSE 0.0 END), 4)`
     : `0.0`;
-  const spanExpr = dateCol
-    ? `CASE WHEN MIN(${quoteIdent(dateCol)}) IS NOT NULL THEN strftime(CAST(MIN(${quoteIdent(dateCol)}) AS DATE), '%Y-%m-%d') || '..' || strftime(CAST(MAX(${quoteIdent(dateCol)}) AS DATE), '%Y-%m-%d') ELSE '' END`
+  const safeDate = dateCol ? buildSafeDateExpr(quoteIdent(dateCol)) : null;
+  const spanExpr = safeDate
+    ? `CASE WHEN MIN(${safeDate}) IS NOT NULL THEN strftime(MIN(${safeDate}), '%Y-%m-%d') || '..' || strftime(MAX(${safeDate}), '%Y-%m-%d') ELSE '' END`
     : `''`;
 
   return `

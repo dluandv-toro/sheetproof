@@ -532,4 +532,110 @@ test.describe("Browser BYOK, IndexedDB v1->v2 Migration & .xlsx Upload", () => {
 
     guards.assertClean();
   });
+
+  test("handles BIGINT ngay_ban Excel serial/YYYYMMDD dates without BIGINT->DATE crash and avoids mobile modal overflow", async ({
+    page,
+  }) => {
+    const guards = attachBrowserGuards(page);
+    await guards.setupRoutes();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    const bigIntRows = [
+      `<row r="1">
+        <c r="A1" t="inlineStr"><is><t>ngay_ban</t></is></c>
+        <c r="B1" t="inlineStr"><is><t>ma_don</t></is></c>
+        <c r="C1" t="inlineStr"><is><t>trang_thai</t></is></c>
+        <c r="D1" t="inlineStr"><is><t>thanh_tien</t></is></c>
+      </row>`,
+      `<row r="2">
+        <c r="A2"><v>45689</v></c>
+        <c r="B2" t="inlineStr"><is><t>ORD-S1</t></is></c>
+        <c r="C2" t="inlineStr"><is><t>đã xong</t></is></c>
+        <c r="D2"><v>50000</v></c>
+      </row>`,
+      `<row r="3">
+        <c r="A3"><v>45931</v></c>
+        <c r="B3" t="inlineStr"><is><t>ORD-S2</t></is></c>
+        <c r="C3" t="inlineStr"><is><t>Hoàn thành</t></is></c>
+        <c r="D3"><v>75000</v></c>
+      </row>`,
+      `<row r="4">
+        <c r="A4"><v>20250615</v></c>
+        <c r="B4" t="inlineStr"><is><t>ORD-S3</t></is></c>
+        <c r="C4" t="inlineStr"><is><t>Đang giao hàng</t></is></c>
+        <c r="D4"><v>30000</v></c>
+      </row>`,
+    ];
+    const xlsxBuffer = buildZipBuffer([
+      {
+        name: "[Content_Types].xml",
+        content: `<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>`,
+      },
+      {
+        name: "_rels/.rels",
+        content: `<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`,
+      },
+      {
+        name: "xl/workbook.xml",
+        content: `<?xml version="1.0" encoding="UTF-8"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="Sales" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`,
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        content: `<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>`,
+      },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        content: `<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>${bigIntRows.join("")}</sheetData>
+</worksheet>`,
+      },
+    ]);
+
+    await page
+      .getByRole("button", { name: /New workspace|Open workspaces menu/i })
+      .first()
+      .click();
+    const newWsBtn = page.getByRole("button", { name: /New workspace/i });
+    if (await newWsBtn.isVisible().catch(() => false)) {
+      await newWsBtn.first().click();
+    }
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const overflow = await dialog.evaluate(
+      (el) => el.scrollWidth - el.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    await page.locator('input[type="file"]').first().setInputFiles({
+      name: "bigint_dates.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: xlsxBuffer,
+    });
+    await page.getByRole("button", { name: /Create workspace/i }).click();
+    await page.waitForURL("**/workspaces/bigint_dates**");
+
+    await expect(page.getByText("STATUS_FINGERPRINTS").first()).toBeVisible();
+    await expect(page.getByText(/2025-02-01/).first()).toBeVisible();
+    await expect(page.getByText(/2025-10-01/).first()).toBeVisible();
+    guards.assertClean();
+  });
 });
