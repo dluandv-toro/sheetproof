@@ -640,4 +640,150 @@ test.describe("Browser BYOK, IndexedDB v1->v2 Migration & .xlsx Upload", () => {
     await expect(page.getByText(/2025-10-01/).first()).toBeVisible();
     guards.assertClean();
   });
+
+  test("dictates Vietnamese via BYOK Gemini header-only auth without auto-submitting", async ({
+    page,
+  }) => {
+    const guards = attachBrowserGuards(page);
+    await guards.setupRoutes();
+
+    const testGeminiKey = "AIzaE2EMockTranscribeKey98765432";
+    let transcribeCalls = 0;
+    let capturedUrl = "";
+    let capturedHeaderKey = "";
+    let capturedMime = "";
+    let capturedPrompt = "";
+
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: {
+          getUserMedia: async () => ({
+            getTracks: () => [{ stop() {} }],
+          }),
+        },
+      });
+      class MockMediaRecorder {
+        static isTypeSupported(mime: string) {
+          return mime.startsWith("audio/webm");
+        }
+        mimeType = "audio/webm;codecs=opus";
+        state: "inactive" | "recording" = "inactive";
+        ondataavailable: ((e: { data: Blob }) => void) | null = null;
+        onstop: (() => void) | null = null;
+        start() {
+          this.state = "recording";
+        }
+        stop() {
+          this.state = "inactive";
+          const fakeAudio = new Blob([new Uint8Array([82, 73, 70, 70, 1, 2])], {
+            type: this.mimeType,
+          });
+          this.ondataavailable?.({ data: fakeAudio });
+          this.onstop?.();
+        }
+      }
+      Object.defineProperty(window, "MediaRecorder", {
+        configurable: true,
+        value: MockMediaRecorder,
+      });
+      Object.defineProperty(window, "AudioContext", {
+        configurable: true,
+        value: undefined,
+      });
+    });
+
+    await page.route(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-transcribe-1:generateContent*",
+      async (route) => {
+        transcribeCalls += 1;
+        const req = route.request();
+        capturedUrl = req.url();
+        capturedHeaderKey = req.headers()["x-goog-api-key"] ?? "";
+        const body = JSON.parse(req.postData() ?? "{}") as {
+          contents?: Array<{
+            parts?: Array<{
+              text?: string;
+              inlineData?: { mimeType?: string; data?: string };
+            }>;
+          }>;
+        };
+        const parts = body.contents?.[0]?.parts ?? [];
+        capturedPrompt = parts[0]?.text ?? "";
+        capturedMime = parts[1]?.inlineData?.mimeType ?? "";
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: "Có bao nhiêu đơn hàng có trạng thái Hoàn thành?" },
+                  ],
+                },
+              },
+            ],
+          }),
+        });
+      },
+    );
+
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: /Load Demo Retail Ledger/i })
+      .click();
+    await page.waitForURL("**/workspaces/demo_retail**");
+    await page.goto("/workspaces/demo_retail/ask");
+
+    const micBtn = page.getByRole("button", {
+      name: /Dictate question by voice/i,
+    });
+    await expect(micBtn).toBeVisible();
+
+    // Without Gemini BYOK key, clicking mic explains how to configure Settings and does not call Gemini
+    await micBtn.click();
+    await expect(
+      page.getByText(/Settings → BYOK LLM → Gemini/i).first(),
+    ).toBeVisible();
+    expect(transcribeCalls).toBe(0);
+
+    // Configure Gemini BYOK key in Settings
+    await page
+      .getByRole("button", { name: /Settings/i })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Gemini", exact: true }).click();
+    await page
+      .getByRole("textbox", { name: "BYOK API key", exact: true })
+      .fill(testGeminiKey);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.keyboard.press("Escape");
+
+    // Start recording -> waveform appears -> Stop and transcribe
+    await micBtn.click();
+    const stopBtn = page.getByRole("button", {
+      name: /Stop and transcribe/i,
+    });
+    await expect(stopBtn).toBeVisible();
+    await stopBtn.click();
+
+    const composer = page.locator("textarea").first();
+    await expect(composer).toHaveValue(
+      "Có bao nhiêu đơn hàng có trạng thái Hoàn thành?",
+    );
+    // Must not auto-submit
+    expect(page.url()).toContain("/workspaces/demo_retail/ask");
+    expect(transcribeCalls).toBe(1);
+    expect(capturedUrl).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-transcribe-1:generateContent",
+    );
+    expect(capturedUrl).not.toContain("key=");
+    expect(capturedUrl).not.toContain(testGeminiKey);
+    expect(capturedHeaderKey).toBe(testGeminiKey);
+    expect(capturedMime).toBe("audio/webm");
+    expect(capturedPrompt).toContain("sales");
+
+    guards.assertClean();
+  });
 });
