@@ -305,4 +305,18 @@ describe("buildBrowserQuestionHints (Package 3.1 0-LLM hints)", () => {
       [],
     );
   });
+
+  it("includes truncated Workspace notes (README) in system prompt", () => {
+    const longReadme = `Ghi chú cửa hàng: ${"x".repeat(4500)}`;
+    const prompt = buildBrowserSystemPrompt(
+      { ...sampleMeta, readme: longReadme },
+      [],
+      "",
+      null,
+      "Total?",
+    );
+    assert.ok(prompt.includes("Workspace notes (README):"));
+    assert.ok(prompt.includes("Ghi chú cửa hàng:"));
+    assert.ok(!prompt.includes("x".repeat(4001)));
+  });
 });

@@ -461,7 +461,7 @@ test.describe("Browser BYOK, IndexedDB v1->v2 Migration & .xlsx Upload", () => {
     guards.assertClean();
   });
 
-  test("uploads multi-sheet Vietnamese .xlsx lazily in Browser mode and surfaces traps", async ({
+  test("uploads full bundle (.xlsx + rulebook.md + calendar.csv + README.md) lazily in Browser mode", async ({
     page,
   }) => {
     const guards = attachBrowserGuards(page);
@@ -475,18 +475,51 @@ test.describe("Browser BYOK, IndexedDB v1->v2 Migration & .xlsx Upload", () => {
       .first()
       .click();
     const fileInput = page.locator('input[type="file"]').first();
-    await fileInput.setInputFiles({
-      name: "so_ban_hang_e2e.xlsx",
-      mimeType:
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      buffer: xlsxBuffer,
-    });
+    await fileInput.setInputFiles([
+      {
+        name: "so_ban_hang_e2e.xlsx",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        buffer: xlsxBuffer,
+      },
+      {
+        name: "rulebook.md",
+        mimeType: "text/markdown",
+        buffer: Buffer.from(
+          "# Quy tắc bán hàng\nĐơn hủy không tính doanh thu.",
+          "utf8",
+        ),
+      },
+      {
+        name: "calendar.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("date,is_holiday\n2025-01-01,true\n", "utf8"),
+      },
+      {
+        name: "README.md",
+        mimeType: "text/markdown",
+        buffer: Buffer.from(
+          "# Ghi chú sổ bán hàng\nDữ liệu xuất từ POS cũ.",
+          "utf8",
+        ),
+      },
+    ]);
 
     await page.getByRole("button", { name: /Create workspace/i }).click();
     await page.waitForURL("**/workspaces/so_ban_hang_e2e**");
 
     await expect(page.getByText("STATUS_FINGERPRINTS").first()).toBeVisible();
     await expect(page.getByText("EXCLUDED_SUMMARY_ROWS").first()).toBeVisible();
+
+    await page.getByRole("tab", { name: /Rulebook/i }).click();
+    await expect(page.getByText(/sha256: [0-9a-f]{10}/).first()).toBeVisible();
+    await expect(
+      page.getByText(/Đơn hủy không tính doanh thu/).first(),
+    ).toBeVisible();
+    await page.getByText("Workspace notes (README)").click();
+    await expect(
+      page.getByText(/Dữ liệu xuất từ POS cũ/).first(),
+    ).toBeVisible();
 
     await page.getByRole("tab", { name: /Schema/i }).click();
     await expect(
@@ -495,6 +528,7 @@ test.describe("Browser BYOK, IndexedDB v1->v2 Migration & .xlsx Upload", () => {
     await expect(
       page.getByText("so_ban_hang_e2e_danhmuc").first(),
     ).toBeVisible();
+    await expect(page.getByText("calendar").first()).toBeVisible();
 
     guards.assertClean();
   });

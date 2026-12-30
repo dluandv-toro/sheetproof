@@ -39,6 +39,11 @@ export {
 };
 
 import {
+  BrowserUploadError,
+  computeSha256Hex,
+  prepareBrowserUpload,
+} from "./browser/browser-upload";
+import {
   idbAppendTurn,
   idbClearDefaultHistory,
   idbCreateConversation,
@@ -58,13 +63,6 @@ import {
 import type { AskStreamCallbacks, ExecutionAdapter } from "./types";
 
 const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const BROWSER_SUPPORTED_EXTS = new Set([".xlsx", ".csv", ".parquet"]);
-const SERVER_ONLY_EXTS = new Set([".xls", ".db", ".sqlite", ".sqlite3"]);
-
-function getExt(name: string): string {
-  const idx = name.lastIndexOf(".");
-  return idx >= 0 ? name.slice(idx).toLowerCase() : "";
-}
 
 function slugifyTableName(fileName: string, used: Set<string>): string {
   const dot = fileName.lastIndexOf(".");
@@ -103,14 +101,18 @@ async function ingestAndSaveWorkspace({
   workspaceId,
   displayName,
   files,
+  readme = "",
   rulebook,
+  rulebookSha256,
   overwrite,
   onStage,
 }: {
   workspaceId: string;
   displayName: string | null;
   files: StoredRawFile[];
+  readme?: string;
   rulebook: string;
+  rulebookSha256?: string | null;
   overwrite: boolean;
   onStage?: DuckDbStageCallback;
 }): Promise<WorkspaceDetail> {
@@ -133,13 +135,20 @@ async function ingestAndSaveWorkspace({
     onStage,
   );
   const now = new Date().toISOString();
+  const hasRulebook = Boolean(rulebook.trim());
+  const resolvedRulebookSha =
+    rulebookSha256 !== undefined
+      ? rulebookSha256
+      : hasRulebook
+        ? await computeSha256Hex(rulebook)
+        : null;
   const meta: WorkspaceMeta = {
     workspace_id: workspaceId,
     display_name: displayName,
     tables: scanned.tables,
-    readme: "",
-    has_rulebook: Boolean(rulebook.trim()),
-    rulebook_sha256: null,
+    readme,
+    has_rulebook: hasRulebook,
+    rulebook_sha256: resolvedRulebookSha,
     semantic_layer: { has_views: false, has_debts: false },
     excluded_tables: scanned.excludedTables,
   };
@@ -279,79 +288,52 @@ export const browserExecutionAdapter: ExecutionAdapter = {
     const uploaded = formData
       .getAll("files")
       .filter((v): v is File => v instanceof File);
-
-    if (uploaded.length === 0) {
-      throw new ApiError(
-        400,
-        "Please choose at least one .xlsx, .csv, or .parquet file.",
-      );
-    }
-
-    const usedNames = new Set<string>();
-    const rawFiles: StoredRawFile[] = [];
-    for (const file of uploaded) {
-      const ext = getExt(file.name);
-      if (SERVER_ONLY_EXTS.has(ext)) {
-        throw new ApiError(
-          400,
-          `Browser Wasm mode supports .xlsx, .csv, and .parquet files. Switch to Server mode in Settings to ingest '${file.name}'.`,
-        );
-      }
-      if (!BROWSER_SUPPORTED_EXTS.has(ext)) {
-        throw new ApiError(400, `Unsupported file format: '${file.name}'.`);
-      }
-      if (ext === ".xlsx") {
-        const { parseXlsxFileToRawFiles, XlsxIngestError } = await import(
-          "./browser/browser-xlsx"
-        );
-        try {
-          const sheetFiles = await parseXlsxFileToRawFiles(
-            file,
-            usedNames,
-            slugifyTableName,
-          );
-          rawFiles.push(...sheetFiles);
-        } catch (err) {
-          if (err instanceof XlsxIngestError) {
-            throw new ApiError(err.status, err.message);
-          }
-          throw err;
-        }
-        continue;
-      }
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      rawFiles.push({
-        name: file.name,
-        ext,
-        tableName: slugifyTableName(file.name, usedNames),
-        bytes,
-      });
-    }
-
     const calFile = formData.get("calendar_file");
-    if (calFile instanceof File && getExt(calFile.name) === ".csv") {
-      rawFiles.push({
-        name: calFile.name,
-        ext: ".csv",
-        tableName: "calendar",
-        bytes: new Uint8Array(await calFile.arrayBuffer()),
-      });
-    }
-
-    let rulebook = String(formData.get("rulebook_text") ?? "").trim();
     const rbFile = formData.get("rulebook_file");
-    if (rbFile instanceof File) {
-      rulebook = (await rbFile.text()).trim();
+    const rbText = String(formData.get("rulebook_text") ?? "");
+
+    let prepared: Awaited<ReturnType<typeof prepareBrowserUpload>>;
+    try {
+      prepared = await prepareBrowserUpload({
+        uploadedFiles: uploaded,
+        calendarFile: calFile instanceof File ? calFile : null,
+        rulebookFile: rbFile instanceof File ? rbFile : null,
+        rulebookText: rbText,
+        slugifyTableName,
+        parseXlsx: async (file, usedTableNames, slugify) => {
+          const { parseXlsxFileToRawFiles, XlsxIngestError } = await import(
+            "./browser/browser-xlsx"
+          );
+          try {
+            return await parseXlsxFileToRawFiles(file, usedTableNames, slugify);
+          } catch (err) {
+            if (err instanceof XlsxIngestError) {
+              throw new BrowserUploadError(err.status, err.message);
+            }
+            throw err;
+          }
+        },
+      });
+    } catch (err) {
+      if (err instanceof BrowserUploadError) {
+        throw new ApiError(err.status, err.message);
+      }
+      throw err;
     }
 
-    const totalBytes = rawFiles.reduce((s, f) => s + f.bytes.byteLength, 0);
+    const totalBytes = prepared.files.reduce(
+      (s, f) => s + f.bytes.byteLength,
+      0,
+    );
     options?.onProgress?.(totalBytes, totalBytes);
 
     return ingestAndSaveWorkspace({
       workspaceId,
       displayName: null,
-      files: rawFiles,
-      rulebook,
+      files: prepared.files,
+      readme: prepared.readme,
+      rulebook: prepared.rulebook,
+      rulebookSha256: prepared.rulebookSha256,
       overwrite,
       onStage: options?.onStage,
     });
