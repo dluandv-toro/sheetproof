@@ -353,6 +353,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
                 <RulebookViewer
                   rulebook={ws.rulebook}
                   rulebookSha256={ws.meta.rulebook_sha256}
+                  readme={ws.meta.readme}
                 />
               </TabsContent>
 

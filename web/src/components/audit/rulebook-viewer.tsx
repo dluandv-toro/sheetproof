@@ -1,20 +1,89 @@
 "use client";
 
-import { Check, Code2, Copy, FileText, Lock } from "lucide-react";
+import { Check, ChevronDown, Code2, Copy, FileText, Lock } from "lucide-react";
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
 
+function ReadmeNotesSection({ readme }: { readme: string }) {
+  return (
+    <details className="group rounded-lg border border-hairline bg-surface">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-xs font-medium text-ink select-none hover:bg-surface-subtle/60">
+        <span className="inline-flex items-center gap-2">
+          <FileText
+            className="size-3.5 shrink-0 text-ink-muted"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          Workspace notes (README)
+        </span>
+        <ChevronDown
+          className="size-3.5 text-ink-muted transition-transform duration-150 group-open:rotate-180"
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="border-t border-subtle-border px-5 py-4 text-xs leading-relaxed text-ink">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          components={{
+            h1: ({ children }) => (
+              <h3 className="mb-2 font-serif text-base font-medium text-ink">
+                {children}
+              </h3>
+            ),
+            h2: ({ children }) => (
+              <h4 className="mt-3 mb-1.5 font-serif text-sm font-medium text-ink">
+                {children}
+              </h4>
+            ),
+            p: ({ children }) => (
+              <p className="mb-2 text-xs leading-relaxed text-ink">
+                {children}
+              </p>
+            ),
+            ul: ({ children }) => (
+              <ul className="mb-2 list-disc space-y-1 pl-4 text-xs text-ink">
+                {children}
+              </ul>
+            ),
+            ol: ({ children }) => (
+              <ol className="mb-2 list-decimal space-y-1 pl-4 text-xs text-ink">
+                {children}
+              </ol>
+            ),
+            code: ({ children, className }) =>
+              className ? (
+                <code className="block overflow-x-auto rounded-md border border-subtle-border bg-surface-subtle p-2.5 font-mono text-[11px] text-ink">
+                  {children}
+                </code>
+              ) : (
+                <code className="rounded bg-recessed px-1 py-0.5 font-mono text-[11px] text-ink">
+                  {children}
+                </code>
+              ),
+          }}
+        >
+          {readme}
+        </ReactMarkdown>
+      </div>
+    </details>
+  );
+}
+
 export function RulebookViewer({
   rulebook,
   rulebookSha256,
+  readme,
 }: {
   rulebook: string;
   rulebookSha256?: string | null;
+  readme?: string | null;
 }) {
   const [viewMode, setViewMode] = useState<"formatted" | "raw">("formatted");
   const [copied, setCopied] = useState(false);
+  const trimmedReadme = readme?.trim() ?? "";
 
   async function handleCopy() {
     if (!rulebook) return;
@@ -29,21 +98,24 @@ export function RulebookViewer({
 
   if (!rulebook?.trim()) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface px-6 py-12 text-center">
-        <FileText
-          className="size-8 text-ink-muted/60"
-          strokeWidth={1.5}
-          aria-hidden="true"
-        />
-        <h2 className="font-serif text-lg font-medium text-ink">
-          No rulebook attached
-        </h2>
-        <p className="max-w-md text-xs leading-relaxed text-ink-muted">
-          Attach a <code className="font-mono text-[11px]">.md</code> or{" "}
-          <code className="font-mono text-[11px]">.txt</code> file — or paste
-          business definitions — when creating a workspace. SheetProof preserves
-          your rulebook verbatim as read-only.
-        </p>
+      <div className="space-y-3">
+        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface px-6 py-12 text-center">
+          <FileText
+            className="size-8 text-ink-muted/60"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <h2 className="font-serif text-lg font-medium text-ink">
+            No rulebook attached
+          </h2>
+          <p className="max-w-md text-xs leading-relaxed text-ink-muted">
+            Attach a <code className="font-mono text-[11px]">.md</code> or{" "}
+            <code className="font-mono text-[11px]">.txt</code> file — or paste
+            business definitions — when creating a workspace. SheetProof
+            preserves your rulebook verbatim as read-only.
+          </p>
+        </div>
+        {trimmedReadme && <ReadmeNotesSection readme={trimmedReadme} />}
       </div>
     );
   }
@@ -224,6 +296,7 @@ export function RulebookViewer({
           {rulebook}
         </pre>
       )}
+      {trimmedReadme && <ReadmeNotesSection readme={trimmedReadme} />}
     </div>
   );
 }

@@ -241,6 +241,11 @@ export function buildBrowserSystemPrompt(
   if (questionHints.length > 0) {
     parts.push(`Matched value hints:\n- ${questionHints.join("\n- ")}`);
   }
+  if (meta.readme?.trim()) {
+    parts.push(
+      `Workspace notes (README):\n${meta.readme.trim().slice(0, 4000)}`,
+    );
+  }
   if (rulebook.trim()) {
     parts.push(`Business rulebook:\n${rulebook.trim().slice(0, 2500)}`);
   }
