@@ -58,14 +58,8 @@ import {
 import type { AskStreamCallbacks, ExecutionAdapter } from "./types";
 
 const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const BROWSER_SUPPORTED_EXTS = new Set([".csv", ".parquet"]);
-const SERVER_ONLY_EXTS = new Set([
-  ".xlsx",
-  ".xls",
-  ".db",
-  ".sqlite",
-  ".sqlite3",
-]);
+const BROWSER_SUPPORTED_EXTS = new Set([".xlsx", ".csv", ".parquet"]);
+const SERVER_ONLY_EXTS = new Set([".xls", ".db", ".sqlite", ".sqlite3"]);
 
 function getExt(name: string): string {
   const idx = name.lastIndexOf(".");
@@ -289,7 +283,7 @@ export const browserExecutionAdapter: ExecutionAdapter = {
     if (uploaded.length === 0) {
       throw new ApiError(
         400,
-        "Please choose at least one CSV or Parquet file.",
+        "Please choose at least one .xlsx, .csv, or .parquet file.",
       );
     }
 
@@ -300,11 +294,30 @@ export const browserExecutionAdapter: ExecutionAdapter = {
       if (SERVER_ONLY_EXTS.has(ext)) {
         throw new ApiError(
           400,
-          `Browser Wasm mode supports .csv and .parquet files. Switch to Server mode in Settings to ingest '${file.name}'.`,
+          `Browser Wasm mode supports .xlsx, .csv, and .parquet files. Switch to Server mode in Settings to ingest '${file.name}'.`,
         );
       }
       if (!BROWSER_SUPPORTED_EXTS.has(ext)) {
         throw new ApiError(400, `Unsupported file format: '${file.name}'.`);
+      }
+      if (ext === ".xlsx") {
+        const { parseXlsxFileToRawFiles, XlsxIngestError } = await import(
+          "./browser/browser-xlsx"
+        );
+        try {
+          const sheetFiles = await parseXlsxFileToRawFiles(
+            file,
+            usedNames,
+            slugifyTableName,
+          );
+          rawFiles.push(...sheetFiles);
+        } catch (err) {
+          if (err instanceof XlsxIngestError) {
+            throw new ApiError(err.status, err.message);
+          }
+          throw err;
+        }
+        continue;
       }
       const bytes = new Uint8Array(await file.arrayBuffer());
       rawFiles.push({

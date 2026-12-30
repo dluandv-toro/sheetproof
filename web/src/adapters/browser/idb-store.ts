@@ -16,6 +16,10 @@ export interface StoredRawFile {
   ext: string;
   tableName: string;
   bytes: Uint8Array;
+  /** Original Excel sheet name when ingested from .xlsx (defaults to tableName). */
+  sheetName?: string;
+  /** 1-based row number of the first data row in the source sheet (defaults to 1). */
+  sourceRowOffset?: number;
 }
 
 export interface StoredWorkspaceRecord {
