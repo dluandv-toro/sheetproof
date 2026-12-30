@@ -17,7 +17,7 @@ export const browserExecutionAdapterLazy: ExecutionAdapter = {
     streaming: true,
     multiThread: true,
     semanticBuild: false,
-    voiceDictation: false,
+    voiceDictation: true,
     localPersistence: true,
   },
 
@@ -78,5 +78,13 @@ export const browserExecutionAdapterLazy: ExecutionAdapter = {
 
   async clearDefaultHistory(workspaceId) {
     return (await loadBrowserAdapter()).clearDefaultHistory(workspaceId);
+  },
+
+  async transcribeAudio(workspaceId, audioBlob, filename) {
+    const adapter = await loadBrowserAdapter();
+    if (!adapter.transcribeAudio) {
+      throw new Error("Voice transcription is not available in Browser mode.");
+    }
+    return adapter.transcribeAudio(workspaceId, audioBlob, filename);
   },
 };

@@ -8,6 +8,7 @@ import type {
   ProofResponse,
   SqlPlaygroundResult,
   SqlRequest,
+  TranscribeResponse,
   WorkspaceDetail,
   WorkspaceMeta,
   WorkspaceSummary,
@@ -15,6 +16,11 @@ import type {
 import { summarizeBrowserHistory } from "./browser/browser-context";
 import { runBrowserAskStream } from "./browser/browser-engine";
 import { isByokConfigured, readByokConfig } from "./browser/byok-config";
+import {
+  ByokTranscribeError,
+  transcribeAudioWithGeminiByok,
+  validateGeminiByokForDictation,
+} from "./browser/byok-transcribe";
 import {
   deleteOpfsFileByName,
   deleteWorkspaceDuckDbFile,
@@ -235,7 +241,7 @@ export const browserExecutionAdapter: ExecutionAdapter = {
     streaming: true,
     multiThread: true,
     semanticBuild: false,
-    voiceDictation: false,
+    voiceDictation: true,
     localPersistence: true,
   },
 
@@ -491,5 +497,43 @@ export const browserExecutionAdapter: ExecutionAdapter = {
   ): Promise<{ workspace_id: string; deleted: boolean }> {
     const deleted = await idbClearDefaultHistory(workspaceId);
     return { workspace_id: workspaceId, deleted };
+  },
+
+  async transcribeAudio(
+    workspaceId: string,
+    audioBlob: Blob,
+    filename: string,
+  ): Promise<TranscribeResponse> {
+    let apiKey: string;
+    try {
+      apiKey = validateGeminiByokForDictation(readByokConfig());
+    } catch (err) {
+      if (err instanceof ByokTranscribeError) {
+        throw new ApiError(err.status, err.message);
+      }
+      throw err;
+    }
+
+    const rec = await idbGetWorkspace(workspaceId);
+    if (!rec) {
+      throw new ApiError(
+        404,
+        `Workspace '${workspaceId}' not found in browser storage.`,
+      );
+    }
+
+    try {
+      return await transcribeAudioWithGeminiByok({
+        audioBlob,
+        filename,
+        apiKey,
+        tables: rec.meta.tables,
+      });
+    } catch (err) {
+      if (err instanceof ByokTranscribeError) {
+        throw new ApiError(err.status, err.message);
+      }
+      throw err;
+    }
   },
 };

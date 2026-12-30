@@ -46,12 +46,12 @@ SheetProof decouples the UI from execution through a single `ExecutionAdapter` b
 | Capability | Server Mode (FastAPI + DuckDB 2.0) | Browser Wasm Mode (DuckDB-Wasm + OPFS) |
 | :--- | :--- | :--- |
 | **Hosting cost** | Small CPU container (e.g., HF Spaces free tier) | **\$0 static hosting** (Vercel / CDN) |
-| **Supported inputs** | `.xlsx`, `.csv`, `.sqlite`, `.db`, `.md` rulebook | `.csv`, `.parquet`, `.md` rulebook *(+ 1-click demo)* |
+| **Supported inputs** | `.xlsx`, `.csv`, `.sqlite`, `.db`, `.md` rulebook | Multi-sheet `.xlsx` (≤15 MB / 12 sheets / 100K rows), `.csv`, `.parquet`, `.md`/`.txt` Documents (`Rulebook` + `Notes`) *(+ 1-click demo)* |
 | **Persistence** | Per-workspace `shop.duckdb` + SQLite WAL `app.db` | Per-workspace **OPFS** `.duckdb` + IndexedDB fallback |
 | **Data-Trap Audit** | 0-LLM deterministic scanner (`src/traps.py`) | 0-LLM DuckDB-Wasm scanner (`browser-traps.ts`) |
 | **SQL Guardrails** | `sqlglot` DuckDB AST validator + `read_only=True` | Client-side fail-closed read-only SQL guard |
-| **LLM Integration** | Server `.env` (`OpenAI-compat` / optional `vLLM`) | Optional **BYOK** key in `localStorage` only |
-| **Streaming & Extras** | SSE `/ask/stream`, semantic views, voice dictation | Client-side streaming, offline synthetic `demo_retail.csv` |
+| **LLM Integration** | Server `.env` (`OpenAI-compat` / optional `vLLM`) | Optional **BYOK** key in tab-scoped `sessionStorage` *(preferences in `localStorage`)* |
+| **Streaming & Extras** | SSE `/ask/stream`, semantic views, voice dictation | Client-side streaming, offline synthetic `demo_retail.csv`, **BYOK Gemini voice dictation** (`gemini-transcribe-1`) |
 
 ```text
 Browser SPA (Vite 8 · React 19 · TanStack Router & Query · Tailwind v4 · CodeMirror 6)

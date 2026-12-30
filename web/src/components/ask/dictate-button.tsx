@@ -2,6 +2,7 @@
 
 import { Loader2, Mic, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readByokConfig, useByokConfig } from "@/adapters/browser/byok-config";
 import { useExecutionAdapter } from "@/adapters/context";
 import {
   Tooltip,
@@ -197,6 +198,16 @@ export function useDictate({
       startingRef.current = false;
       onError?.("Select or upload a workspace before using voice dictation.");
       return;
+    }
+    if (adapter.mode === "browser") {
+      const cfg = readByokConfig();
+      if (cfg.preset !== "gemini" || !cfg.apiKey.trim()) {
+        startingRef.current = false;
+        onError?.(
+          "Voice dictation in Browser mode requires a Gemini API key. Open Settings → BYOK LLM → Gemini to add one.",
+        );
+        return;
+      }
     }
     if (
       typeof MediaRecorder === "undefined" ||
@@ -396,6 +407,10 @@ export function DictateMicTrigger({
   disabled?: boolean;
 }) {
   const adapter = useExecutionAdapter();
+  const { config: byok } = useByokConfig();
+  const missingGeminiKey =
+    adapter.mode === "browser" &&
+    (byok.preset !== "gemini" || !byok.apiKey.trim());
   const isDisabled = disabled || !dictate.supported || !workspaceId;
   const tooltipLabel = !adapter.capabilities.voiceDictation
     ? "Voice dictation requires Server mode"
@@ -403,7 +418,9 @@ export function DictateMicTrigger({
       ? "Browser does not support mic"
       : !workspaceId
         ? "Select a workspace first"
-        : "Dictate question (Vietnamese or English)";
+        : missingGeminiKey
+          ? "Add a Gemini API key in Settings to use voice dictation"
+          : "Dictate question (Vietnamese or English)";
 
   return (
     <Tooltip>
@@ -414,7 +431,9 @@ export function DictateMicTrigger({
             disabled={isDisabled}
             aria-label="Dictate question by voice"
             onClick={() => void dictate.startRecording()}
-            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={`inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              missingGeminiKey ? "opacity-55" : ""
+            }`}
           />
         }
       >
