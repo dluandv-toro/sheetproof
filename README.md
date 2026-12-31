@@ -13,10 +13,10 @@
     <img src="https://github.com/dluandv-toro/sheetproof/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
   <a href="https://sheetproof-eta.vercel.app/">
-    <img src="https://img.shields.io/badge/Live_Demo-Browser_Wasm-566B54?style=flat" alt="Live Demo" />
+    <img src="https://img.shields.io/badge/Live_Demo-Browser_Wasm-0F6B5B?style=flat" alt="Live Demo" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-9A4A2E?style=flat" alt="MIT License" />
+    <img src="https://img.shields.io/badge/License-MIT-10201C?style=flat" alt="MIT License" />
   </a>
 </p>
 
@@ -75,7 +75,7 @@ Browser SPA (Vite 8 · React 19 · TanStack Router & Query · Tailwind v4 · Cod
 - **Read-Only SQL Playground & Lineage** — Lazy-loaded CodeMirror 6 editor with collapsible schema explorer, `Ctrl/⌘+Enter` execution, SQL lineage chips (tables & columns), accent-insensitive Vietnamese helpers (`replace(strip_accents(...), 'đ', 'd')`), and UTF-8 BOM CSV export with formula-injection protection.
 - **SQLite Control-Plane & Nested Threads** — Server mode tracks workspaces, multi-thread conversations, and message proofs in `workspaces/app.db` (WAL mode) with client-side Markdown export (`.md`), non-destructive renaming (`PATCH /api/workspaces/{id}`), and optional semantic view/debt builders (`POST /api/workspaces/{id}/build-semantic`).
 - **Balanced 80-Question Fast Evaluation** — Reproducible stratified harness (`scripts/eval_benchmark.py`) scored via `src/scoring.py`: **92.5% Exact Match** / **96.1% Answered Precision** across 28 shops (`2.36 s` median latency, `2.30` avg calls; 24-q Before → After improved **75.0% → 87.5%**) — see [docs/EVALUATION.md](docs/EVALUATION.md).
-- **Warm Parchment & Warm Espresso UI** — Accessible Light and Dark modes using `Newsreader`, `Inter`, and `JetBrains Mono`, 2-column / 1-column schema grid, resizable split pane, and hairline `2px` progress feedback with elapsed timers during first-visit DuckDB-Wasm loading.
+- **Sage & Emerald Editorial UI** — Forest-Slate Crisp White Light and 4-level Obsidian Graphite Dark modes using `Newsreader`, `Inter`, and `JetBrains Mono`, an interactive Scene 2 overview with benchmark visualizations, 2-column / 1-column schema grid, resizable split pane, and hairline `2px` progress feedback with elapsed timers during first-visit DuckDB-Wasm loading.
 
 <p align="center">
   <img src="docs/assets/sql-playground.png" alt="SheetProof Read-only SQL Playground executing an accent-insensitive Vietnamese DuckDB query" width="100%" />
@@ -147,10 +147,15 @@ Browser SPA (Vite 8 · React 19 · TanStack Router & Query · Tailwind v4 · Cod
 │   └── fewshot_bank.jsonl     # Canonical SQL few-shot retrieval bank
 ├── docs/
 │   ├── assets/                # Synthetic demo UI screenshots embedded in README
-│   └── DESIGN_SYSTEM.md       # Color tokens, typography, and motion guidelines
+│   ├── DESIGN_SYSTEM.md       # Sage & Emerald Editorial (v5.1) tokens, elevation & motion
+│   └── EVALUATION.md          # Balanced 80-question benchmark report & error analysis
+├── llm/
+│   ├── pyproject.toml         # Isolated optional GPU vLLM backend manifest
+│   └── uv.lock                # Isolated lockfile for local vLLM dependencies
 ├── scripts/
 │   ├── build_demo_parquet.py  # Generates 100% synthetic Browser Wasm demo dataset
-│   └── backup_workspaces.py   # WAL-safe online backup CLI for app.db & workspaces/
+│   ├── backup_workspaces.py   # WAL-safe online backup CLI for app.db & workspaces/
+│   └── eval_benchmark.py      # Balanced stratified evaluation harness & Markdown reporter
 ├── src/
 │   ├── api.py                 # FastAPI endpoints, structured logging & optional Bearer auth
 │   ├── store.py               # SQLite WAL control-plane (workspaces/app.db)
@@ -175,13 +180,13 @@ Browser SPA (Vite 8 · React 19 · TanStack Router & Query · Tailwind v4 · Cod
 │   └── src/
 │       ├── main.tsx           # QueryClient, AdapterProvider, RouterProvider
 │       ├── router.tsx         # TanStack Router route definitions
-│       ├── globals.css        # Warm Parchment / Warm Espresso tokens & Tailwind v4
+│       ├── globals.css        # Sage & Emerald Editorial (v5.1) tokens & Tailwind v4
 │       ├── adapters/          # ExecutionAdapter + Server & Browser (DuckDB-Wasm) adapters
 │       ├── components/        # layout, home, audit, ask, sql, shared, ui
 │       └── lib/               # API client, SSE parser, Markdown/CSV export, queries, prefs, tests
 ├── Dockerfile                 # Lightweight CPU-only FastAPI + DuckDB image
 ├── dev.sh                     # Local dual-server launcher
-├── pyproject.toml             # Python manifest, extras ([web], [llm]), uv conflicts & tool configs
+├── pyproject.toml             # Python manifest, [web] extra, ruff, pyright & pytest-cov config
 └── uv.lock                    # Reproducible Python lockfile
 ```
 
