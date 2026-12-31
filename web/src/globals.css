@@ -41,77 +41,94 @@
     color-scheme: light;
   }
 
-  /* SheetProof v3.1 Editorial Light Mode — Warm Parchment */
-  --bg-canvas: #f6f2e9;
-  --bg-sidebar: #f0eae0;
-  --bg-surface: #fcfaf6;
-  --bg-surface-subtle: #f3eee4;
-  --bg-recessed: #eae3d7;
-  --bg-warm-tint: #f4e7dc;
-  --ink-primary: #1f1b18;
-  --ink-muted: #595148;
-  --border-hairline: #ddd4c7;
-  --border-subtle: #eae3da;
+  /* SheetProof v5.1 — Sage & Emerald Editorial Light Mode (Forest-Slate Crisp White) */
+  --bg-canvas: #ffffff;
+  --bg-sidebar: #f6f8f7;
+  --bg-surface: #ffffff;
+  --bg-surface-subtle: #f8faf9;
+  --bg-surface-elevated: #ffffff;
+  --bg-recessed: #eff3f1;
+  --bg-code: #f4f7f6;
+  --bg-warm-tint: #eff6f3;
+  --bg-focal-strong: #e0efe9;
 
-  /* Terracotta/Rust — italic verify, focus ring, primary send pill */
-  --brand-accent: #9a4a2e;
-  --brand-accent-fg: #fcfaf6;
-  --brand-accent-border: #e0c3b2;
+  /* 3-tier Forest-Slate Ink (WCAG AA+ across canvas, subtle & recessed) */
+  --ink-primary: #10201c;
+  --ink-muted: #4a5c57;
+  --ink-subtle: #5c6e69;
 
-  /* Moss/Olive — Run Ctrl/⌘↵ & Verified */
-  --status-verified: #566b54;
+  /* 3-tier Forest-Slate Borders */
+  --border-subtle: #ebf0ee;
+  --border-hairline: #dce4e1;
+  --border-strong: #c2cfca;
+
+  /* Unified primary CTA (Deep Forest Ink) */
+  --cta-primary: #10201c;
+  --cta-primary-fg: #ffffff;
+
+  /* Signature Brand Accent (Deep Forest Teal) */
+  --brand-accent: #0f6b5b;
+  --brand-accent-fg: #ffffff;
+  --brand-accent-border: #bfe0d6;
+
+  /* Semantic Status & Data-Viz Colors */
+  --status-verified: #0d7a5f;
   --status-verified-fg: #ffffff;
-  --status-verified-bg: #eef2ec;
-  --status-verified-border: #c5d2c2;
+  --status-verified-bg: #ecfdf5;
+  --status-verified-border: #a7e3ce;
 
-  --status-warning: #9a5216;
-  --status-warning-bg: #fbf3e6;
-  --status-warning-border: #e9cfa8;
+  --status-warning: #c26b0a;
+  --status-warning-bg: #fef7ec;
+  --status-warning-border: #f2d4a7;
 
-  --status-danger: #a5322a;
+  --status-danger: #dc2626;
   --status-danger-fg: #ffffff;
-  --status-danger-bg: #fbedeb;
-  --status-danger-border: #e9c2be;
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #f5c2c2;
 
-  --status-info: #375a7f;
-  --status-info-bg: #edf2f7;
-  --status-info-border: #c6d6e6;
+  --status-info: #2563eb;
+  --status-info-bg: #eff6ff;
+  --status-info-border: #bfdbfe;
 
-  /* Warm surface elevation tokens */
-  --scroll-shadow: rgb(31 27 24 / 0.1);
-  --shadow-pill: 0 1px 2px rgb(31 27 24 / 0.08);
-  --shadow-composer: 0 4px 24px rgb(31 27 24 / 0.06);
+  /* Elevation & Shadow Budget (4 semantic tokens) */
+  --scroll-shadow: rgb(16 32 28 / 0.08);
+  --shadow-pill: 0 1px 2px rgb(16 32 28 / 0.07), 0 0 0 1px rgb(16 32 28 / 0.04);
+  --shadow-card: 0 1px 2px rgb(16 32 28 / 0.03);
+  --shadow-composer:
+    0 4px 20px rgb(16 32 28 / 0.05), 0 1px 2px rgb(16 32 28 / 0.04);
+  --shadow-popover:
+    0 8px 24px rgb(16 32 28 / 0.08), 0 1px 3px rgb(16 32 28 / 0.05);
 
-  /* Thin warm scrollbar tokens (Light) */
-  --scrollbar-thumb: #a59b8f;
-  --scrollbar-thumb-hover: #7f766b;
+  /* Clean forest-slate scrollbar tokens (Light) */
+  --scrollbar-thumb: #bdcac5;
+  --scrollbar-thumb-hover: #90a39c;
   --scrollbar-track: transparent;
 
-  /* CodeMirror 6 syntax tokens (Warm Parchment Light) */
-  --cm-keyword: #375a7f;
-  --cm-string: #566b54;
-  --cm-number: #9a5216;
-  --cm-comment: #7d7469;
-  --cm-fn: #9a4a2e;
-  --cm-operator: #595148;
-  --cm-gutter-text: #8a8175;
-  --cm-active-line: rgb(234 227 215 / 0.55);
-  --cm-active-gutter: rgb(234 227 215 / 0.85);
-  --cm-selection: #e6d2c3;
+  /* CodeMirror 6 syntax tokens (Crisp White Light) */
+  --cm-keyword: #2563eb;
+  --cm-string: #0d7a5f;
+  --cm-number: #c26b0a;
+  --cm-comment: #6e807b;
+  --cm-fn: #0f6b5b;
+  --cm-operator: #4a5c57;
+  --cm-gutter-text: #7d8f8a;
+  --cm-active-line: rgb(239 243 241 / 0.75);
+  --cm-active-gutter: rgb(239 243 241 / 0.95);
+  --cm-selection: #dbeee8;
 
   /* Step shimmer gradient */
-  --shimmer-base: #7f766b;
-  --shimmer-highlight: #1f1b18;
+  --shimmer-base: #5c6e69;
+  --shimmer-highlight: #10201c;
 
-  /* Map shadcn/ui semantic variables to Editorial Light palette */
+  /* Map shadcn/ui semantic variables to v5.1 Forest-Slate Crisp White palette */
   --background: var(--bg-canvas);
   --foreground: var(--ink-primary);
   --card: var(--bg-surface);
   --card-foreground: var(--ink-primary);
-  --popover: var(--bg-surface);
+  --popover: var(--bg-surface-elevated);
   --popover-foreground: var(--ink-primary);
-  --primary: var(--brand-accent);
-  --primary-foreground: var(--brand-accent-fg);
+  --primary: var(--cta-primary);
+  --primary-foreground: var(--cta-primary-fg);
   --secondary: var(--bg-recessed);
   --secondary-foreground: var(--ink-primary);
   --muted: var(--bg-recessed);
@@ -128,70 +145,88 @@
 .dark {
   color-scheme: dark;
 
-  /* SheetProof v4 Editorial Dark Mode — Warm Espresso (boosted layering) */
-  --bg-canvas: #1a1714;
-  --bg-sidebar: #141210;
-  --bg-surface: #231f1b;
-  --bg-surface-subtle: #1e1b17;
-  --bg-recessed: #312b25;
-  --bg-warm-tint: #2f2620;
-  --ink-primary: #f7f2ea;
-  --ink-muted: #b8aea2;
-  --border-hairline: #423b33;
-  --border-subtle: #332e27;
+  /* SheetProof v5.1 — Sage & Emerald Editorial Dark Mode (4-Level Obsidian Graphite) */
+  --bg-sidebar: #0c0e10;
+  --bg-canvas: #111316;
+  --bg-surface-subtle: #14171b;
+  --bg-surface: #171a1e;
+  --bg-surface-elevated: #1e2228;
+  --bg-recessed: #252a32;
+  --bg-code: #14171c;
+  --bg-warm-tint: #13231f;
+  --bg-focal-strong: #19302a;
 
-  /* Warm Terracotta — italic verify, focus ring, primary send pill */
-  --brand-accent: #d68a67;
-  --brand-accent-fg: #1a1714;
-  --brand-accent-border: #5c4033;
+  /* 3-tier Cool-Offwhite Ink (WCAG AA+ across canvas, elevated & recessed) */
+  --ink-primary: #f4f6f5;
+  --ink-muted: #a6b0ad;
+  --ink-subtle: #8c9895;
 
-  /* Moss/Olive — Run Ctrl/⌘↵ & Verified */
-  --status-verified: #7e9a7a;
-  --status-verified-fg: #141913;
-  --status-verified-bg: #1e261d;
-  --status-verified-border: #384936;
+  /* 3-tier Obsidian Borders */
+  --border-subtle: #20242b;
+  --border-hairline: #2c313a;
+  --border-strong: #3b424e;
 
-  --status-warning: #e4b168;
-  --status-warning-bg: #2a2217;
-  --status-warning-border: #534024;
+  /* Unified primary CTA (Light Ink on Obsidian) */
+  --cta-primary: #f4f6f5;
+  --cta-primary-fg: #111316;
 
-  --status-danger: #e28078;
-  --status-danger-fg: #1f0e0d;
-  --status-danger-bg: #2d1c1b;
-  --status-danger-border: #593230;
+  /* Signature Brand Accent (Emerald) */
+  --brand-accent: #34d399;
+  --brand-accent-fg: #0a1a15;
+  --brand-accent-border: #1f4d3f;
 
-  --status-info: #8bb0d6;
-  --status-info-bg: #1b222b;
-  --status-info-border: #2e3f54;
+  /* Semantic Status & Data-Viz Colors */
+  --status-verified: #34d399;
+  --status-verified-fg: #081c15;
+  --status-verified-bg: #0f2922;
+  --status-verified-border: #1e4d3e;
 
-  /* Warm dark surface elevation tokens */
-  --scroll-shadow: rgb(0 0 0 / 0.44);
-  --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.42), 0 0 0 1px rgb(255 255 255 / 0.06);
-  --shadow-composer: 0 4px 24px rgb(0 0 0 / 0.36);
+  --status-warning: #fbbf24;
+  --status-warning-bg: #281f12;
+  --status-warning-border: #523e1d;
 
-  /* Thin warm scrollbar tokens (Dark) */
-  --scrollbar-thumb: #665e55;
-  --scrollbar-thumb-hover: #857b70;
+  --status-danger: #f87171;
+  --status-danger-fg: #240c0c;
+  --status-danger-bg: #2a1718;
+  --status-danger-border: #5c282a;
+
+  --status-info: #60a5fa;
+  --status-info-bg: #132038;
+  --status-info-border: #253d66;
+
+  /* Obsidian surface elevation tokens */
+  --scroll-shadow: rgb(0 0 0 / 0.45);
+  --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.08);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-composer:
+    0 6px 24px rgb(0 0 0 / 0.38), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-popover:
+    0 12px 32px rgb(0 0 0 / 0.52), 0 0 0 1px rgb(255 255 255 / 0.08);
+
+  /* Clean obsidian scrollbar tokens (Dark) */
+  --scrollbar-thumb: #4b525c;
+  --scrollbar-thumb-hover: #6d7684;
   --scrollbar-track: transparent;
 
-  /* CodeMirror 6 syntax tokens (Warm Espresso Dark) */
-  --cm-keyword: #8bb0d6;
-  --cm-string: #7e9a7a;
-  --cm-number: #e4b168;
-  --cm-comment: #857d73;
-  --cm-fn: #d68a67;
-  --cm-operator: #b8aea2;
-  --cm-gutter-text: #756d63;
-  --cm-active-line: rgb(49 43 37 / 0.65);
-  --cm-active-gutter: rgb(49 43 37 / 0.95);
-  --cm-selection: #47362b;
+  /* CodeMirror 6 syntax tokens (Obsidian Graphite Dark) */
+  --cm-keyword: #60a5fa;
+  --cm-string: #34d399;
+  --cm-number: #fbbf24;
+  --cm-comment: #8c9895;
+  --cm-fn: #5eead4;
+  --cm-operator: #a6b0ad;
+  --cm-gutter-text: #737d89;
+  --cm-active-line: rgb(37 42 50 / 0.7);
+  --cm-active-gutter: rgb(37 42 50 / 0.95);
+  --cm-selection: #1a3a32;
 
   /* Step shimmer gradient */
-  --shimmer-base: #8e857b;
-  --shimmer-highlight: #f7f2ea;
+  --shimmer-base: #8c9895;
+  --shimmer-highlight: #f4f6f5;
 
-  --primary: var(--brand-accent);
-  --primary-foreground: var(--brand-accent-fg);
+  --popover: var(--bg-surface-elevated);
+  --primary: var(--cta-primary);
+  --primary-foreground: var(--cta-primary-fg);
   --ring: var(--brand-accent);
 }
 
@@ -219,12 +254,19 @@
   --color-sidebar: var(--bg-sidebar);
   --color-surface: var(--bg-surface);
   --color-surface-subtle: var(--bg-surface-subtle);
+  --color-surface-elevated: var(--bg-surface-elevated);
   --color-recessed: var(--bg-recessed);
+  --color-code: var(--bg-code);
   --color-warm-tint: var(--bg-warm-tint);
+  --color-focal-strong: var(--bg-focal-strong);
   --color-ink: var(--ink-primary);
   --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
   --color-hairline: var(--border-hairline);
   --color-subtle-border: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-cta: var(--cta-primary);
+  --color-cta-fg: var(--cta-primary-fg);
   --color-brand-accent: var(--brand-accent);
   --color-brand-accent-fg: var(--brand-accent-fg);
   --color-brand-accent-border: var(--brand-accent-border);
@@ -275,25 +317,6 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
-}
-
-/* Whisper-quiet paper grain overlaid above canvas & sidebar, below dialogs/popovers */
-.sp-paper-grain {
-  position: fixed;
-  inset: 0;
-  z-index: 35;
-  pointer-events: none;
-  user-select: none;
-  opacity: 0.025;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 180px 180px;
-}
-
-.dark .sp-paper-grain {
-  opacity: 0.032;
-  mix-blend-mode: overlay;
 }
 
 .scroll-shadow-y {

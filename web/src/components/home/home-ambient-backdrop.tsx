@@ -32,9 +32,8 @@ const BOTTOM_LEFT_CONTOURS = [
 
 /**
  * Home-only ambient backdrop:
- * - Two thin topographic contour clusters (top-right, bottom-left) with entrance draw + slow drift
+ * - Whisper-light sage corner topographic contour clusters on crisp white / graphite canvas
  * - Zero-rerender desktop mouse parallax via useMotionValue + useSpring (±8px)
- * - Soft Terracotta/Moss radial glow behind the composer
  * - Automatically paused under prefers-reduced-motion
  */
 export function HomeAmbientBackdrop({
@@ -97,33 +96,6 @@ export function HomeAmbientBackdrop({
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 overflow-hidden select-none"
     >
-      {/* Ultra-soft Terracotta + Moss radial glow drifting slowly behind the composer */}
-      <motion.div
-        animate={
-          reduced
-            ? undefined
-            : {
-                x: [0, 10, -8, 0],
-                y: [0, -8, 6, 0],
-                scale: [1, 1.04, 0.97, 1],
-              }
-        }
-        transition={
-          reduced
-            ? undefined
-            : {
-                duration: 22,
-                repeat: Number.POSITIVE_INFINITY,
-                ease: "easeInOut",
-              }
-        }
-        className="absolute top-1/2 left-1/2 h-105 w-175 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-[0.08] blur-3xl dark:opacity-[0.14]"
-        style={{
-          background:
-            "radial-gradient(ellipse at 42% 45%, var(--brand-accent) 0%, transparent 62%), radial-gradient(ellipse at 65% 58%, var(--status-verified) 0%, transparent 60%)",
-        }}
-      />
-
       {/* Top-right contour cluster */}
       <motion.div
         style={reduced ? undefined : { x: trParallaxX, y: trParallaxY }}
@@ -132,7 +104,7 @@ export function HomeAmbientBackdrop({
         <motion.svg
           viewBox="0 0 440 340"
           fill="none"
-          className="h-auto w-full text-brand-accent/22 dark:text-brand-accent/18"
+          className="h-auto w-full text-brand-accent/12 dark:text-brand-accent/10"
           animate={
             reduced
               ? undefined
@@ -189,7 +161,7 @@ export function HomeAmbientBackdrop({
         <motion.svg
           viewBox="0 0 360 380"
           fill="none"
-          className="h-auto w-full text-brand-accent/20 dark:text-brand-accent/17"
+          className="h-auto w-full text-brand-accent/12 dark:text-brand-accent/10"
           animate={
             reduced
               ? undefined

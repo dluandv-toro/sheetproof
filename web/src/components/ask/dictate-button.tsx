@@ -460,7 +460,7 @@ export function DictateWaveformBar({ dictate }: { dictate: UseDictateResult }) {
           />
           <span>Transcribing audio…</span>
         </span>
-        <span className="font-mono text-[11px] text-ink-muted/75 tabular-nums">
+        <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
           {formatTimer(dictate.elapsed)}
         </span>
       </output>

@@ -357,7 +357,7 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             <h3 className="text-sm font-medium text-ink">{copy.title}</h3>
-            <code className="font-mono text-[10px] text-ink-muted/60">
+            <code className="font-mono text-[10px] text-ink-subtle">
               {trap.code}
             </code>
             {trap.table && (
@@ -481,9 +481,7 @@ function GroupedTrapRow({
       >
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="text-sm font-medium text-ink">{title}</span>
-          <code className="font-mono text-[10px] text-ink-muted/60">
-            {code}
-          </code>
+          <code className="font-mono text-[10px] text-ink-subtle">{code}</code>
           <span className="font-mono text-[11px] text-ink-muted tabular-nums">
             · {formatNumber(items.length)}{" "}
             {items.length === 1 ? "table" : "tables"}
@@ -746,7 +744,7 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
       key: "all",
       label: "All",
       count: counts.all,
-      activeClass: "border-brand-accent/45 bg-surface font-medium text-ink",
+      activeClass: "border-cta bg-cta font-medium text-cta-fg",
     },
     {
       key: "high",
@@ -781,14 +779,20 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
               type="button"
               aria-pressed={active}
               onClick={() => setFilter(item.key)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 active
                   ? item.activeClass
-                  : "border-hairline bg-surface-subtle/60 text-ink-muted hover:border-brand-accent/30 hover:text-ink"
+                  : "border-hairline bg-surface text-ink-muted hover:border-border-strong hover:text-ink"
               }`}
             >
               <span>{item.label}</span>
-              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+              <span
+                className={`font-mono text-[11px] tabular-nums ${
+                  active && item.key === "all"
+                    ? "text-cta-fg/80"
+                    : "text-ink-muted"
+                }`}
+              >
                 {formatNumber(item.count)}
               </span>
             </button>
@@ -817,7 +821,7 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
                   </span>
                 </div>
 
-                <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
+                <div className="divide-y divide-subtle-border overflow-hidden rounded-2xl border border-hairline bg-surface shadow-(--shadow-card)">
                   {(() => {
                     const seen = new Map<string, number>();
                     return group.entries.map((entry) => {

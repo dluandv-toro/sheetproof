@@ -868,9 +868,6 @@ export function WorkspaceShell({
           viewportLocked ? "h-dvh overflow-hidden" : "min-h-screen"
         }`}
       >
-        {/* Whisper-quiet paper grain overlaid across both canvas and sidebar */}
-        <div aria-hidden="true" className="sp-paper-grain" />
-
         <output aria-live="polite" className="sr-only">
           {liveMessage}
         </output>
@@ -934,7 +931,11 @@ export function WorkspaceShell({
             viewportLocked ? "min-h-0 overflow-hidden" : ""
           }`}
         >
-          <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface px-4 lg:hidden">
+          <header
+            className={`sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface px-4 lg:hidden ${
+              sidebarHidden && isHome ? "hidden" : ""
+            }`}
+          >
             <div className="flex min-w-0 items-center gap-2">
               <Button
                 type="button"

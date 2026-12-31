@@ -237,9 +237,9 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
         ) : (
           <>
             {/* Editorial Stat Strip — unboxed border-y with thin vertical dividers */}
-            <dl className="grid grid-cols-2 gap-y-3 border-y border-hairline py-3 sm:grid-cols-5 sm:divide-x sm:divide-hairline">
+            <dl className="grid grid-cols-2 gap-y-3 border-y border-hairline py-4 sm:grid-cols-5 sm:divide-x sm:divide-hairline">
               <div className="pr-4">
-                <dd className="font-mono text-base font-semibold tracking-tight text-ink tabular-nums">
+                <dd className="font-sans text-xl font-semibold tracking-tight text-ink tabular-nums">
                   {formatNumber(stats.tableCount)}
                 </dd>
                 <dt className="mt-0.5 text-[11px] text-ink-muted">
@@ -247,27 +247,27 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
                 </dt>
               </div>
               <div className="sm:px-4">
-                <dd className="font-mono text-base font-semibold tracking-tight text-ink tabular-nums">
+                <dd className="font-sans text-xl font-semibold tracking-tight text-ink tabular-nums">
                   {formatNumber(stats.totalRows)}
                 </dd>
                 <dt className="mt-0.5 text-[11px] text-ink-muted">Rows</dt>
               </div>
               <div className="pr-4 sm:px-4">
-                <dd className="font-mono text-base font-semibold tracking-tight text-ink tabular-nums">
+                <dd className="font-sans text-xl font-semibold tracking-tight text-ink tabular-nums">
                   {formatNumber(stats.excludedCount)}
                 </dd>
                 <dt className="mt-0.5 text-[11px] text-ink-muted">
                   Excluded{" "}
-                  <code className="font-mono text-[10px] text-ink-muted/85">
+                  <code className="font-mono text-[10px] text-ink-subtle">
                     (__excluded)
                   </code>
                 </dt>
               </div>
               <div className="sm:px-4">
-                <dd className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-base font-semibold tracking-tight text-ink tabular-nums">
+                <dd className="flex flex-wrap items-baseline gap-x-1.5 font-sans text-xl font-semibold tracking-tight text-ink tabular-nums">
                   <span>{formatNumber(ws.traps.length)}</span>
                   {stats.highCount > 0 && (
-                    <span className="font-sans text-xs font-medium text-danger">
+                    <span className="rounded-full bg-danger-bg px-2 py-0.5 font-sans text-[11px] font-medium text-danger">
                       {formatNumber(stats.highCount)} high
                     </span>
                   )}
@@ -277,7 +277,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
                 </dt>
               </div>
               <div className="col-span-2 sm:col-span-1 sm:pl-4">
-                <dd className="font-mono text-base font-semibold tracking-tight text-ink tabular-nums">
+                <dd className="font-sans text-xl font-semibold tracking-tight text-ink tabular-nums">
                   {formatDurationMs(ws.opened_ms)}
                 </dd>
                 <dt className="mt-0.5 text-[11px] text-ink-muted">Load time</dt>

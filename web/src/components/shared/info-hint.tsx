@@ -28,7 +28,7 @@ export function InfoHint({
             aria-label={label}
             aria-expanded={open}
             onClick={() => setOpen((prev) => !prev)}
-            className="inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted/75 transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         }
       >

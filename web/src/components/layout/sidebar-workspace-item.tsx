@@ -133,10 +133,10 @@ export function SidebarWorkspaceItem({
     <li>
       {/* Workspace row — never highlight simultaneously with an active child thread */}
       <div
-        className={`group flex items-center justify-between gap-0.5 rounded-md transition-colors ${
+        className={`group flex items-center justify-between gap-0.5 rounded-lg transition-colors ${
           (isActiveWorkspace && !hasActiveChildThread) || wsMenuOpen
             ? "bg-recessed text-ink"
-            : "hover:bg-recessed/55"
+            : "hover:bg-recessed/65"
         }`}
       >
         <button
@@ -190,19 +190,15 @@ export function SidebarWorkspaceItem({
         <div className="relative mr-1 flex h-6 shrink-0 items-center justify-end gap-0.5 lg:min-w-8">
           {(hasHigh || hasWarn) && (
             <span
-              className={`pointer-events-none inline-flex items-center gap-1 pr-1 font-mono text-[11px] font-normal text-ink-muted/75 tabular-nums transition-opacity duration-150 ${
+              className={`pointer-events-none inline-flex items-center gap-1 pr-1 font-mono text-[11px] font-medium tabular-nums transition-opacity duration-150 ${
+                hasHigh ? "text-danger" : "text-warning"
+              } ${
                 wsMenuOpen
                   ? "lg:opacity-0"
                   : "lg:group-hover:opacity-0 lg:group-focus-within:opacity-0"
               }`}
               title={`${ws.trap_count} warnings`}
             >
-              <span
-                className={`size-1.5 rounded-full ${
-                  hasHigh ? "bg-danger/70" : "bg-warning/70"
-                }`}
-                aria-hidden="true"
-              />
               {formatNumber(ws.trap_count)}
             </span>
           )}
@@ -291,11 +287,11 @@ export function SidebarWorkspaceItem({
       {expanded && (
         <div className="mt-0.5 ml-3.5 border-l border-subtle-border/80 pl-2">
           {convsQuery.isPending ? (
-            <p className="px-2 py-1 text-[11px] text-ink-muted/70">
+            <p className="px-2 py-1 text-[11px] text-ink-subtle">
               Loading threads…
             </p>
           ) : conversations.length === 0 ? (
-            <p className="px-2 py-1 text-[11px] text-ink-muted/70">
+            <p className="px-2 py-1 text-[11px] text-ink-subtle">
               No threads yet
             </p>
           ) : (
@@ -314,10 +310,10 @@ export function SidebarWorkspaceItem({
                 return (
                   <li
                     key={conv.id}
-                    className={`group/thread flex items-center justify-between gap-1 rounded-md transition-colors ${
+                    className={`group/thread flex items-center justify-between gap-1 rounded-lg transition-colors ${
                       isActiveThread || threadMenuOpen
-                        ? "bg-recessed/85 text-ink"
-                        : "text-ink-muted hover:bg-recessed/45 hover:text-ink"
+                        ? "bg-recessed text-ink"
+                        : "text-ink-muted hover:bg-recessed/55 hover:text-ink"
                     }`}
                   >
                     <Link
@@ -336,7 +332,7 @@ export function SidebarWorkspaceItem({
                     <div className="relative mr-0.5 flex h-5 shrink-0 items-center justify-end lg:min-w-7">
                       {relTime && (
                         <span
-                          className={`pointer-events-none pr-1 font-mono text-[10px] text-ink-muted/80 tabular-nums transition-opacity duration-150 ${
+                          className={`pointer-events-none pr-1 font-mono text-[10px] text-ink-subtle tabular-nums transition-opacity duration-150 ${
                             threadMenuOpen
                               ? "lg:opacity-0"
                               : "lg:group-hover/thread:opacity-0 lg:group-focus-within/thread:opacity-0"

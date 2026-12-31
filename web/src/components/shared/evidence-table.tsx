@@ -49,7 +49,7 @@ function TypeIcon({ kind }: { kind: InferredColType }) {
   if (kind === "number") {
     return (
       <Hash
-        className="size-3 shrink-0 text-ink-muted/70"
+        className="size-3 shrink-0 text-ink-subtle"
         strokeWidth={1.75}
         aria-hidden="true"
       />
@@ -58,7 +58,7 @@ function TypeIcon({ kind }: { kind: InferredColType }) {
   if (kind === "date") {
     return (
       <Calendar
-        className="size-3 shrink-0 text-ink-muted/70"
+        className="size-3 shrink-0 text-ink-subtle"
         strokeWidth={1.75}
         aria-hidden="true"
       />
@@ -66,7 +66,7 @@ function TypeIcon({ kind }: { kind: InferredColType }) {
   }
   return (
     <Type
-      className="size-3 shrink-0 text-ink-muted/70"
+      className="size-3 shrink-0 text-ink-subtle"
       strokeWidth={1.75}
       aria-hidden="true"
     />
@@ -244,7 +244,7 @@ export function EvidenceTable({
                   <tr key={hg.id}>
                     <th
                       aria-label="Row index"
-                      className="w-10 border-b border-subtle-border bg-surface-subtle px-2 py-2.5 text-center font-mono text-[11px] font-normal text-ink-muted/60"
+                      className="w-10 border-b border-subtle-border bg-surface-subtle px-2 py-2.5 text-center font-mono text-[11px] font-normal text-ink-subtle"
                     />
                     {hg.headers.map((header) => {
                       const colIdx = Number(header.column.id.replace("c_", ""));
@@ -289,7 +289,7 @@ export function EvidenceTable({
                                 />
                               ) : (
                                 <ArrowUpDown
-                                  className="size-2.5 shrink-0 text-ink-muted/40"
+                                  className="size-2.5 shrink-0 text-ink-subtle"
                                   aria-hidden="true"
                                 />
                               )}
@@ -317,7 +317,7 @@ export function EvidenceTable({
                       key={row.original.__rowKey}
                       className="hover:bg-recessed/35"
                     >
-                      <td className="border-b border-subtle-border bg-surface-subtle/60 px-2 py-2 text-center font-mono text-[11px] text-ink-muted/65 tabular-nums">
+                      <td className="border-b border-subtle-border bg-surface-subtle/60 px-2 py-2 text-center font-mono text-[11px] text-ink-subtle tabular-nums">
                         {row.original.__idx}
                       </td>
                       {row.getAllCells().map((cell) => {

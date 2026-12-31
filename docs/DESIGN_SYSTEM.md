@@ -1,49 +1,132 @@
 # SheetProof Design System
 
-Visual tokens, typography, bilingual data conventions, and motion guidelines for the SheetProof web application (`web/`).
+Visual tokens, elevation hierarchy, typography, layout rhythm, and component contracts for the SheetProof web application (`web/`).
 
-## Aesthetic Direction
+## 1. Aesthetic Direction — Sage & Emerald Editorial (v5.1)
 
-SheetProof pairs the warmth and restraint of an editorial ledger with the rigor of a read-only SQL audit workbench:
+SheetProof balances the quiet authority of an audit ledger with the density of a read-only SQL workbench:
 
-- **Tactile paper grain**: A subtle `.sp-paper-grain` SVG noise overlay (`opacity: 0.025` Light / `0.032` Dark, `pointer-events: none`) sits across both the canvas and sidebar without blocking clicks.
-- **Restrained editorial cues**: Understated dot-free eyebrows, flat `rounded-md` filter chips and schema type badges, pill primary CTAs (`rounded-full`), and two thin corner topographic contour clusters reserved for the home landing view (`/`).
-- **Two first-class modes**:
-  - **Light — Warm Parchment** (`#F6F2E9` canvas, `#F0EAE0` sidebar, `#FCFAF6` surface)
-  - **Dark — Warm Espresso** (`#1C1916` canvas, `#171512` sidebar, `#24211D` surface)
-- **Visual honesty**: No fake streaming tokens, no hidden hover-only trap warnings, and no decorative sparkles.
+- **Forest-Slate Crisp White (Light)**: Pure white canvas (`#FFFFFF`) paired with a subtle forest-slate ink and hairline cast (`#10201C`, `#4A5C57`, `#DCE4E1`) so neutrals harmonize naturally with Mist Sage (`#EFF6F3`) and Deep Forest Teal (`#0F6B5B`).
+- **4-Level Obsidian Graphite (Dark)**: Distinct non-black surface ladder (`L0` sidebar → `L1` canvas → `L2` card → `L3` elevated overlay → `L4` recessed control) so dialogs, dropdowns, and popovers separate clearly from cards without heavy glows or pitch-black halation.
+- **Unified Primary CTA**: Solid forest-ink pill buttons (`#10201C` Light / `#F4F6F5` Dark) mark the single committed action per view. Color is reserved for brand accents and semantic data states.
+- **Visual honesty**: Zero paper-grain overlays, zero fake streaming tokens, zero decorative sparkles, and zero hidden hover-only trap warnings.
 
-## Color Tokens & WCAG AA Contrast (`>= 5.2:1`)
+## 2. Color Tokens & Verified WCAG AA+ Contrast
 
-Tokens are defined in `web/src/globals.css` (`:root` and `.dark`) and shared across Tailwind utilities, CodeMirror 6 (`--cm-*`), and thin warm scrollbars (`--scrollbar-*`).
+Tokens are defined in `web/src/globals.css` (`:root` and `.dark`) and shared across Tailwind v4 utilities, CodeMirror 6 (`--cm-*`), and thin neutral scrollbars (`--scrollbar-*`).
 
-| Role | CSS Token | Light (Warm Parchment) | Dark (Warm Espresso) | Contrast (Light / Dark) |
+### Surface Ladder
+
+| Level | Role | CSS Token | Light (Forest-Slate White) | Dark (Obsidian Graphite) |
 | :--- | :--- | :--- | :--- | :--- |
-| Canvas | `--bg-canvas` | `#F6F2E9` | `#1A1714` | — |
-| Sidebar | `--bg-sidebar` | `#F0EAE0` | `#141210` | — |
-| Surface | `--bg-surface` | `#FCFAF6` | `#231F1B` | — |
-| Surface Subtle | `--bg-surface-subtle` | `#F3EEE4` | `#1E1B17` | — |
-| Recessed | `--bg-recessed` | `#EAE3D7` | `#312B25` | — |
-| Warm Tint | `--bg-warm-tint` | `#F4E7DC` | `#2F2620` | — |
-| Primary Ink | `--ink-primary` | `#1F1B18` | `#F7F2EA` | `15.8:1` / `15.5:1` |
-| Muted Ink | `--ink-muted` | `#595148` | `#B8AEA2` | `7.1:1` / `7.9:1` |
-| Hairline Border | `--border-hairline` | `#DDD4C7` | `#423B33` | — |
-| Subtle Border | `--border-subtle` | `#EAE3DA` | `#332E27` | — |
-| Brand Accent (Terracotta) | `--brand-accent` | `#9A4A2E` (fg `#FCFAF6`) | `#D68A67` (fg `#1A1714`) | `6.0:1` / `6.3:1` |
-| Verified / Run (Moss) | `--status-verified` | `#566B54` (fg `#FFFFFF`) | `#7E9A7A` (fg `#141913`) | `5.8:1` / `5.8:1` |
-| Warning | `--status-warning` | `#9A5216` (bg `#FBF3E6`) | `#E4B168` (bg `#2A2217`) | `5.6:1` / `8.1:1` |
-| Danger | `--status-danger` | `#A5322A` (fg `#FFFFFF`) | `#E28078` (fg `#1F0E0D`) | `6.0:1` / `5.9:1` |
-| Info | `--status-info` | `#375A7F` (bg `#EDF2F7`) | `#8BB0D6` (bg `#1B222B`) | `6.9:1` / `7.2:1` |
+| L0 | Left navigation rail | `--bg-sidebar` | `#F6F8F7` | `#0C0E10` |
+| L1 | Primary reading canvas | `--bg-canvas` | `#FFFFFF` | `#111316` |
+| L1.5 | Alternating bands, Proof pane, table headers | `--bg-surface-subtle` | `#F8FAF9` | `#14171B` |
+| L2 | Cards, composer, SQL editor, documents | `--bg-surface` | `#FFFFFF` | `#171A1E` |
+| L3 | Dialogs, popovers, dropdown menus, drawers | `--bg-surface-elevated` | `#FFFFFF` | `#1E2228` |
+| L4 | Segmented tracks, recessed inputs, hover fills | `--bg-recessed` | `#EFF3F1` | `#252A32` |
+| Code | Markdown fenced & inline code blocks | `--bg-code` | `#F4F7F6` | `#14171C` |
+| Focal | Mist Sage showcase frames & starter cards | `--bg-warm-tint` | `#EFF6F3` | `#13231F` |
+| Focal+ | Nested emphasis inside Mist Sage surfaces | `--bg-focal-strong` | `#E0EFE9` | `#19302A` |
 
-## Typography (Google Fonts via `web/index.html`, `vietnamese` + `latin`)
+### Ink & Borders (3 Tiers Each)
 
-- **Display Serif**: `Newsreader` (`400`, `500`, `600`, normal & italic) — wordmark, hero heading, section titles, and dialog headings.
-- **UI Sans**: `Inter` (`400`, `500`, `600`, `700`) — navigation, controls, prose, tables, and audit descriptions.
-- **Monospace**: `JetBrains Mono` (`400`, `500`, `600`) — SQL, identifiers, provenance (`__source_row`), timestamps, and `tabular-nums` figures.
+| Role | CSS Token | Light | Contrast (Canvas / Recessed) | Dark | Contrast (Canvas / Recessed) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Primary Ink | `--ink-primary` | `#10201C` | `16.9:1` / `15.1:1` | `#F4F6F5` | `17.1:1` / `13.3:1` |
+| Muted Ink | `--ink-muted` | `#4A5C57` | `7.1:1` / `6.3:1` | `#A6B0AD` | `8.4:1` / `6.5:1` |
+| Subtle Ink | `--ink-subtle` | `#5C6E69` | `5.4:1` / `4.8:1` | `#8C9895` | `6.2:1` / `4.8:1` |
+| Subtle Border | `--border-subtle` | `#EBF0EE` | — | `#20242B` | — |
+| Hairline Border | `--border-hairline` | `#DCE4E1` | — | `#2C313A` | — |
+| Strong Border | `--border-strong` | `#C2CFCA` | — | `#3B424E` | — |
 
-## Motion Guardrails (`motion/react`)
+### Actions, Brand Accent & Semantic Data-Viz
 
-All motion primitives live in `web/src/lib/motion.ts` (`EDITORIAL_EASE = [0.22, 1, 0.36, 1]`, spring `{ stiffness: 360, damping: 32, mass: 0.9 }`) wrapped in `<MotionConfig reducedMotion="user">`.
+| Role | CSS Token | Light | Dark | Usage |
+| :--- | :--- | :--- | :--- | :--- |
+| Primary CTA | `--cta-primary` / `--cta-primary-fg` | `#10201C` / `#FFFFFF` | `#F4F6F5` / `#111316` | Send, Run SQL, Create workspace, Load demo, Back to Q&A |
+| Brand Accent | `--brand-accent` | `#0F6B5B` | `#34D399` | Italic serif accents, focus rings, active underlines, links |
+| Verified / Correct | `--status-verified` | `#0D7A5F` (bg `#ECFDF5`) | `#34D399` (bg `#0F2922`) | Consensus verified, 100% pass bars, live ready dots |
+| Info / Precision | `--status-info` | `#2563EB` (bg `#EFF6FF`) | `#60A5FA` (bg `#132038`) | Precision series, SQL keywords, rulebook indicators |
+| Warning / Abstain | `--status-warning` | `#C26B0A` (bg `#FEF7EC`) | `#FBBF24` (bg `#281F12`) | Ambiguous status rows, abstentions, Attention traps |
+| Danger / Wrong | `--status-danger` | `#DC2626` (bg `#FEF2F2`) | `#F87171` (bg `#2A1718`) | Action-required traps, wrong outcomes, destructive actions |
 
-- **Approved**: Shared `layoutId` pills/underlines (`Ask | Data | SQL`, `Data Traps | Rulebook | Schema`, `SQL Proof | Consensus & Rules`, `Fast | Deep`), subtle Home-only ambient contour drift and desktop pointer parallax (`useMotionValue` + `useSpring`), GPU `scaleX` vote bars, waiting step shimmer, and `AnimatePresence` accordions/upload rows.
+### CodeMirror 6 Syntax Tokens
+
+Mapped automatically in `sql-editor.tsx` via CSS variables: `--cm-keyword` (Cobalt), `--cm-string` (Emerald), `--cm-number` (Amber), `--cm-fn` (Teal), `--cm-comment` (Slate), `--cm-operator` (Muted Ink), `--cm-selection` (`#DBEEE8` Light / `#1A3A32` Dark).
+
+## 3. Typography & Vietnamese Diacritics Discipline
+
+Fonts load from Google Fonts in `web/index.html` (`latin` + `vietnamese` subsets):
+
+- **`Newsreader` (Display Serif, 400–600, normal & italic)**: Wordmark, hero titles, section headings, document headings, and dialog titles. Italicize at most **one anchor word** per hero heading in `text-brand-accent`.
+- **`Inter` (UI Sans, 400–700)**: Navigation, controls, body prose, tables, and **large KPI / `AnswerHero` figures** (`tabular-nums`).
+- **`JetBrains Mono` (Monospace, 400–600)**: SQL queries, table/column identifiers, provenance (`__source_row`), SHA-256 hashes, compact telemetry tags, and dense numeric table cells.
+
+**Bilingual & Vietnamese rules:**
+- Use `leading-[1.55]` to `leading-[1.7]` on body prose and Markdown documents so stacked Vietnamese diacritics (e.g. `ế`, `ộ`, `ử`, `ẵ`) never clip or crowd.
+- Always guard `Enter` submit handlers against IME composition (`!e.nativeEvent.isComposing && e.keyCode !== 229`) for Telex/VNI typing.
+- Keep UI chrome crisp English; preserve source spreadsheet column names, values, and rulebook text verbatim.
+
+## 4. Spacing Scale & Layout Grid
+
+- **Base unit**: `4px` (`4 / 8 / 12 / 16 / 20 / 24 / 32 / 48 / 64 / 80px`).
+- **Sidebar**: `240px` expanded (`w-60`), `56px` collapsed rail (`w-14`), mobile drawer below `lg` (`1024px`).
+- **Page containers**:
+  - Intro Scene 2 (`#how-it-works`): full-width alternating bands (`bg-canvas` ↔ `bg-surface-subtle border-y border-subtle-border`) wrapping inner `max-w-5xl` (`px-6 sm:px-10`). Never use negative horizontal margins.
+  - Data Audit (`/workspaces/:id`): `max-w-6xl` (`px-4 sm:px-6 lg:px-8`).
+  - Document prose (`RulebookViewer`): `max-w-[68ch]` with optional sticky right `"On this page"` TOC (`220px` at `lg:`).
+  - Ask & SQL: viewport-locked split panes (`h-dvh`) with independent scroll regions.
+
+## 5. Radius Scale & Component Heights
+
+| Token / Class | Value | Component Role |
+| :--- | :--- | :--- |
+| `rounded-sm` | `~5px` | Inline code chips, micro indicators |
+| `rounded-md` | `~6px` | Inner switcher active buttons, schema type badges |
+| `rounded-lg` | `8px` | Recessed inputs, filter chips, sidebar rows, fenced code blocks, popovers |
+| `rounded-xl` | `12px` | Suggestion cards, callout banners, alert rows |
+| `rounded-2xl` | `16px` | Composer, primary cards, trap cards, schema cards, document cards, dialogs |
+| `rounded-3xl` | `24px` | Mist Sage hero showcase frame & closing banner |
+| `rounded-full` | `9999px` | Primary CTA pills, topbar `Ask | Data | SQL` pill, icon action buttons, progress bars |
+
+**Standard heights:**
+- `28px` (`h-7`): compact toolbar buttons, SQL search input, `Run` button.
+- `32px` (`h-8`): standard form inputs, composer icon/send buttons, circular header toggles.
+- `36px` (`h-9`): dialog text inputs and primary modal actions.
+- `48px` (`h-12`): app topbar & mobile header.
+- `56px` (`h-14`): Intro Scene 2 sticky header.
+- Touch viewports (`< 768px`): ensure primary interactive controls meet comfortable tap ergonomics (`>= 36–44px` hit area).
+
+## 6. Elevation & Shadow Budget
+
+Use only the 4 semantic tokens in `web/src/globals.css` — avoid ad-hoc Tailwind `shadow-xs/sm/md/lg` utilities on app chrome:
+
+- **Level 0 (Flat)**: Default layout, sidebar, tables, and Intro pipeline/architecture sections separated by 1px `--border-hairline` / `--border-subtle` rules.
+- **Level 1 (`--shadow-pill`, `--shadow-card`)**: Active segmented indicators and flat resting cards.
+- **Level 2 (`--shadow-composer`, `--shadow-popover`)**: Focused prompt composer, elevated L3 dialogs, dropdowns, popovers, and mobile drawers.
+
+## 7. Motion Guardrails (`motion/react`)
+
+All primitives live in `web/src/lib/motion.ts` (`EDITORIAL_EASE = [0.22, 1, 0.36, 1]`, spring `{ stiffness: 360, damping: 32, mass: 0.9 }`) wrapped in `<MotionConfig reducedMotion="user">`.
+
+- **Approved**: Shared `layoutId` pills/underlines (`Ask | Data | SQL`, `Data Traps | Documents | Schema`, `SQL Proof | Consensus & Rules`, `Fast | Deep`), whisper-light Home-only corner contour drift & pointer parallax, static benchmark bar/gauge entrances, waiting step shimmer, and `AnimatePresence` accordions/upload rows.
 - **Avoided**: Per-cell table animations, live-answer typewriters, and width transitions while dragging the split-pane resize handle.
+
+## 8. Do's and Don'ts
+
+### Do
+- Use `--ink-subtle` (never ad-hoc `text-ink-muted/40..75` alpha hacks) so muted metadata and placeholders remain WCAG AA+ on canvas, subtle, elevated, and recessed fills.
+- Use `bg-surface-elevated` (`L3`) with `--shadow-popover` for every floating overlay so Dark Mode layers separate clearly above `bg-surface` (`L2`) cards.
+- Keep primary action buttons in `--cta-primary` (solid Forest Ink pill) and reserve `--status-verified` Emerald for verification meaning and data charts.
+- Separate table rows with horizontal `--border-subtle` hairlines and right-align `tabular-nums` numeric columns.
+- Highlight only anomalous or non-100% rows (`bg-warning-bg` / `bg-danger-bg`) so users spot problems immediately.
+- Use `--bg-code` for Markdown code blocks and inline code references inside `RulebookViewer`.
+
+### Don't
+- Don't fill primary buttons with bright teal or emerald — it collides with `Verified` badges and data-viz bars.
+- Don't use pure `#000000` dark canvas or neutral greys that clash with the Forest-Slate cast.
+- Don't add vertical gridlines to analytical tables or heavy drop shadows to resting cards.
+- Don't introduce arbitrary radii (`rounded-[5px]`, `rounded-[2px]`) when standard scale tokens fit.
+- Don't place heavy monospace styling on large hero KPI numbers — use `Inter` `tabular-nums`.
+- Don't use negative horizontal margins to build full-bleed bands inside scroll containers.
