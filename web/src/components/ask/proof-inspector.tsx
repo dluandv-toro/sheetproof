@@ -168,7 +168,7 @@ function InlineSqlLines({ sql }: { sql: string }) {
         <tbody>
           {lines.map((line) => (
             <tr key={line.key}>
-              <td className="w-10 select-none pr-3 pl-3 text-right align-top font-mono text-[11px] text-ink-muted/55 tabular-nums">
+              <td className="w-10 select-none pr-3 pl-3 text-right align-top font-mono text-[11px] text-ink-subtle tabular-nums">
                 {line.num}
               </td>
               <td className="pr-4 whitespace-pre-wrap wrap-break-word font-mono text-ink">
@@ -537,7 +537,7 @@ export function ProofInspector({
                       {consensus.heroVotesLabel}
                     </span>
                   )}
-                  <span className="text-ink-muted/45">·</span>
+                  <span className="text-ink-subtle">·</span>
                   <span className="text-ink-muted">
                     {selectedResponse.mode === "thorough"
                       ? "Deep (8+4)"
@@ -545,7 +545,7 @@ export function ProofInspector({
                   </span>
                   {selectedResponse.as_of_date && (
                     <>
-                      <span className="text-ink-muted/45">·</span>
+                      <span className="text-ink-subtle">·</span>
                       <span className="font-mono text-ink-muted tabular-nums">
                         as of {selectedResponse.as_of_date}
                       </span>

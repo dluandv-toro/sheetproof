@@ -280,7 +280,7 @@ function BeforeAfterDumbbellChart({ active }: { active: boolean }) {
             );
           })}
 
-          <div className="flex justify-between px-0.5 font-mono text-[10px] text-ink-muted/80 tabular-nums">
+          <div className="flex justify-between px-0.5 font-mono text-[10px] text-ink-subtle tabular-nums">
             {ticks.map((tick) => (
               <span key={tick}>{tick}%</span>
             ))}
@@ -438,7 +438,7 @@ function RowOutcomeNote({
     );
   }
   return (
-    <span className="inline-flex min-w-22 justify-center font-mono text-[10.5px] text-ink-muted/75 whitespace-nowrap">
+    <span className="inline-flex min-w-22 justify-center font-mono text-[10.5px] text-ink-subtle whitespace-nowrap">
       100%
     </span>
   );
@@ -530,7 +530,7 @@ export function HomeIntroScene({
             onClick={handleToggleTheme}
             aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
             title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface text-ink-muted transition-colors hover:border-ink/25 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface text-ink-muted transition-colors hover:border-border-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {isDark ? (
               <Sun className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
@@ -560,10 +560,10 @@ export function HomeIntroScene({
           variants={staggerContainer}
           initial="hidden"
           animate={introOpen ? "visible" : "hidden"}
-          className="relative z-10 mx-auto max-w-5xl space-y-20 px-6 py-12 sm:px-10 sm:py-16 lg:space-y-24 lg:py-20"
+          className="relative z-10"
         >
-          {/* Chapter 1 — 2-Column Editorial Hero + Mist Sage Proof Summary Card */}
-          <div className="space-y-14 lg:space-y-16">
+          {/* Band 1 — Hero + Mist Sage Proof Card + Pipeline (bg-canvas) */}
+          <div className="mx-auto max-w-5xl space-y-14 px-6 pt-12 pb-16 sm:px-10 sm:pt-16 sm:pb-20 lg:space-y-16 lg:pt-20 lg:pb-24">
             <motion.div
               variants={fadeUpItem}
               className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12"
@@ -598,7 +598,7 @@ export function HomeIntroScene({
                     href="https://github.com/dluandv-toro/sheetproof"
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-5 py-2.5 text-xs font-medium text-ink transition-colors hover:border-ink/25 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-5 py-2.5 text-xs font-medium text-ink transition-colors hover:border-border-strong hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     View on GitHub
                     <ArrowUpRight className="size-3.5" aria-hidden="true" />
@@ -768,636 +768,652 @@ export function HomeIntroScene({
             </motion.div>
           </div>
 
-          {/* Chapter 2 — Story-Driven Benchmarks */}
+          {/* Band 2 — Full-bleed alternating Verified Benchmarks section */}
           <motion.section
             id="intro-benchmarks"
             variants={fadeUpItem}
-            className="scroll-mt-20 space-y-8"
+            className="scroll-mt-14 border-y border-subtle-border bg-surface-subtle"
           >
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-              <div className="max-w-2xl space-y-2">
-                <IntroEyebrow label="Verified benchmarks" />
-                <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink sm:text-[34px] sm:leading-[1.15]">
-                  92.5% exact match across 80 questions — 96.1% precision when
-                  answering.
-                </h2>
-              </div>
-              <div className="shrink-0 border-l-2 border-hairline pl-3 text-[11.5px] leading-relaxed text-ink-muted">
-                <p className="font-mono text-ink">{s.model}</p>
-                <p>
-                  {s.distinctShops} retail shops · Fast mode · build_views=false
-                </p>
-              </div>
-            </div>
-
-            {/* Full-width proportion summary bar */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-ink tabular-nums">
-                  Correct — {s.correct} ({s.exactMatchPct.toFixed(1)}%)
-                </span>
-                <span className="flex items-center gap-4 text-ink-muted tabular-nums">
-                  <span>
-                    Abstained — {s.abstained} ({s.abstainRatePct.toFixed(1)}%)
-                  </span>
-                  <span>
-                    Wrong — {s.wrong} ({wrongShare.toFixed(1)}%)
-                  </span>
-                </span>
-              </div>
-              <div
-                className="flex h-2.5 w-full overflow-hidden rounded-full bg-recessed"
-                role="img"
-                aria-label={`${s.correct} correct, ${s.abstained} abstained, ${s.wrong} wrong out of ${s.total}`}
-              >
-                <motion.span
-                  className="h-full bg-verified"
-                  initial={reduced ? false : { width: 0 }}
-                  animate={
-                    introOpen ? { width: `${correctShare}%` } : { width: 0 }
-                  }
-                  transition={{ duration: 0.65, ease: EDITORIAL_EASE }}
-                />
-                <motion.span
-                  className="h-full bg-warning"
-                  initial={reduced ? false : { width: 0 }}
-                  animate={
-                    introOpen ? { width: `${abstainShare}%` } : { width: 0 }
-                  }
-                  transition={{
-                    duration: 0.65,
-                    delay: 0.1,
-                    ease: EDITORIAL_EASE,
-                  }}
-                />
-                <motion.span
-                  className="h-full bg-danger"
-                  initial={reduced ? false : { width: 0 }}
-                  animate={
-                    introOpen ? { width: `${wrongShare}%` } : { width: 0 }
-                  }
-                  transition={{
-                    duration: 0.65,
-                    delay: 0.18,
-                    ease: EDITORIAL_EASE,
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Single focal Benchmark card with Outcomes | Precision | Table */}
-            <div className="space-y-5 rounded-2xl border border-hairline bg-surface p-5 shadow-(--shadow-card) sm:p-7">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-ink">
-                    Performance by answer type
-                  </h3>
-                  <p className="mt-0.5 text-xs text-ink-muted">
-                    10 balanced questions per type · non-100% rows highlighted
-                    for quick triage
+            <div className="mx-auto max-w-5xl space-y-8 px-6 py-16 sm:px-10 sm:py-20">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+                <div className="max-w-2xl space-y-2">
+                  <IntroEyebrow label="Verified benchmarks" />
+                  <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink sm:text-[34px] sm:leading-[1.15]">
+                    92.5% exact match across 80 questions — 96.1% precision when
+                    answering.
+                  </h2>
+                </div>
+                <div className="shrink-0 border-l-2 border-hairline pl-3 text-[11.5px] leading-relaxed text-ink-muted">
+                  <p className="font-mono text-ink">{s.model}</p>
+                  <p>
+                    {s.distinctShops} retail shops · Fast mode ·
+                    build_views=false
                   </p>
                 </div>
-
-                <fieldset className="inline-flex items-center rounded-lg bg-recessed p-0.5 text-[11.5px]">
-                  <legend className="sr-only">Benchmark view</legend>
-                  {(
-                    [
-                      { key: "outcomes", label: "Outcomes" },
-                      { key: "precision", label: "Precision" },
-                      { key: "table", label: "Table" },
-                    ] as const
-                  ).map((opt) => {
-                    const active = benchmarkView === opt.key;
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setBenchmarkView(opt.key)}
-                        className={`cursor-pointer rounded-md px-3 py-1 font-medium transition-colors ${
-                          active
-                            ? "bg-surface text-ink shadow-(--shadow-pill)"
-                            : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </fieldset>
               </div>
 
-              {benchmarkView === "table" ? (
-                <section
-                  // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region per responsive-table guidance
-                  tabIndex={0}
-                  aria-labelledby="intro-type-table-caption"
-                  className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              {/* Full-width proportion summary bar */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-ink tabular-nums">
+                    Correct — {s.correct} ({s.exactMatchPct.toFixed(1)}%)
+                  </span>
+                  <span className="flex items-center gap-4 text-ink-muted tabular-nums">
+                    <span>
+                      Abstained — {s.abstained} ({s.abstainRatePct.toFixed(1)}%)
+                    </span>
+                    <span>
+                      Wrong — {s.wrong} ({wrongShare.toFixed(1)}%)
+                    </span>
+                  </span>
+                </div>
+                <div
+                  className="flex h-2.5 w-full overflow-hidden rounded-full bg-recessed"
+                  role="img"
+                  aria-label={`${s.correct} correct, ${s.abstained} abstained, ${s.wrong} wrong out of ${s.total}`}
                 >
-                  <table className="w-full min-w-135 border-collapse text-[12.5px]">
-                    <caption id="intro-type-table-caption" className="sr-only">
-                      Per-type accuracy breakdown for the 80-question balanced
-                      evaluation run
-                    </caption>
-                    <thead className="border-b border-hairline text-[11px] font-medium tracking-wide text-ink-muted uppercase">
-                      <tr>
-                        <th scope="col" className="py-2.5 pr-4 text-left">
-                          Answer type
-                        </th>
-                        <th scope="col" className="px-3 py-2.5 text-right">
-                          Total
-                        </th>
-                        <th scope="col" className="px-3 py-2.5 text-right">
-                          Answered
-                        </th>
-                        <th scope="col" className="px-3 py-2.5 text-right">
-                          Correct
-                        </th>
-                        <th scope="col" className="px-3 py-2.5 text-right">
-                          Wrong
-                        </th>
-                        <th scope="col" className="px-3 py-2.5 text-right">
-                          Abstained
-                        </th>
-                        <th scope="col" className="px-3 py-2.5 text-right">
-                          Exact Match
-                        </th>
-                        <th scope="col" className="py-2.5 pl-3 text-right">
-                          Precision
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-subtle-border">
+                  <motion.span
+                    className="h-full bg-verified"
+                    initial={reduced ? false : { width: 0 }}
+                    animate={
+                      introOpen ? { width: `${correctShare}%` } : { width: 0 }
+                    }
+                    transition={{ duration: 0.65, ease: EDITORIAL_EASE }}
+                  />
+                  <motion.span
+                    className="h-full bg-warning"
+                    initial={reduced ? false : { width: 0 }}
+                    animate={
+                      introOpen ? { width: `${abstainShare}%` } : { width: 0 }
+                    }
+                    transition={{
+                      duration: 0.65,
+                      delay: 0.1,
+                      ease: EDITORIAL_EASE,
+                    }}
+                  />
+                  <motion.span
+                    className="h-full bg-danger"
+                    initial={reduced ? false : { width: 0 }}
+                    animate={
+                      introOpen ? { width: `${wrongShare}%` } : { width: 0 }
+                    }
+                    transition={{
+                      duration: 0.65,
+                      delay: 0.18,
+                      ease: EDITORIAL_EASE,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Single focal Benchmark card with Outcomes | Precision | Table */}
+              <div className="space-y-5 rounded-2xl border border-hairline bg-surface p-5 shadow-(--shadow-card) sm:p-7">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink">
+                      Performance by answer type
+                    </h3>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      10 balanced questions per type · non-100% rows highlighted
+                      for quick triage
+                    </p>
+                  </div>
+
+                  <fieldset className="inline-flex items-center rounded-lg bg-recessed p-0.5 text-[11.5px]">
+                    <legend className="sr-only">Benchmark view</legend>
+                    {(
+                      [
+                        { key: "outcomes", label: "Outcomes" },
+                        { key: "precision", label: "Precision" },
+                        { key: "table", label: "Table" },
+                      ] as const
+                    ).map((opt) => {
+                      const active = benchmarkView === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setBenchmarkView(opt.key)}
+                          className={`cursor-pointer rounded-md px-3 py-1 font-medium transition-colors ${
+                            active
+                              ? "bg-surface text-ink shadow-(--shadow-pill)"
+                              : "text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </fieldset>
+                </div>
+
+                {benchmarkView === "table" ? (
+                  <section
+                    // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region per responsive-table guidance
+                    tabIndex={0}
+                    aria-labelledby="intro-type-table-caption"
+                    className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <table className="w-full min-w-135 border-collapse text-[12.5px]">
+                      <caption
+                        id="intro-type-table-caption"
+                        className="sr-only"
+                      >
+                        Per-type accuracy breakdown for the 80-question balanced
+                        evaluation run
+                      </caption>
+                      <thead className="border-b border-hairline text-[11px] font-medium tracking-wide text-ink-muted uppercase">
+                        <tr>
+                          <th scope="col" className="py-2.5 pr-4 text-left">
+                            Answer type
+                          </th>
+                          <th scope="col" className="px-3 py-2.5 text-right">
+                            Total
+                          </th>
+                          <th scope="col" className="px-3 py-2.5 text-right">
+                            Answered
+                          </th>
+                          <th scope="col" className="px-3 py-2.5 text-right">
+                            Correct
+                          </th>
+                          <th scope="col" className="px-3 py-2.5 text-right">
+                            Wrong
+                          </th>
+                          <th scope="col" className="px-3 py-2.5 text-right">
+                            Abstained
+                          </th>
+                          <th scope="col" className="px-3 py-2.5 text-right">
+                            Exact Match
+                          </th>
+                          <th scope="col" className="py-2.5 pl-3 text-right">
+                            Precision
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-subtle-border">
+                        {BENCHMARK_80_BY_TYPE.map((row) => {
+                          const isWeak = row.wrong > 0;
+                          const hasAbstain =
+                            row.abstained > 0 && row.wrong === 0;
+                          return (
+                            <tr
+                              key={row.type}
+                              className={`transition-colors ${
+                                isWeak
+                                  ? "bg-danger-bg/50 hover:bg-danger-bg/75"
+                                  : hasAbstain
+                                    ? "bg-warning-bg/55 hover:bg-warning-bg/80"
+                                    : "hover:bg-recessed/35"
+                              }`}
+                            >
+                              <th
+                                scope="row"
+                                className="py-2.5 pr-4 text-left font-mono text-xs font-medium text-ink"
+                              >
+                                {row.type}
+                              </th>
+                              <td className="px-3 py-2.5 text-right font-mono text-ink-muted tabular-nums">
+                                {row.total}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-mono text-ink-muted tabular-nums">
+                                {row.answered}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-mono font-medium text-verified tabular-nums">
+                                {row.correct}
+                              </td>
+                              <td
+                                className={`px-3 py-2.5 text-right font-mono tabular-nums ${
+                                  row.wrong > 0
+                                    ? "font-semibold text-danger"
+                                    : "text-ink-subtle"
+                                }`}
+                              >
+                                {row.wrong}
+                              </td>
+                              <td
+                                className={`px-3 py-2.5 text-right font-mono tabular-nums ${
+                                  row.abstained > 0
+                                    ? "font-semibold text-warning"
+                                    : "text-ink-subtle"
+                                }`}
+                              >
+                                {row.abstained}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-mono font-medium text-ink tabular-nums">
+                                {row.exactMatchPct.toFixed(1)}%
+                              </td>
+                              <td className="py-2.5 pl-3 text-right font-mono font-medium text-ink tabular-nums">
+                                {row.answeredPrecisionPct.toFixed(1)}%
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot className="border-t border-hairline font-semibold text-ink">
+                        <tr>
+                          <th
+                            scope="row"
+                            className="py-3 pr-4 text-left text-xs"
+                          >
+                            Total
+                          </th>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums">
+                            {s.total}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums">
+                            {s.answered}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono text-verified tabular-nums">
+                            {s.correct}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono text-danger tabular-nums">
+                            {s.wrong}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono text-warning tabular-nums">
+                            {s.abstained}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums">
+                            {s.exactMatchPct.toFixed(1)}%
+                          </td>
+                          <td className="py-3 pl-3 text-right font-mono tabular-nums">
+                            {s.answeredPrecisionPct.toFixed(1)}%
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </section>
+                ) : (
+                  <>
+                    {/* Scannable CreditLens-style analytic rows */}
+                    <div className="space-y-1.5">
                       {BENCHMARK_80_BY_TYPE.map((row) => {
+                        const seg = computeOutcomeSegments(row);
                         const isWeak = row.wrong > 0;
                         const hasAbstain = row.abstained > 0 && row.wrong === 0;
                         return (
-                          <tr
+                          <div
                             key={row.type}
-                            className={`transition-colors ${
+                            className={`grid grid-cols-[100px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 sm:grid-cols-[128px_minmax(0,1fr)_148px] sm:gap-5 ${
                               isWeak
-                                ? "bg-danger-bg/50 hover:bg-danger-bg/75"
+                                ? "bg-danger-bg/55 py-2.5"
                                 : hasAbstain
-                                  ? "bg-warning-bg/55 hover:bg-warning-bg/80"
-                                  : "hover:bg-recessed/35"
+                                  ? "bg-warning-bg/60 py-2.5"
+                                  : "py-2"
                             }`}
                           >
-                            <th
-                              scope="row"
-                              className="py-2.5 pr-4 text-left font-mono text-xs font-medium text-ink"
-                            >
-                              {row.type}
-                            </th>
-                            <td className="px-3 py-2.5 text-right font-mono text-ink-muted tabular-nums">
-                              {row.total}
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-mono text-ink-muted tabular-nums">
-                              {row.answered}
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-mono font-medium text-verified tabular-nums">
-                              {row.correct}
-                            </td>
-                            <td
-                              className={`px-3 py-2.5 text-right font-mono tabular-nums ${
-                                row.wrong > 0
-                                  ? "font-semibold text-danger"
-                                  : "text-ink-muted/60"
-                              }`}
-                            >
-                              {row.wrong}
-                            </td>
-                            <td
-                              className={`px-3 py-2.5 text-right font-mono tabular-nums ${
-                                row.abstained > 0
-                                  ? "font-semibold text-warning"
-                                  : "text-ink-muted/60"
-                              }`}
-                            >
-                              {row.abstained}
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-mono font-medium text-ink tabular-nums">
-                              {row.exactMatchPct.toFixed(1)}%
-                            </td>
-                            <td className="py-2.5 pl-3 text-right font-mono font-medium text-ink tabular-nums">
-                              {row.answeredPrecisionPct.toFixed(1)}%
-                            </td>
-                          </tr>
+                            <div className="min-w-0">
+                              <p className="truncate font-mono text-xs font-medium text-ink">
+                                {row.type}
+                              </p>
+                              <p className="hidden text-[11px] text-ink-muted sm:block">
+                                {row.total} questions
+                              </p>
+                            </div>
+
+                            <div className="flex w-full items-center">
+                              {benchmarkView === "outcomes" ? (
+                                <div
+                                  className="flex h-2.5 w-full overflow-hidden rounded-full bg-recessed"
+                                  role="img"
+                                  aria-label={`${row.type}: ${row.correct} correct, ${row.abstained} abstained, ${row.wrong} wrong out of ${row.total}`}
+                                >
+                                  {seg.correctPct > 0 && (
+                                    <motion.span
+                                      className="h-full bg-verified"
+                                      initial={reduced ? false : { width: 0 }}
+                                      animate={
+                                        introOpen
+                                          ? { width: `${seg.correctPct}%` }
+                                          : { width: 0 }
+                                      }
+                                      transition={{
+                                        duration: 0.55,
+                                        ease: EDITORIAL_EASE,
+                                      }}
+                                    />
+                                  )}
+                                  {seg.abstainPct > 0 && (
+                                    <motion.span
+                                      className="h-full bg-warning"
+                                      initial={reduced ? false : { width: 0 }}
+                                      animate={
+                                        introOpen
+                                          ? { width: `${seg.abstainPct}%` }
+                                          : { width: 0 }
+                                      }
+                                      transition={{
+                                        duration: 0.55,
+                                        delay: 0.08,
+                                        ease: EDITORIAL_EASE,
+                                      }}
+                                    />
+                                  )}
+                                  {seg.wrongPct > 0 && (
+                                    <motion.span
+                                      className="h-full bg-danger"
+                                      initial={reduced ? false : { width: 0 }}
+                                      animate={
+                                        introOpen
+                                          ? { width: `${seg.wrongPct}%` }
+                                          : { width: 0 }
+                                      }
+                                      transition={{
+                                        duration: 0.55,
+                                        delay: 0.14,
+                                        ease: EDITORIAL_EASE,
+                                      }}
+                                    />
+                                  )}
+                                </div>
+                              ) : (
+                                <div
+                                  className="relative h-2.5 w-full overflow-hidden rounded-full bg-recessed"
+                                  role="img"
+                                  aria-label={`${row.type}: ${row.exactMatchPct}% exact match, ${row.answeredPrecisionPct}% answered precision`}
+                                >
+                                  <motion.span
+                                    className="absolute inset-y-0 left-0 rounded-full bg-info/35"
+                                    initial={reduced ? false : { width: 0 }}
+                                    animate={
+                                      introOpen
+                                        ? {
+                                            width: `${row.answeredPrecisionPct}%`,
+                                          }
+                                        : { width: 0 }
+                                    }
+                                    transition={{
+                                      duration: 0.55,
+                                      ease: EDITORIAL_EASE,
+                                    }}
+                                  />
+                                  <motion.span
+                                    className="absolute inset-y-0 left-0 rounded-full bg-info"
+                                    initial={reduced ? false : { width: 0 }}
+                                    animate={
+                                      introOpen
+                                        ? { width: `${row.exactMatchPct}%` }
+                                        : { width: 0 }
+                                    }
+                                    transition={{
+                                      duration: 0.5,
+                                      ease: EDITORIAL_EASE,
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2.5">
+                              <span className="font-sans text-xs font-semibold text-ink tabular-nums">
+                                {benchmarkView === "outcomes"
+                                  ? `${row.correct}/${row.total}`
+                                  : `${row.answeredPrecisionPct.toFixed(0)}%`}
+                              </span>
+                              <span className="hidden sm:inline-flex">
+                                <RowOutcomeNote
+                                  abstained={row.abstained}
+                                  wrong={row.wrong}
+                                />
+                              </span>
+                            </div>
+                          </div>
                         );
                       })}
-                    </tbody>
-                    <tfoot className="border-t border-hairline font-semibold text-ink">
-                      <tr>
-                        <th scope="row" className="py-3 pr-4 text-left text-xs">
-                          Total
-                        </th>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums">
-                          {s.total}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums">
-                          {s.answered}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono text-verified tabular-nums">
-                          {s.correct}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono text-danger tabular-nums">
-                          {s.wrong}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono text-warning tabular-nums">
-                          {s.abstained}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums">
-                          {s.exactMatchPct.toFixed(1)}%
-                        </td>
-                        <td className="py-3 pl-3 text-right font-mono tabular-nums">
-                          {s.answeredPrecisionPct.toFixed(1)}%
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </section>
-              ) : (
-                <>
-                  {/* Scannable CreditLens-style analytic rows */}
-                  <div className="space-y-1.5">
-                    {BENCHMARK_80_BY_TYPE.map((row) => {
-                      const seg = computeOutcomeSegments(row);
-                      const isWeak = row.wrong > 0;
-                      const hasAbstain = row.abstained > 0 && row.wrong === 0;
+                    </div>
+
+                    {/* Legend */}
+                    <div className="flex flex-wrap items-center gap-4 border-t border-subtle-border pt-3.5 text-[11px] text-ink-muted">
+                      {benchmarkView === "outcomes" ? (
+                        <>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className="size-2 rounded-full bg-verified"
+                              aria-hidden="true"
+                            />
+                            Correct ({s.correct})
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className="size-2 rounded-full bg-warning"
+                              aria-hidden="true"
+                            />
+                            Abstained ({s.abstained})
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className="size-2 rounded-full bg-danger"
+                              aria-hidden="true"
+                            />
+                            Wrong ({s.wrong})
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className="size-2 rounded-full bg-info"
+                              aria-hidden="true"
+                            />
+                            Exact Match
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className="size-2 rounded-full bg-info/35"
+                              aria-hidden="true"
+                            />
+                            Answered Precision
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* 2-Column Insight Cards below */}
+              <div className="grid gap-6 md:grid-cols-2">
+                <div className="rounded-2xl border border-hairline bg-surface p-5 shadow-(--shadow-card) sm:p-6">
+                  <BeforeAfterDumbbellChart active={introOpen} />
+                </div>
+                <div className="rounded-2xl border border-hairline bg-surface p-5 shadow-(--shadow-card) sm:p-6">
+                  <GuardBudgetGauges active={introOpen} />
+                </div>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-ink-muted">
+                Scored with{" "}
+                <code className="font-mono text-[10.5px]">src/scoring.py</code>{" "}
+                on a balanced 10-per-type sample. Aggregate metrics only — zero
+                raw questions, gold answers, or private shop names are
+                published.
+              </p>
+            </div>
+          </motion.section>
+
+          {/* Band 3 — Architecture, Guardrails, Closing Banner & Footer (bg-canvas) */}
+          <div className="mx-auto max-w-5xl space-y-20 px-6 py-16 sm:px-10 sm:py-20 lg:space-y-24 lg:py-24">
+            {/* Chapter 3 — Dual-Engine Comparison Table */}
+            <motion.section
+              id="intro-architecture"
+              variants={fadeUpItem}
+              className="scroll-mt-20 space-y-6"
+            >
+              <div className="space-y-2">
+                <IntroEyebrow label="Dual-engine architecture" />
+                <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink sm:text-[34px] sm:leading-tight">
+                  One interface, two execution engines
+                </h2>
+              </div>
+
+              <section
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region per responsive-table guidance
+                tabIndex={0}
+                aria-labelledby="intro-dual-engine-caption"
+                className="overflow-x-auto border-y border-hairline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <table className="w-full min-w-150 border-collapse text-[12.5px]">
+                  <caption id="intro-dual-engine-caption" className="sr-only">
+                    Comparison between Server Mode and Browser Wasm Mode
+                  </caption>
+                  <thead className="border-b border-hairline text-[11px] font-medium tracking-wide text-ink-muted uppercase">
+                    <tr>
+                      <th scope="col" className="w-44 py-3.5 pr-4 text-left">
+                        Capability
+                      </th>
+                      <th scope="col" className="px-4 py-3.5 text-left">
+                        Server Mode (FastAPI + DuckDB 2.0)
+                      </th>
+                      <th scope="col" className="py-3.5 pl-4 text-left">
+                        Browser Wasm Mode (DuckDB-Wasm + OPFS)
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-subtle-border">
+                    {DUAL_ENGINE_COMPARISON.map((row) => {
+                      const isCost = row.dimension === "Hosting cost";
                       return (
-                        <div
-                          key={row.type}
-                          className={`grid grid-cols-[100px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 sm:grid-cols-[128px_minmax(0,1fr)_148px] sm:gap-5 ${
-                            isWeak
-                              ? "bg-danger-bg/55 py-2.5"
-                              : hasAbstain
-                                ? "bg-warning-bg/60 py-2.5"
-                                : "py-2"
-                          }`}
+                        <tr
+                          key={row.dimension}
+                          className="transition-colors hover:bg-recessed/35"
                         >
-                          <div className="min-w-0">
-                            <p className="truncate font-mono text-xs font-medium text-ink">
-                              {row.type}
-                            </p>
-                            <p className="hidden text-[11px] text-ink-muted sm:block">
-                              {row.total} questions
-                            </p>
-                          </div>
-
-                          <div className="flex w-full items-center">
-                            {benchmarkView === "outcomes" ? (
-                              <div
-                                className="flex h-2.5 w-full overflow-hidden rounded-full bg-recessed"
-                                role="img"
-                                aria-label={`${row.type}: ${row.correct} correct, ${row.abstained} abstained, ${row.wrong} wrong out of ${row.total}`}
-                              >
-                                {seg.correctPct > 0 && (
-                                  <motion.span
-                                    className="h-full bg-verified"
-                                    initial={reduced ? false : { width: 0 }}
-                                    animate={
-                                      introOpen
-                                        ? { width: `${seg.correctPct}%` }
-                                        : { width: 0 }
-                                    }
-                                    transition={{
-                                      duration: 0.55,
-                                      ease: EDITORIAL_EASE,
-                                    }}
-                                  />
-                                )}
-                                {seg.abstainPct > 0 && (
-                                  <motion.span
-                                    className="h-full bg-warning"
-                                    initial={reduced ? false : { width: 0 }}
-                                    animate={
-                                      introOpen
-                                        ? { width: `${seg.abstainPct}%` }
-                                        : { width: 0 }
-                                    }
-                                    transition={{
-                                      duration: 0.55,
-                                      delay: 0.08,
-                                      ease: EDITORIAL_EASE,
-                                    }}
-                                  />
-                                )}
-                                {seg.wrongPct > 0 && (
-                                  <motion.span
-                                    className="h-full bg-danger"
-                                    initial={reduced ? false : { width: 0 }}
-                                    animate={
-                                      introOpen
-                                        ? { width: `${seg.wrongPct}%` }
-                                        : { width: 0 }
-                                    }
-                                    transition={{
-                                      duration: 0.55,
-                                      delay: 0.14,
-                                      ease: EDITORIAL_EASE,
-                                    }}
-                                  />
-                                )}
-                              </div>
+                          <th
+                            scope="row"
+                            className="sticky left-0 bg-canvas py-3.5 pr-4 text-left font-medium text-ink align-top sm:static sm:bg-transparent"
+                          >
+                            {row.dimension}
+                          </th>
+                          <td className="px-4 py-3.5 leading-relaxed text-ink/90 align-top">
+                            {row.server}
+                          </td>
+                          <td className="py-3.5 pl-4 leading-relaxed text-ink/90 align-top">
+                            {isCost ? (
+                              <>
+                                <strong className="font-semibold text-verified">
+                                  $0 static hosting
+                                </strong>{" "}
+                                (Vercel / CDN)
+                              </>
                             ) : (
-                              <div
-                                className="relative h-2.5 w-full overflow-hidden rounded-full bg-recessed"
-                                role="img"
-                                aria-label={`${row.type}: ${row.exactMatchPct}% exact match, ${row.answeredPrecisionPct}% answered precision`}
-                              >
-                                <motion.span
-                                  className="absolute inset-y-0 left-0 rounded-full bg-info/35"
-                                  initial={reduced ? false : { width: 0 }}
-                                  animate={
-                                    introOpen
-                                      ? {
-                                          width: `${row.answeredPrecisionPct}%`,
-                                        }
-                                      : { width: 0 }
-                                  }
-                                  transition={{
-                                    duration: 0.55,
-                                    ease: EDITORIAL_EASE,
-                                  }}
-                                />
-                                <motion.span
-                                  className="absolute inset-y-0 left-0 rounded-full bg-info"
-                                  initial={reduced ? false : { width: 0 }}
-                                  animate={
-                                    introOpen
-                                      ? { width: `${row.exactMatchPct}%` }
-                                      : { width: 0 }
-                                  }
-                                  transition={{
-                                    duration: 0.5,
-                                    ease: EDITORIAL_EASE,
-                                  }}
-                                />
-                              </div>
+                              row.browserWasm
                             )}
-                          </div>
-
-                          <div className="flex items-center justify-end gap-2.5">
-                            <span className="font-sans text-xs font-semibold text-ink tabular-nums">
-                              {benchmarkView === "outcomes"
-                                ? `${row.correct}/${row.total}`
-                                : `${row.answeredPrecisionPct.toFixed(0)}%`}
-                            </span>
-                            <span className="hidden sm:inline-flex">
-                              <RowOutcomeNote
-                                abstained={row.abstained}
-                                wrong={row.wrong}
-                              />
-                            </span>
-                          </div>
-                        </div>
+                          </td>
+                        </tr>
                       );
                     })}
-                  </div>
+                  </tbody>
+                </table>
+              </section>
+            </motion.section>
 
-                  {/* Legend */}
-                  <div className="flex flex-wrap items-center gap-4 border-t border-subtle-border pt-3.5 text-[11px] text-ink-muted">
-                    {benchmarkView === "outcomes" ? (
-                      <>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span
-                            className="size-2 rounded-full bg-verified"
-                            aria-hidden="true"
-                          />
-                          Correct ({s.correct})
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span
-                            className="size-2 rounded-full bg-warning"
-                            aria-hidden="true"
-                          />
-                          Abstained ({s.abstained})
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span
-                            className="size-2 rounded-full bg-danger"
-                            aria-hidden="true"
-                          />
-                          Wrong ({s.wrong})
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span
-                            className="size-2 rounded-full bg-info"
-                            aria-hidden="true"
-                          />
-                          Exact Match
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span
-                            className="size-2 rounded-full bg-info/35"
-                            aria-hidden="true"
-                          />
-                          Answered Precision
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* 2-Column Insight Cards below */}
-            <div className="grid gap-6 md:grid-cols-2">
-              <div className="rounded-2xl border border-hairline bg-surface p-5 shadow-(--shadow-card) sm:p-6">
-                <BeforeAfterDumbbellChart active={introOpen} />
-              </div>
-              <div className="rounded-2xl border border-hairline bg-surface p-5 shadow-(--shadow-card) sm:p-6">
-                <GuardBudgetGauges active={introOpen} />
-              </div>
-            </div>
-
-            <p className="text-[11px] leading-relaxed text-ink-muted">
-              Scored with{" "}
-              <code className="font-mono text-[10.5px]">src/scoring.py</code> on
-              a balanced 10-per-type sample. Aggregate metrics only — zero raw
-              questions, gold answers, or private shop names are published.
-            </p>
-          </motion.section>
-
-          {/* Chapter 3 — Dual-Engine Comparison Table */}
-          <motion.section
-            id="intro-architecture"
-            variants={fadeUpItem}
-            className="scroll-mt-20 space-y-6"
-          >
-            <div className="space-y-2">
-              <IntroEyebrow label="Dual-engine architecture" />
-              <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink sm:text-[34px] sm:leading-tight">
-                One interface, two execution engines
-              </h2>
-            </div>
-
-            <section
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region per responsive-table guidance
-              tabIndex={0}
-              aria-labelledby="intro-dual-engine-caption"
-              className="overflow-x-auto border-y border-hairline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            {/* Chapter 4 — Safety guardrails */}
+            <motion.section
+              id="intro-guardrails"
+              variants={fadeUpItem}
+              className="scroll-mt-20 space-y-8"
             >
-              <table className="w-full min-w-150 border-collapse text-[12.5px]">
-                <caption id="intro-dual-engine-caption" className="sr-only">
-                  Comparison between Server Mode and Browser Wasm Mode
-                </caption>
-                <thead className="border-b border-hairline text-[11px] font-medium tracking-wide text-ink-muted uppercase">
-                  <tr>
-                    <th scope="col" className="w-44 py-3.5 pr-4 text-left">
-                      Capability
-                    </th>
-                    <th scope="col" className="px-4 py-3.5 text-left">
-                      Server Mode (FastAPI + DuckDB 2.0)
-                    </th>
-                    <th scope="col" className="py-3.5 pl-4 text-left">
-                      Browser Wasm Mode (DuckDB-Wasm + OPFS)
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-subtle-border">
-                  {DUAL_ENGINE_COMPARISON.map((row) => {
-                    const isCost = row.dimension === "Hosting cost";
-                    return (
-                      <tr
-                        key={row.dimension}
-                        className="transition-colors hover:bg-recessed/35"
-                      >
-                        <th
-                          scope="row"
-                          className="sticky left-0 bg-canvas py-3.5 pr-4 text-left font-medium text-ink align-top sm:static sm:bg-transparent"
-                        >
-                          {row.dimension}
-                        </th>
-                        <td className="px-4 py-3.5 leading-relaxed text-ink/90 align-top">
-                          {row.server}
-                        </td>
-                        <td className="py-3.5 pl-4 leading-relaxed text-ink/90 align-top">
-                          {isCost ? (
-                            <>
-                              <strong className="font-semibold text-verified">
-                                $0 static hosting
-                              </strong>{" "}
-                              (Vercel / CDN)
-                            </>
-                          ) : (
-                            row.browserWasm
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
-          </motion.section>
-
-          {/* Chapter 4 — Safety guardrails */}
-          <motion.section
-            id="intro-guardrails"
-            variants={fadeUpItem}
-            className="scroll-mt-20 space-y-8"
-          >
-            <div className="space-y-2">
-              <IntroEyebrow label="Safety guardrails" />
-              <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink sm:text-[34px] sm:leading-tight">
-                Hard budgets and read-only execution
-              </h2>
-            </div>
-
-            <div className="grid gap-8 sm:grid-cols-2 lg:gap-14">
-              <div className="space-y-3 border-t border-hairline pt-5">
-                <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                  <Lock className="size-4 text-verified" aria-hidden="true" />
-                  <span>Guard 1 — Hard call &amp; timeout caps</span>
-                </div>
-                <p className="text-[13px] leading-relaxed text-ink-muted">
-                  Fast mode enforces bounded LLM calls, repair retries, and
-                  wall-clock deadlines so interactive sessions stay predictable.
-                </p>
-                <p className="pt-1 font-mono text-[11px] text-ink-muted tabular-nums">
-                  wave1=2 · wave2=+2 · max_calls=6 · max_repairs=1 · cap=90s
-                </p>
+              <div className="space-y-2">
+                <IntroEyebrow label="Safety guardrails" />
+                <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink sm:text-[34px] sm:leading-tight">
+                  Hard budgets and read-only execution
+                </h2>
               </div>
 
-              <div className="space-y-3 border-t border-hairline pt-5">
-                <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                  <ShieldCheck
-                    className="size-4 text-verified"
-                    aria-hidden="true"
-                  />
-                  <span>Guard 2 — DuckDB 2.0 read-only sandbox</span>
+              <div className="grid gap-8 sm:grid-cols-2 lg:gap-14">
+                <div className="space-y-3 border-t border-hairline pt-5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                    <Lock className="size-4 text-verified" aria-hidden="true" />
+                    <span>Guard 1 — Hard call &amp; timeout caps</span>
+                  </div>
+                  <p className="text-[13px] leading-relaxed text-ink-muted">
+                    Fast mode enforces bounded LLM calls, repair retries, and
+                    wall-clock deadlines so interactive sessions stay
+                    predictable.
+                  </p>
+                  <p className="pt-1 font-mono text-[11px] text-ink-muted tabular-nums">
+                    wave1=2 · wave2=+2 · max_calls=6 · max_repairs=1 · cap=90s
+                  </p>
                 </div>
-                <p className="text-[13px] leading-relaxed text-ink-muted">
-                  Blocks writes,{" "}
-                  <code className="font-mono text-[11.5px] text-ink/90">
-                    ATTACH
-                  </code>
-                  ,{" "}
-                  <code className="font-mono text-[11.5px] text-ink/90">
-                    COPY
-                  </code>
-                  ,{" "}
-                  <code className="font-mono text-[11.5px] text-ink/90">
-                    LOAD
-                  </code>
-                  , and direct filesystem scans via fail-closed SQL validation.
+
+                <div className="space-y-3 border-t border-hairline pt-5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                    <ShieldCheck
+                      className="size-4 text-verified"
+                      aria-hidden="true"
+                    />
+                    <span>Guard 2 — DuckDB 2.0 read-only sandbox</span>
+                  </div>
+                  <p className="text-[13px] leading-relaxed text-ink-muted">
+                    Blocks writes,{" "}
+                    <code className="font-mono text-[11.5px] text-ink/90">
+                      ATTACH
+                    </code>
+                    ,{" "}
+                    <code className="font-mono text-[11.5px] text-ink/90">
+                      COPY
+                    </code>
+                    ,{" "}
+                    <code className="font-mono text-[11.5px] text-ink/90">
+                      LOAD
+                    </code>
+                    , and direct filesystem scans via fail-closed SQL
+                    validation.
+                  </p>
+                  <p className="pt-1 font-mono text-[11px] text-ink-muted">
+                    read_only=True · sqlglot AST · 0 silent source edits
+                  </p>
+                </div>
+              </div>
+            </motion.section>
+
+            {/* Signature Mist Sage closing banner */}
+            <motion.div
+              variants={fadeUpItem}
+              className="flex flex-col items-start justify-between gap-6 rounded-3xl border border-brand-accent-border/60 bg-warm-tint p-7 sm:flex-row sm:items-center sm:p-10"
+            >
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium tracking-[0.06em] text-brand-accent uppercase">
+                  Open source · MIT License
                 </p>
-                <p className="pt-1 font-mono text-[11px] text-ink-muted">
-                  read_only=True · sqlglot AST · 0 silent source edits
+                <h2 className="font-serif text-2xl font-normal tracking-[-0.02em] text-ink sm:text-3xl">
+                  Ready to audit your own{" "}
+                  <em className="italic text-brand-accent">spreadsheets</em>?
+                </h2>
+                <p className="text-[13px] text-ink-muted">
+                  Launch instantly in Browser Wasm mode or run the FastAPI +
+                  DuckDB 2.0 stack locally.
                 </p>
               </div>
-            </div>
-          </motion.section>
+              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onBackToChat}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-cta px-5 py-2.5 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ArrowUp className="size-3.5" aria-hidden="true" />
+                  Open SheetProof
+                </button>
+                <a
+                  href="https://github.com/dluandv-toro/sheetproof"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-2.5 text-xs font-medium text-ink transition-colors hover:border-ink/25 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  GitHub
+                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            </motion.div>
 
-          {/* Signature Mist Sage closing banner */}
-          <motion.div
-            variants={fadeUpItem}
-            className="flex flex-col items-start justify-between gap-6 rounded-3xl border border-brand-accent-border/60 bg-warm-tint p-7 sm:flex-row sm:items-center sm:p-10"
-          >
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-medium tracking-[0.06em] text-brand-accent uppercase">
-                Open source · MIT License
-              </p>
-              <h2 className="font-serif text-2xl font-normal tracking-[-0.02em] text-ink sm:text-3xl">
-                Ready to audit your own{" "}
-                <em className="italic text-brand-accent">spreadsheets</em>?
-              </h2>
-              <p className="text-[13px] text-ink-muted">
-                Launch instantly in Browser Wasm mode or run the FastAPI +
-                DuckDB 2.0 stack locally.
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={onBackToChat}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-cta px-5 py-2.5 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <ArrowUp className="size-3.5" aria-hidden="true" />
-                Open SheetProof
-              </button>
-              <a
-                href="https://github.com/dluandv-toro/sheetproof"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-2.5 text-xs font-medium text-ink transition-colors hover:border-ink/25 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                GitHub
-                <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              </a>
-            </div>
-          </motion.div>
-
-          <footer className="border-t border-subtle-border pt-6 text-xs text-ink-muted">
-            Reproduce these benchmarks locally with{" "}
-            <code className="font-mono text-[11px] text-ink">
-              scripts/eval_benchmark.py
-            </code>
-            .
-          </footer>
+            <footer className="border-t border-subtle-border pt-6 text-xs text-ink-muted">
+              Reproduce these benchmarks locally with{" "}
+              <code className="font-mono text-[11px] text-ink">
+                scripts/eval_benchmark.py
+              </code>
+              .
+            </footer>
+          </div>
         </motion.div>
       </div>
     </section>

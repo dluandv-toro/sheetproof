@@ -115,7 +115,7 @@ function ColumnRowsTable({
                 {distinct !== null ? formatNumber(distinct) : "—"}
               </td>
               <td
-                className={`truncate border-b border-subtle-border px-3 py-2 font-mono text-[11px] text-ink-muted/90 ${
+                className={`truncate border-b border-subtle-border px-3 py-2 font-mono text-[11px] text-ink-muted ${
                   wideSamples ? "max-w-130" : "max-w-57.5"
                 }`}
               >
@@ -195,7 +195,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-hairline bg-surface px-3.5 py-2.5 shadow-(--shadow-card)">
         <div className="relative min-w-50 flex-1 sm:max-w-xs">
           <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-muted/75"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-subtle"
             strokeWidth={1.75}
             aria-hidden="true"
           />
@@ -205,7 +205,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter tables, columns…"
             aria-label="Filter tables or columns"
-            className="h-8 w-full rounded-lg border border-transparent bg-recessed/75 pr-2.5 pl-8 text-xs text-ink placeholder:text-ink-muted/70 transition-colors focus:border-hairline focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
+            className="h-8 w-full rounded-lg border border-transparent bg-recessed/75 pr-2.5 pl-8 text-xs text-ink placeholder:text-ink-subtle transition-colors focus:border-hairline focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
           />
         </div>
 

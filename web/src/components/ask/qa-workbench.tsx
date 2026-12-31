@@ -1536,7 +1536,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           onKeyDown={handleComposerKeyDown}
           rows={2}
           placeholder="Ask a follow-up in English or Vietnamese (Enter to send, Shift+Enter newline)…"
-          className="w-full resize-none bg-transparent px-4 pt-3 pb-1 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none disabled:opacity-60"
+          className="w-full resize-none bg-transparent px-4 pt-3 pb-1 text-sm leading-relaxed text-ink placeholder:text-ink-subtle focus:outline-none disabled:opacity-60"
           disabled={asking}
         />
 
@@ -1753,7 +1753,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                     type="submit"
                     aria-label="Send question"
                     disabled={!question.trim()}
-                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <CornerDownLeft
                       className="size-3.5"
@@ -1774,7 +1774,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
         </p>
       )}
 
-      <p className="mt-1.5 text-center text-[11px] text-ink-muted/75">
+      <p className="mt-1.5 text-center text-[11px] text-ink-subtle">
         Read-only DuckDB 2.0 · Every answer backed by SQL proof.
       </p>
     </motion.div>
@@ -1842,7 +1842,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                   type="button"
                   aria-label="Scroll to latest message"
                   onClick={() => scrollChatToBottom(true)}
-                  className="pointer-events-auto inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface text-ink-muted shadow-sm transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="pointer-events-auto inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-muted shadow-(--shadow-popover) transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <ArrowDown className="size-4" aria-hidden="true" />
                 </button>

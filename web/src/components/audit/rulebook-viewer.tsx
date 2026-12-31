@@ -98,12 +98,12 @@ export function MarkdownDocument({ content }: { content: string }) {
             );
           },
           pre: ({ children }) => (
-            <pre className="my-4 overflow-x-auto rounded-md border border-subtle-border bg-surface-subtle p-3.5 font-mono text-xs leading-relaxed text-ink [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-inherit">
+            <pre className="my-4 overflow-x-auto rounded-lg border border-hairline bg-code p-4 font-mono text-xs leading-relaxed text-ink [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-inherit">
               {children}
             </pre>
           ),
           code: ({ children }) => (
-            <code className="rounded bg-recessed px-1.5 py-0.5 font-mono text-[12.5px] text-ink">
+            <code className="rounded-sm border border-subtle-border bg-code px-1.5 py-0.5 font-mono text-[12.5px] text-ink">
               {children}
             </code>
           ),
@@ -229,7 +229,7 @@ export function RulebookViewer({
     return (
       <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-surface px-6 py-12 text-center">
         <FileText
-          className="size-8 text-ink-muted/60"
+          className="size-8 text-ink-subtle"
           strokeWidth={1.5}
           aria-hidden="true"
         />
@@ -252,12 +252,12 @@ export function RulebookViewer({
       <div className="flex flex-wrap items-center justify-between gap-2.5 pb-1 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           {hasRulebook && hasReadme && (
-            <div className="inline-flex items-center rounded-md border border-hairline bg-recessed/70 p-0.5">
+            <div className="inline-flex items-center rounded-lg border border-hairline bg-recessed p-0.5">
               <button
                 type="button"
                 aria-pressed={effectiveDoc === "rulebook"}
                 onClick={() => handleSelectDoc("rulebook")}
-                className={`cursor-pointer rounded-[5px] px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   effectiveDoc === "rulebook"
                     ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
                     : "text-ink-muted hover:text-ink"
@@ -269,7 +269,7 @@ export function RulebookViewer({
                 type="button"
                 aria-pressed={effectiveDoc === "readme"}
                 onClick={() => handleSelectDoc("readme")}
-                className={`cursor-pointer rounded-[5px] px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   effectiveDoc === "readme"
                     ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
                     : "text-ink-muted hover:text-ink"
@@ -295,7 +295,7 @@ export function RulebookViewer({
                     type="button"
                     onClick={() => void handleCopyHash()}
                     title="Click to copy full SHA-256 hash"
-                    className="inline-flex cursor-pointer items-center gap-1 rounded font-mono text-[11px] text-ink-muted/80 tabular-nums transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded font-mono text-[11px] text-ink-subtle tabular-nums transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {copiedHash ? (
                       <>
@@ -328,12 +328,12 @@ export function RulebookViewer({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex items-center rounded-md border border-hairline bg-recessed/70 p-0.5 text-xs">
+          <div className="inline-flex items-center rounded-lg border border-hairline bg-recessed p-0.5 text-xs">
             <button
               type="button"
               aria-pressed={viewMode === "formatted"}
               onClick={() => setViewMode("formatted")}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-[5px] px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 viewMode === "formatted"
                   ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
                   : "text-ink-muted hover:text-ink"
@@ -350,7 +350,7 @@ export function RulebookViewer({
               type="button"
               aria-pressed={viewMode === "raw"}
               onClick={() => setViewMode("raw")}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-[5px] px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 viewMode === "raw"
                   ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
                   : "text-ink-muted hover:text-ink"

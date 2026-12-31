@@ -287,11 +287,11 @@ export function SidebarWorkspaceItem({
       {expanded && (
         <div className="mt-0.5 ml-3.5 border-l border-subtle-border/80 pl-2">
           {convsQuery.isPending ? (
-            <p className="px-2 py-1 text-[11px] text-ink-muted/70">
+            <p className="px-2 py-1 text-[11px] text-ink-subtle">
               Loading threads…
             </p>
           ) : conversations.length === 0 ? (
-            <p className="px-2 py-1 text-[11px] text-ink-muted/70">
+            <p className="px-2 py-1 text-[11px] text-ink-subtle">
               No threads yet
             </p>
           ) : (
@@ -332,7 +332,7 @@ export function SidebarWorkspaceItem({
                     <div className="relative mr-0.5 flex h-5 shrink-0 items-center justify-end lg:min-w-7">
                       {relTime && (
                         <span
-                          className={`pointer-events-none pr-1 font-mono text-[10px] text-ink-muted/80 tabular-nums transition-opacity duration-150 ${
+                          className={`pointer-events-none pr-1 font-mono text-[10px] text-ink-subtle tabular-nums transition-opacity duration-150 ${
                             threadMenuOpen
                               ? "lg:opacity-0"
                               : "lg:group-hover/thread:opacity-0 lg:group-focus-within/thread:opacity-0"

@@ -241,7 +241,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
       <div className="shrink-0 border-b border-subtle-border p-2">
         <div className="relative">
           <Search
-            className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-ink-muted/70"
+            className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-ink-subtle"
             aria-hidden="true"
           />
           <input
@@ -250,7 +250,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
             onChange={(e) => setSchemaFilter(e.target.value)}
             placeholder="Filter tables, columns…"
             aria-label="Filter tables or columns"
-            className="h-7 w-full rounded-lg border border-transparent bg-recessed/80 pr-2 pl-7 text-xs text-ink placeholder:text-ink-muted/70 transition-colors focus:border-hairline focus:bg-surface focus:outline-none"
+            className="h-7 w-full rounded-lg border border-transparent bg-recessed/80 pr-2 pl-7 text-xs text-ink placeholder:text-ink-subtle transition-colors focus:border-hairline focus:bg-surface focus:outline-none"
           />
         </div>
       </div>
@@ -341,7 +341,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                             className="flex w-full cursor-pointer items-center justify-between gap-1.5 rounded px-1.5 py-0.5 text-left font-mono text-[11px] text-ink-muted transition-colors hover:bg-recessed hover:text-ink"
                           >
                             <span className="truncate">{col.name}</span>
-                            <span className="shrink-0 text-[9px] text-ink-muted/65">
+                            <span className="shrink-0 text-[9px] text-ink-subtle">
                               {col.dtype.split("_")[0]}
                             </span>
                           </button>
@@ -482,7 +482,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
           {/* Mobile overlay Schema drawer */}
           {mobileSchemaOpen && (
             <div className="fixed inset-0 z-40 flex lg:hidden">
-              <div className="h-full w-64 max-w-[82vw] border-r border-hairline bg-surface-subtle shadow-lg">
+              <div className="h-full w-64 max-w-[82vw] border-r border-hairline bg-surface-elevated shadow-(--shadow-popover)">
                 {renderSchemaSidebar(true)}
               </div>
               <button

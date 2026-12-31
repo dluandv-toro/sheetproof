@@ -592,7 +592,7 @@ export function WorkspaceHome() {
                       ? "Ask in English or Vietnamese on your sales ledger…"
                       : "Upload an Excel or CSV file to start asking questions…"
                   }
-                  className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
+                  className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-sm leading-relaxed text-ink placeholder:text-ink-subtle focus:outline-none"
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-3">
@@ -697,7 +697,7 @@ export function WorkspaceHome() {
                           type="submit"
                           aria-label="Send question"
                           disabled={workspaces.length > 0 && !question.trim()}
-                          className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-cta text-cta-fg transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-cta text-cta-fg transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <CornerDownLeft
                             className="size-3.5"
@@ -740,7 +740,7 @@ export function WorkspaceHome() {
                           type="button"
                           disabled={loadingDemo}
                           onClick={() => void handleLoadDemo()}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-cta px-5 py-2 text-xs font-medium text-cta-fg shadow-xs transition-colors hover:bg-cta/90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-cta px-5 py-2 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           {loadingDemo ? (
                             <Loader2
@@ -760,8 +760,8 @@ export function WorkspaceHome() {
                         onClick={openUpload}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                           adapter.mode === "browser"
-                            ? "border border-hairline bg-surface text-ink hover:border-ink/20 hover:bg-surface-subtle"
-                            : "bg-cta text-cta-fg shadow-xs hover:bg-cta/90"
+                            ? "border border-hairline bg-surface text-ink hover:border-border-strong hover:bg-surface-subtle"
+                            : "bg-cta text-cta-fg hover:bg-cta/90"
                         }`}
                       >
                         <Plus className="size-3.5" aria-hidden="true" />
@@ -817,7 +817,7 @@ export function WorkspaceHome() {
                           key={card.question}
                           type="button"
                           onClick={() => navigateToAsk(card.question)}
-                          className="flex min-h-22 cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-hairline bg-surface p-3.5 text-left shadow-(--shadow-card) transition-colors hover:border-ink/20 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="flex min-h-22 cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-hairline bg-surface p-3.5 text-left shadow-(--shadow-card) transition-colors hover:border-border-strong hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <SuggestionIcon icon={card.icon} />
                           <span className="line-clamp-2 text-xs leading-snug text-ink">

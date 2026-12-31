@@ -258,7 +258,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
                 </dd>
                 <dt className="mt-0.5 text-[11px] text-ink-muted">
                   Excluded{" "}
-                  <code className="font-mono text-[10px] text-ink-muted/85">
+                  <code className="font-mono text-[10px] text-ink-subtle">
                     (__excluded)
                   </code>
                 </dt>

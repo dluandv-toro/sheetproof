@@ -41,20 +41,29 @@
     color-scheme: light;
   }
 
-  /* SheetProof v5 — Sage & Emerald Editorial Light Mode (Crisp White) */
+  /* SheetProof v5.1 — Sage & Emerald Editorial Light Mode (Forest-Slate Crisp White) */
   --bg-canvas: #ffffff;
-  --bg-sidebar: #f7f7f5;
+  --bg-sidebar: #f6f8f7;
   --bg-surface: #ffffff;
-  --bg-surface-subtle: #fafaf9;
-  --bg-recessed: #f3f3f0;
+  --bg-surface-subtle: #f8faf9;
+  --bg-surface-elevated: #ffffff;
+  --bg-recessed: #eff3f1;
+  --bg-code: #f4f7f6;
   --bg-warm-tint: #eff6f3;
-  --ink-primary: #111111;
-  --ink-muted: #5e5e5a;
-  --border-hairline: #e6e5e1;
-  --border-subtle: #efeee9;
+  --bg-focal-strong: #e0efe9;
 
-  /* Unified primary CTA (Ink Black) */
-  --cta-primary: #141413;
+  /* 3-tier Forest-Slate Ink (WCAG AA+ across canvas, subtle & recessed) */
+  --ink-primary: #10201c;
+  --ink-muted: #4a5c57;
+  --ink-subtle: #5c6e69;
+
+  /* 3-tier Forest-Slate Borders */
+  --border-subtle: #ebf0ee;
+  --border-hairline: #dce4e1;
+  --border-strong: #c2cfca;
+
+  /* Unified primary CTA (Deep Forest Ink) */
+  --cta-primary: #10201c;
   --cta-primary-fg: #ffffff;
 
   /* Signature Brand Accent (Deep Forest Teal) */
@@ -81,40 +90,42 @@
   --status-info-bg: #eff6ff;
   --status-info-border: #bfdbfe;
 
-  /* Crisp neutral elevation tokens */
-  --scroll-shadow: rgb(17 17 17 / 0.08);
-  --shadow-pill: 0 1px 2px rgb(17 17 17 / 0.07), 0 0 0 1px rgb(17 17 17 / 0.04);
-  --shadow-card: 0 1px 2px rgb(17 17 17 / 0.03);
+  /* Elevation & Shadow Budget (4 semantic tokens) */
+  --scroll-shadow: rgb(16 32 28 / 0.08);
+  --shadow-pill: 0 1px 2px rgb(16 32 28 / 0.07), 0 0 0 1px rgb(16 32 28 / 0.04);
+  --shadow-card: 0 1px 2px rgb(16 32 28 / 0.03);
   --shadow-composer:
-    0 4px 20px rgb(17 17 17 / 0.05), 0 1px 2px rgb(17 17 17 / 0.04);
+    0 4px 20px rgb(16 32 28 / 0.05), 0 1px 2px rgb(16 32 28 / 0.04);
+  --shadow-popover:
+    0 8px 24px rgb(16 32 28 / 0.08), 0 1px 3px rgb(16 32 28 / 0.05);
 
-  /* Clean neutral scrollbar tokens (Light) */
-  --scrollbar-thumb: #c8c7c2;
-  --scrollbar-thumb-hover: #9a9994;
+  /* Clean forest-slate scrollbar tokens (Light) */
+  --scrollbar-thumb: #bdcac5;
+  --scrollbar-thumb-hover: #90a39c;
   --scrollbar-track: transparent;
 
   /* CodeMirror 6 syntax tokens (Crisp White Light) */
   --cm-keyword: #2563eb;
   --cm-string: #0d7a5f;
   --cm-number: #c26b0a;
-  --cm-comment: #858580;
+  --cm-comment: #6e807b;
   --cm-fn: #0f6b5b;
-  --cm-operator: #5e5e5a;
-  --cm-gutter-text: #8c8b85;
-  --cm-active-line: rgb(243 243 240 / 0.7);
-  --cm-active-gutter: rgb(243 243 240 / 0.95);
+  --cm-operator: #4a5c57;
+  --cm-gutter-text: #7d8f8a;
+  --cm-active-line: rgb(239 243 241 / 0.75);
+  --cm-active-gutter: rgb(239 243 241 / 0.95);
   --cm-selection: #dbeee8;
 
   /* Step shimmer gradient */
-  --shimmer-base: #7a7a75;
-  --shimmer-highlight: #111111;
+  --shimmer-base: #5c6e69;
+  --shimmer-highlight: #10201c;
 
-  /* Map shadcn/ui semantic variables to v5 Crisp White palette */
+  /* Map shadcn/ui semantic variables to v5.1 Forest-Slate Crisp White palette */
   --background: var(--bg-canvas);
   --foreground: var(--ink-primary);
   --card: var(--bg-surface);
   --card-foreground: var(--ink-primary);
-  --popover: var(--bg-surface);
+  --popover: var(--bg-surface-elevated);
   --popover-foreground: var(--ink-primary);
   --primary: var(--cta-primary);
   --primary-foreground: var(--cta-primary-fg);
@@ -134,21 +145,30 @@
 .dark {
   color-scheme: dark;
 
-  /* SheetProof v5 — Sage & Emerald Editorial Dark Mode (Obsidian Graphite) */
-  --bg-canvas: #111214;
-  --bg-sidebar: #0c0d0f;
-  --bg-surface: #181a1d;
-  --bg-surface-subtle: #141619;
-  --bg-recessed: #22252a;
+  /* SheetProof v5.1 — Sage & Emerald Editorial Dark Mode (4-Level Obsidian Graphite) */
+  --bg-sidebar: #0c0e10;
+  --bg-canvas: #111316;
+  --bg-surface-subtle: #14171b;
+  --bg-surface: #171a1e;
+  --bg-surface-elevated: #1e2228;
+  --bg-recessed: #252a32;
+  --bg-code: #14171c;
   --bg-warm-tint: #13231f;
-  --ink-primary: #f4f4f5;
-  --ink-muted: #a1a1aa;
-  --border-hairline: #2b2f36;
-  --border-subtle: #202329;
+  --bg-focal-strong: #19302a;
+
+  /* 3-tier Cool-Offwhite Ink (WCAG AA+ across canvas, elevated & recessed) */
+  --ink-primary: #f4f6f5;
+  --ink-muted: #a6b0ad;
+  --ink-subtle: #8c9895;
+
+  /* 3-tier Obsidian Borders */
+  --border-subtle: #20242b;
+  --border-hairline: #2c313a;
+  --border-strong: #3b424e;
 
   /* Unified primary CTA (Light Ink on Obsidian) */
-  --cta-primary: #f4f4f5;
-  --cta-primary-fg: #111214;
+  --cta-primary: #f4f6f5;
+  --cta-primary-fg: #111316;
 
   /* Signature Brand Accent (Emerald) */
   --brand-accent: #34d399;
@@ -177,31 +197,34 @@
   /* Obsidian surface elevation tokens */
   --scroll-shadow: rgb(0 0 0 / 0.45);
   --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.08);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.28);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-composer:
-    0 6px 24px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(255 255 255 / 0.05);
+    0 6px 24px rgb(0 0 0 / 0.38), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-popover:
+    0 12px 32px rgb(0 0 0 / 0.52), 0 0 0 1px rgb(255 255 255 / 0.08);
 
-  /* Clean neutral scrollbar tokens (Dark) */
-  --scrollbar-thumb: #4b5059;
-  --scrollbar-thumb-hover: #6d7380;
+  /* Clean obsidian scrollbar tokens (Dark) */
+  --scrollbar-thumb: #4b525c;
+  --scrollbar-thumb-hover: #6d7684;
   --scrollbar-track: transparent;
 
   /* CodeMirror 6 syntax tokens (Obsidian Graphite Dark) */
   --cm-keyword: #60a5fa;
   --cm-string: #34d399;
   --cm-number: #fbbf24;
-  --cm-comment: #71717a;
+  --cm-comment: #8c9895;
   --cm-fn: #5eead4;
-  --cm-operator: #a1a1aa;
-  --cm-gutter-text: #626770;
-  --cm-active-line: rgb(34 37 42 / 0.7);
-  --cm-active-gutter: rgb(34 37 42 / 0.95);
+  --cm-operator: #a6b0ad;
+  --cm-gutter-text: #737d89;
+  --cm-active-line: rgb(37 42 50 / 0.7);
+  --cm-active-gutter: rgb(37 42 50 / 0.95);
   --cm-selection: #1a3a32;
 
   /* Step shimmer gradient */
-  --shimmer-base: #7c828d;
-  --shimmer-highlight: #f4f4f5;
+  --shimmer-base: #8c9895;
+  --shimmer-highlight: #f4f6f5;
 
+  --popover: var(--bg-surface-elevated);
   --primary: var(--cta-primary);
   --primary-foreground: var(--cta-primary-fg);
   --ring: var(--brand-accent);
@@ -231,12 +254,17 @@
   --color-sidebar: var(--bg-sidebar);
   --color-surface: var(--bg-surface);
   --color-surface-subtle: var(--bg-surface-subtle);
+  --color-surface-elevated: var(--bg-surface-elevated);
   --color-recessed: var(--bg-recessed);
+  --color-code: var(--bg-code);
   --color-warm-tint: var(--bg-warm-tint);
+  --color-focal-strong: var(--bg-focal-strong);
   --color-ink: var(--ink-primary);
   --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
   --color-hairline: var(--border-hairline);
   --color-subtle-border: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
   --color-cta: var(--cta-primary);
   --color-cta-fg: var(--cta-primary-fg);
   --color-brand-accent: var(--brand-accent);
