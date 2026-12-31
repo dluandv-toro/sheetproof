@@ -20,6 +20,7 @@ result/
 runs/
 /workspaces/
 /backups/
+/benchmarks/
 *.jsonl
 !assets/*.jsonl
 *.sqlite
