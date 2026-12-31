@@ -535,7 +535,7 @@ export function WorkspaceHome() {
           introOpen ? "-translate-y-full" : "translate-y-0"
         }`}
       >
-        {/* Scene 1: Warm parchment/espresso canvas with Home-only ambient contour motion */}
+        {/* Scene 1: Crisp editorial canvas with Home-only ambient contour motion */}
         <section
           ref={chatSceneRef}
           aria-label="Ask questions on your spreadsheet workspace"
