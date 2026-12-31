@@ -350,3 +350,136 @@ def test_redos_safe_capitalized_extractor_and_prompts_vay():
     assert "trợ từ" in gloss_msgs[1]["content"]
     loan_msgs = build_chat("sys", "ctx", {"question": "mấy khoản tiền vay?", "as_of_date": "2026-06-10"})
     assert "trợ từ" not in loan_msgs[1]["content"]
+
+
+def test_data_span_unions_split_tables_and_ignores_entity_metadata_dates():
+    from src.hints import data_span
+
+    meta = {
+        "tables": [
+            {
+                "name": "sales_part_1",
+                "rows": 95000,
+                "columns": [
+                    ("Ngày bán", "TIMESTAMP_NS", None, ["2025-02-01 00:00:00", "2026-01-31 00:00:00"]),
+                ],
+            },
+            {
+                "name": "sales_part_2",
+                "rows": 40000,
+                "columns": [
+                    ("Ngày bán", "TIMESTAMP_NS", None, ["2026-02-01 00:00:00", "2026-06-24 00:00:00"]),
+                ],
+            },
+            {
+                "name": "customers",
+                "rows": 300,
+                "columns": [
+                    ("Ngày sinh", "DATE", None, ["1966-01-01", "2004-12-31"]),
+                    ("TaoLuc", "TIMESTAMP_NS", None, ["2022-07-01 00:00:00", "2025-01-10 00:00:00"]),
+                    ("Ngày tạo", "TIMESTAMP_NS", None, ["2023-03-01 00:00:00", "2025-01-15 00:00:00"]),
+                ],
+            },
+            {
+                "name": "staff",
+                "rows": 5,
+                "columns": [
+                    ("NgayNhanViec", "DATE", None, ["2022-08-01", "2024-03-01"]),
+                    ("NgayKhaiTruong", "DATE", None, ["2021-08-15", "2021-08-15"]),
+                ],
+            },
+            {
+                "name": "sales_part_1__excluded",
+                "rows": 999,
+                "columns": [
+                    ("Ngày bán", "DATE", None, ["2020-01-01", "2029-12-31"]),
+                ],
+            },
+            {
+                "name": "calendar",
+                "rows": 1461,
+                "columns": [
+                    ("date", "DATE", None, ["2024-01-01", "2027-12-31"]),
+                ],
+            },
+        ]
+    }
+    assert data_span(meta) == ("2025-02-01", "2026-06-24")
+
+
+def test_period_hints_cumulative_as_of_dates():
+    cum_h = period_hints("Tính đến ngày 30/06/2026 ai còn nợ nhiều nhất?", "2026-06-30")
+    assert any("cumulative up to 2026-06-30" in h and "< DATE '2026-07-01'" in h for h in cum_h)
+    assert not any(h == "ngày 2026-06-30 = [2026-06-30, 2026-07-01)" for h in cum_h)
+
+    at_h = period_hints("Tại ngày 28/06/2026 top 3 khách nợ?", "2026-06-28")
+    assert any("cumulative up to 2026-06-28" in h for h in at_h)
+    assert not any(h.startswith("ngày 2026-06-28 =") for h in at_h)
+
+    single_h = period_hints("Ngày 10/03/2025 bán được bao nhiêu?", "2025-06-15")
+    assert any(h == "ngày 2025-03-10 = [2025-03-10, 2025-03-11)" for h in single_h)
+
+    range_h = period_hints("Từ 01/03/2025 đến hết 10/03/2025 doanh thu?", "2025-06-15")
+    assert any("[2025-03-01, 2025-03-11)" in h for h in range_h)
+    assert not any("cumulative up to" in h for h in range_h)
+
+
+def test_debt_receivables_hint_and_split_table_hints():
+    from src.hints import split_table_hints
+
+    meta_raw = {
+        "tables": [
+            {
+                "name": "orders_1",
+                "rows": 50000,
+                "columns": [
+                    ("order_id", "VARCHAR", 50000, []),
+                    ("order_date", "DATE", None, ["2025-01-01", "2025-12-31"]),
+                    ("customer_id", "VARCHAR", 200, []),
+                    ("total_amount", "DOUBLE", None, [0, 1000]),
+                ],
+            },
+            {
+                "name": "orders_2",
+                "rows": 12000,
+                "columns": [
+                    ("order_id", "VARCHAR", 12000, []),
+                    ("order_date", "DATE", None, ["2026-01-01", "2026-06-30"]),
+                    ("customer_id", "VARCHAR", 200, []),
+                    ("total_amount", "DOUBLE", None, [0, 1000]),
+                ],
+            },
+            {
+                "name": "so_quy",
+                "rows": 40000,
+                "columns": [
+                    ("receipt_id", "VARCHAR", 40000, []),
+                    ("order_id", "VARCHAR", 40000, []),
+                    ("pay_date", "DATE", None, ["2025-01-01", "2026-06-30"]),
+                    ("amount", "DOUBLE", None, [0, 1000]),
+                ],
+            },
+            {
+                "name": "khach_hang",
+                "rows": 300,
+                "columns": [
+                    ("customer_id", "VARCHAR", 300, []),
+                    ("name", "VARCHAR", 300, []),
+                ],
+            },
+        ]
+    }
+    dh = grain_hints("Tháng 3 khách ghi nợ mới và thu nợ là bao nhiêu?", meta_raw)
+    assert any("CUSTOMER DEBT / RECEIVABLES" in h and "so_quy" in h and "khach_hang" in h for h in dh)
+
+    meta_with_vdebt = {
+        "tables": meta_raw["tables"] + [{"name": "v_debt_orders", "rows": 62000, "columns": [("order_id", "VARCHAR", 62000, [])]}]
+    }
+    dh_suppressed = grain_hints("Tháng 3 khách ghi nợ mới là bao nhiêu?", meta_with_vdebt)
+    assert not any("CUSTOMER DEBT / RECEIVABLES" in h for h in dh_suppressed)
+
+    sh = split_table_hints(meta_raw)
+    assert len(sh) == 1
+    assert '"orders_1"' in sh[0] and '"orders_2"' in sh[0]
+    assert "UNION ALL" in sh[0]
+

@@ -109,11 +109,33 @@ def period_hints(question, as_of, db=None):
         n = int(n)
         out.append(f"{n} ngày gần nhất (incl. today) = [{d - timedelta(days=n - 1)}, {d + timedelta(days=1)})")
 
+    # Strip explicit from..to ranges before detecting standalone cumulative cut-off dates.
+    t_for_cum = re.sub(
+        r"(?:^|_)tu_(?:ngay_)?\d{1,2}_\d{1,2}_\d{4}_(?:den|toi)_(?:het_)?(?:ngay_)?\d{1,2}_\d{1,2}_\d{4}(?=_|$)",
+        "",
+        t,
+    )
+    cum_days: set[date] = set()
+    for dd, mm, yy in re.findall(
+        r"(?:^|_)(?:tinh_)?(?:den|toi|het|tai)_(?:het_|cuoi_)?(?:ngay_)?(\d{1,2})_(\d{1,2})_(\d{4})(?=_|$)",
+        t_for_cum,
+    ):
+        try:
+            x = date(int(yy), int(mm), int(dd))
+            cum_days.add(x)
+            out.append(
+                f"tính đến hết ngày {x} (cumulative up to {x}) = col < DATE '{x + timedelta(days=1)}' "
+                f"(<= {x}, NOT single-day [{x}, {x + timedelta(days=1)}))"
+            )
+        except ValueError:
+            pass
+
     days = []
     for dd, mm, yy in re.findall(r"(?:^|_)(\d{1,2})_(\d{1,2})_(\d{4})(?=_|$)", t):
         try:
             x = date(int(yy), int(mm), int(dd))
-            out.append(f"ngày {x} = [{x}, {x + timedelta(days=1)})")
+            if x not in cum_days:
+                out.append(f"ngày {x} = [{x}, {x + timedelta(days=1)})")
             days.append(x)
         except ValueError:
             pass
@@ -342,6 +364,31 @@ def grain_hints(question, meta=None):
                    "For commission tables or rankings (TYPE: table), return EXACTLY 2 columns: (full_name, ROUND(SUM(amount * rate))) ordered by commission DESC — do NOT include total revenue as a 3rd column unless explicitly requested.")
     if EXCLUSION_CUE.search(t):
         out.append("NULL-SAFE EXCLUSION: in SQL, NULL != 'x' and NULL NOT LIKE '%x%' drop rows whose column is NULL. Wrap nullable tag/note columns with COALESCE(col, '') (e.g. replace(strip_accents(lower(COALESCE(col, ''))), 'đ', 'd') NOT LIKE '%...%').")
+    has_debt_layer = bool(meta and any(str(tab.get("name", "")) == "v_debt_orders" for tab in meta.get("tables", [])))
+    if DEBT_WORDS.search(t) and not has_debt_layer:
+        pay_tabs = list(dict.fromkeys(
+            tab["name"] for tab in (meta.get("tables", []) if meta else [])
+            if not re.search(r"^v_|^calendar$|__excluded$", str(tab.get("name", "")))
+            and (
+                re.search(r"(?:^|_)(?:so_?quy|thanh_?toan|phieu_?thu|thu_?tien|payment|receipt)", ckey(tab.get("name", "")))
+                or any(re.search(r"(?:^|_)(?:so_tien_thu|gia_tri|tien_thu|ngay_gio_thu|thoi_gian_thu)(?:_|$)", ckey(_col_unpack(c)[0])) for c in tab.get("columns", []))
+            )
+        ))
+        cust_tabs = list(dict.fromkeys(
+            tab["name"] for tab in (meta.get("tables", []) if meta else [])
+            if not re.search(r"^v_|^calendar$|__excluded$", str(tab.get("name", "")))
+            and re.search(r"(?:^|_)(?:khach_?hang|danh_?sach_?khach_?hang|customer)", ckey(tab.get("name", "")))
+        ))
+        pay_note = f" (payment/receipt table: {', '.join(quote(x) for x in pay_tabs[:2])})" if pay_tabs else ""
+        cust_note = f" (customer master: {', '.join(quote(x) for x in cust_tabs[:2])})" if cust_tabs else ""
+        out.append(
+            "CUSTOMER DEBT / RECEIVABLES (rulebook)" + pay_note + cust_note + ": "
+            "when a dated payment/receipt table exists, NEVER trust static snapshot columns ('Còn nợ', 'Khách đã trả', 'Đã thu') on order headers because they reflect later payments after the asked date. "
+            "Deduplicate orders to 1 row per order_id and exclude walk-in customers ('khách lẻ', 'kl', 'lẻ', 'vãng lai', blank). "
+            "(1) Debt at date D: valid non-cancelled, non-COD, non-marketplace orders with order_date <= D -> order_total - COALESCE(SUM(payment WHERE pay_date <= D), 0) > 0, grouped by customer (JOIN customer master for canonical name if present). "
+            "(2) New debt in [a, b): valid non-cancelled credit orders ('ghi nợ') dated in [a, b) -> SUM(order_total - paid_on_or_before_order_date). "
+            "(3) Debt repaid in [a, b): SUM(payment) where pay_date IN [a, b) AND pay_date > order_date on valid non-cancelled credit orders (exclude same-day purchase payments)."
+        )
     inst_cols = _schema_cols(meta, r"(?:^|_)(?:so_ky|han_gop|gop_thang|tra_gop|da_gop|tra_truoc|ngay_gop)(?:_|$)")
     if INSTALLMENT_CUE.search(t) or (meta and "qua_han" in t and inst_cols):
         inst_tab_info = ""
@@ -387,11 +434,41 @@ def grain_hints(question, meta=None):
     return out
 
 
+def split_table_hints(meta):
+    """Detect non-excluded raw tables that share an identical schema (split-period partitions)."""
+    if not meta or not isinstance(meta, dict):
+        return []
+    groups: dict[frozenset[str], list[str]] = {}
+    for tab in meta.get("tables", []):
+        tname = str(tab.get("name", ""))
+        if not tname or re.search(r"^v_|^calendar$|__excluded$", tname, re.IGNORECASE):
+            continue
+        cols = frozenset(
+            ckey(_col_unpack(c)[0])
+            for c in tab.get("columns", [])
+            if _col_unpack(c)[0] and not str(_col_unpack(c)[0]).startswith("_")
+        )
+        if len(cols) < 4:
+            continue
+        groups.setdefault(cols, []).append(tname)
+    out = []
+    for names in groups.values():
+        if len(names) >= 2:
+            quoted = ", ".join(quote(n) for n in names)
+            out.append(
+                f"SPLIT LEDGER TABLES: {quoted} are partitions of the same table with identical schema — "
+                "UNION ALL all of them in a CTE before filtering, joining, or aggregating."
+            )
+    return out
+
+
 def data_span(meta):
-    best = (0, None, None)
+    los: list[str] = []
+    his: list[str] = []
     cal_fallback = (0, None, None)
     non_tx_date = re.compile(
-        r"(^|_)(han|han_dung|het_han|hsd|nsx|sinh|san_xuat|expir\w*|phai_tra|han_thanh_toan|han_tra|han_no)(_|$)"
+        r"(^|_)(han|han_dung|het_han|hsd|nsx|sinh|san_xuat|expir\w*|phai_tra|han_thanh_toan|han_tra|han_no|"
+        r"tao|tao_luc|khai_truong|nhan_viec|vao_lam|thoi_viec|created|updated|birth|joined|opened)(_|$)"
     )
     for t in meta["tables"]:
         tname = str(t.get("name", ""))
@@ -399,9 +476,10 @@ def data_span(meta):
             continue
         ds = [
             v
-            for col, typ, d, v in t["columns"]
+            for c in t["columns"]
+            for col, typ, d, v in [_col_unpack(c)]
             if d is None
-            and typ.startswith(("DATE", "TIMESTAMP"))
+            and str(typ).startswith(("DATE", "TIMESTAMP"))
             and v
             and v[0] != "None"
             and re.search(r"ngay|date|thoi_gian|time", ckey(col))
@@ -414,10 +492,11 @@ def data_span(meta):
         if re.match(r"^calendar(?:_|$)", tname, re.IGNORECASE):
             if rows >= cal_fallback[0]:
                 cal_fallback = (rows, lo, hi)
-        elif rows > best[0]:
-            best = (rows, lo, hi)
-    if best[1] is not None:
-        return best[1:]
+        else:
+            los.append(lo)
+            his.append(hi)
+    if los and his:
+        return (min(los), max(his))
     return cal_fallback[1:]
 
 
@@ -431,7 +510,7 @@ DEBT_WORDS = re.compile(r"(?:^|_)(?:no|nowj|cong_no|mua_chiu|ghi_no|thieu_tien|c
 
 
 def question_hints(question, as_of, db, meta):
-    return period_hints(question, as_of, db) + grain_hints(question, meta) + lot_hint(question, meta)
+    return period_hints(question, as_of, db) + grain_hints(question, meta) + lot_hint(question, meta) + split_table_hints(meta)
 
 
 RULE_STOP = set("trong ky cua mot cac va theo x la co nhat".split())
