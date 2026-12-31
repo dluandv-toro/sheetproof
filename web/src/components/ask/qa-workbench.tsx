@@ -1897,7 +1897,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             initial={{ opacity: 0, x: 18 }}
             animate={{ opacity: 1, x: 0 }}
             transition={EDITORIAL_FAST}
-            className="flex min-h-0 min-w-85 flex-1 flex-col bg-canvas/40"
+            className="flex min-h-0 min-w-85 flex-1 flex-col bg-surface-subtle"
           >
             {inspectorPane}
           </motion.aside>

@@ -16,7 +16,7 @@ export function SheetProofLogo({
         strokeWidth="1.85"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="text-brand-accent"
+        className="text-ink"
       />
       <path
         d="M11.25 19.75H5.5a2 2 0 0 1-2-2V6.25a2 2 0 0 1 2-2"
@@ -24,14 +24,14 @@ export function SheetProofLogo({
         strokeWidth="1.85"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="text-brand-accent"
+        className="text-ink"
       />
       <path
         d="M7 9.25h8M7 13h5.25"
         stroke="currentColor"
         strokeWidth="1.65"
         strokeLinecap="round"
-        className="text-brand-accent"
+        className="text-ink"
       />
       <path
         d="m13.25 16.5 2.25 2.25 4.75-5"

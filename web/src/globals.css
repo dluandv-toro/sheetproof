@@ -41,77 +41,83 @@
     color-scheme: light;
   }
 
-  /* SheetProof v3.1 Editorial Light Mode — Warm Parchment */
-  --bg-canvas: #f6f2e9;
-  --bg-sidebar: #f0eae0;
-  --bg-surface: #fcfaf6;
-  --bg-surface-subtle: #f3eee4;
-  --bg-recessed: #eae3d7;
-  --bg-warm-tint: #f4e7dc;
-  --ink-primary: #1f1b18;
-  --ink-muted: #595148;
-  --border-hairline: #ddd4c7;
-  --border-subtle: #eae3da;
+  /* SheetProof v5 — Sage & Emerald Editorial Light Mode (Crisp White) */
+  --bg-canvas: #ffffff;
+  --bg-sidebar: #f7f7f5;
+  --bg-surface: #ffffff;
+  --bg-surface-subtle: #fafaf9;
+  --bg-recessed: #f3f3f0;
+  --bg-warm-tint: #eff6f3;
+  --ink-primary: #111111;
+  --ink-muted: #5e5e5a;
+  --border-hairline: #e6e5e1;
+  --border-subtle: #efeee9;
 
-  /* Terracotta/Rust — italic verify, focus ring, primary send pill */
-  --brand-accent: #9a4a2e;
-  --brand-accent-fg: #fcfaf6;
-  --brand-accent-border: #e0c3b2;
+  /* Unified primary CTA (Ink Black) */
+  --cta-primary: #141413;
+  --cta-primary-fg: #ffffff;
 
-  /* Moss/Olive — Run Ctrl/⌘↵ & Verified */
-  --status-verified: #566b54;
+  /* Signature Brand Accent (Deep Forest Teal) */
+  --brand-accent: #0f6b5b;
+  --brand-accent-fg: #ffffff;
+  --brand-accent-border: #bfe0d6;
+
+  /* Semantic Status & Data-Viz Colors */
+  --status-verified: #0d7a5f;
   --status-verified-fg: #ffffff;
-  --status-verified-bg: #eef2ec;
-  --status-verified-border: #c5d2c2;
+  --status-verified-bg: #ecfdf5;
+  --status-verified-border: #a7e3ce;
 
-  --status-warning: #9a5216;
-  --status-warning-bg: #fbf3e6;
-  --status-warning-border: #e9cfa8;
+  --status-warning: #c26b0a;
+  --status-warning-bg: #fef7ec;
+  --status-warning-border: #f2d4a7;
 
-  --status-danger: #a5322a;
+  --status-danger: #dc2626;
   --status-danger-fg: #ffffff;
-  --status-danger-bg: #fbedeb;
-  --status-danger-border: #e9c2be;
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #f5c2c2;
 
-  --status-info: #375a7f;
-  --status-info-bg: #edf2f7;
-  --status-info-border: #c6d6e6;
+  --status-info: #2563eb;
+  --status-info-bg: #eff6ff;
+  --status-info-border: #bfdbfe;
 
-  /* Warm surface elevation tokens */
-  --scroll-shadow: rgb(31 27 24 / 0.1);
-  --shadow-pill: 0 1px 2px rgb(31 27 24 / 0.08);
-  --shadow-composer: 0 4px 24px rgb(31 27 24 / 0.06);
+  /* Crisp neutral elevation tokens */
+  --scroll-shadow: rgb(17 17 17 / 0.08);
+  --shadow-pill: 0 1px 2px rgb(17 17 17 / 0.07), 0 0 0 1px rgb(17 17 17 / 0.04);
+  --shadow-card: 0 1px 2px rgb(17 17 17 / 0.03);
+  --shadow-composer:
+    0 4px 20px rgb(17 17 17 / 0.05), 0 1px 2px rgb(17 17 17 / 0.04);
 
-  /* Thin warm scrollbar tokens (Light) */
-  --scrollbar-thumb: #a59b8f;
-  --scrollbar-thumb-hover: #7f766b;
+  /* Clean neutral scrollbar tokens (Light) */
+  --scrollbar-thumb: #c8c7c2;
+  --scrollbar-thumb-hover: #9a9994;
   --scrollbar-track: transparent;
 
-  /* CodeMirror 6 syntax tokens (Warm Parchment Light) */
-  --cm-keyword: #375a7f;
-  --cm-string: #566b54;
-  --cm-number: #9a5216;
-  --cm-comment: #7d7469;
-  --cm-fn: #9a4a2e;
-  --cm-operator: #595148;
-  --cm-gutter-text: #8a8175;
-  --cm-active-line: rgb(234 227 215 / 0.55);
-  --cm-active-gutter: rgb(234 227 215 / 0.85);
-  --cm-selection: #e6d2c3;
+  /* CodeMirror 6 syntax tokens (Crisp White Light) */
+  --cm-keyword: #2563eb;
+  --cm-string: #0d7a5f;
+  --cm-number: #c26b0a;
+  --cm-comment: #858580;
+  --cm-fn: #0f6b5b;
+  --cm-operator: #5e5e5a;
+  --cm-gutter-text: #8c8b85;
+  --cm-active-line: rgb(243 243 240 / 0.7);
+  --cm-active-gutter: rgb(243 243 240 / 0.95);
+  --cm-selection: #dbeee8;
 
   /* Step shimmer gradient */
-  --shimmer-base: #7f766b;
-  --shimmer-highlight: #1f1b18;
+  --shimmer-base: #7a7a75;
+  --shimmer-highlight: #111111;
 
-  /* Map shadcn/ui semantic variables to Editorial Light palette */
+  /* Map shadcn/ui semantic variables to v5 Crisp White palette */
   --background: var(--bg-canvas);
   --foreground: var(--ink-primary);
   --card: var(--bg-surface);
   --card-foreground: var(--ink-primary);
   --popover: var(--bg-surface);
   --popover-foreground: var(--ink-primary);
-  --primary: var(--brand-accent);
-  --primary-foreground: var(--brand-accent-fg);
+  --primary: var(--cta-primary);
+  --primary-foreground: var(--cta-primary-fg);
   --secondary: var(--bg-recessed);
   --secondary-foreground: var(--ink-primary);
   --muted: var(--bg-recessed);
@@ -128,70 +134,76 @@
 .dark {
   color-scheme: dark;
 
-  /* SheetProof v4 Editorial Dark Mode — Warm Espresso (boosted layering) */
-  --bg-canvas: #1a1714;
-  --bg-sidebar: #141210;
-  --bg-surface: #231f1b;
-  --bg-surface-subtle: #1e1b17;
-  --bg-recessed: #312b25;
-  --bg-warm-tint: #2f2620;
-  --ink-primary: #f7f2ea;
-  --ink-muted: #b8aea2;
-  --border-hairline: #423b33;
-  --border-subtle: #332e27;
+  /* SheetProof v5 — Sage & Emerald Editorial Dark Mode (Obsidian Graphite) */
+  --bg-canvas: #111214;
+  --bg-sidebar: #0c0d0f;
+  --bg-surface: #181a1d;
+  --bg-surface-subtle: #141619;
+  --bg-recessed: #22252a;
+  --bg-warm-tint: #13231f;
+  --ink-primary: #f4f4f5;
+  --ink-muted: #a1a1aa;
+  --border-hairline: #2b2f36;
+  --border-subtle: #202329;
 
-  /* Warm Terracotta — italic verify, focus ring, primary send pill */
-  --brand-accent: #d68a67;
-  --brand-accent-fg: #1a1714;
-  --brand-accent-border: #5c4033;
+  /* Unified primary CTA (Light Ink on Obsidian) */
+  --cta-primary: #f4f4f5;
+  --cta-primary-fg: #111214;
 
-  /* Moss/Olive — Run Ctrl/⌘↵ & Verified */
-  --status-verified: #7e9a7a;
-  --status-verified-fg: #141913;
-  --status-verified-bg: #1e261d;
-  --status-verified-border: #384936;
+  /* Signature Brand Accent (Emerald) */
+  --brand-accent: #34d399;
+  --brand-accent-fg: #0a1a15;
+  --brand-accent-border: #1f4d3f;
 
-  --status-warning: #e4b168;
-  --status-warning-bg: #2a2217;
-  --status-warning-border: #534024;
+  /* Semantic Status & Data-Viz Colors */
+  --status-verified: #34d399;
+  --status-verified-fg: #081c15;
+  --status-verified-bg: #0f2922;
+  --status-verified-border: #1e4d3e;
 
-  --status-danger: #e28078;
-  --status-danger-fg: #1f0e0d;
-  --status-danger-bg: #2d1c1b;
-  --status-danger-border: #593230;
+  --status-warning: #fbbf24;
+  --status-warning-bg: #281f12;
+  --status-warning-border: #523e1d;
 
-  --status-info: #8bb0d6;
-  --status-info-bg: #1b222b;
-  --status-info-border: #2e3f54;
+  --status-danger: #f87171;
+  --status-danger-fg: #240c0c;
+  --status-danger-bg: #2a1718;
+  --status-danger-border: #5c282a;
 
-  /* Warm dark surface elevation tokens */
-  --scroll-shadow: rgb(0 0 0 / 0.44);
-  --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.42), 0 0 0 1px rgb(255 255 255 / 0.06);
-  --shadow-composer: 0 4px 24px rgb(0 0 0 / 0.36);
+  --status-info: #60a5fa;
+  --status-info-bg: #132038;
+  --status-info-border: #253d66;
 
-  /* Thin warm scrollbar tokens (Dark) */
-  --scrollbar-thumb: #665e55;
-  --scrollbar-thumb-hover: #857b70;
+  /* Obsidian surface elevation tokens */
+  --scroll-shadow: rgb(0 0 0 / 0.45);
+  --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.08);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.28);
+  --shadow-composer:
+    0 6px 24px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(255 255 255 / 0.05);
+
+  /* Clean neutral scrollbar tokens (Dark) */
+  --scrollbar-thumb: #4b5059;
+  --scrollbar-thumb-hover: #6d7380;
   --scrollbar-track: transparent;
 
-  /* CodeMirror 6 syntax tokens (Warm Espresso Dark) */
-  --cm-keyword: #8bb0d6;
-  --cm-string: #7e9a7a;
-  --cm-number: #e4b168;
-  --cm-comment: #857d73;
-  --cm-fn: #d68a67;
-  --cm-operator: #b8aea2;
-  --cm-gutter-text: #756d63;
-  --cm-active-line: rgb(49 43 37 / 0.65);
-  --cm-active-gutter: rgb(49 43 37 / 0.95);
-  --cm-selection: #47362b;
+  /* CodeMirror 6 syntax tokens (Obsidian Graphite Dark) */
+  --cm-keyword: #60a5fa;
+  --cm-string: #34d399;
+  --cm-number: #fbbf24;
+  --cm-comment: #71717a;
+  --cm-fn: #5eead4;
+  --cm-operator: #a1a1aa;
+  --cm-gutter-text: #626770;
+  --cm-active-line: rgb(34 37 42 / 0.7);
+  --cm-active-gutter: rgb(34 37 42 / 0.95);
+  --cm-selection: #1a3a32;
 
   /* Step shimmer gradient */
-  --shimmer-base: #8e857b;
-  --shimmer-highlight: #f7f2ea;
+  --shimmer-base: #7c828d;
+  --shimmer-highlight: #f4f4f5;
 
-  --primary: var(--brand-accent);
-  --primary-foreground: var(--brand-accent-fg);
+  --primary: var(--cta-primary);
+  --primary-foreground: var(--cta-primary-fg);
   --ring: var(--brand-accent);
 }
 
@@ -225,6 +237,8 @@
   --color-ink-muted: var(--ink-muted);
   --color-hairline: var(--border-hairline);
   --color-subtle-border: var(--border-subtle);
+  --color-cta: var(--cta-primary);
+  --color-cta-fg: var(--cta-primary-fg);
   --color-brand-accent: var(--brand-accent);
   --color-brand-accent-fg: var(--brand-accent-fg);
   --color-brand-accent-border: var(--brand-accent-border);
@@ -275,25 +289,6 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
-}
-
-/* Whisper-quiet paper grain overlaid above canvas & sidebar, below dialogs/popovers */
-.sp-paper-grain {
-  position: fixed;
-  inset: 0;
-  z-index: 35;
-  pointer-events: none;
-  user-select: none;
-  opacity: 0.025;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 180px 180px;
-}
-
-.dark .sp-paper-grain {
-  opacity: 0.032;
-  mix-blend-mode: overlay;
 }
 
 .scroll-shadow-y {

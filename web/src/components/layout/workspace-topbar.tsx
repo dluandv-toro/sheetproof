@@ -67,7 +67,7 @@ export function WorkspaceTopbar({
 
         <nav
           aria-label="Workspace views"
-          className="inline-flex shrink-0 items-center rounded-full border border-subtle-border bg-recessed/75 p-0.5 text-xs"
+          className="inline-flex shrink-0 items-center rounded-full bg-recessed p-0.5 text-xs"
         >
           {VIEW_ITEMS.map((item) => {
             const active = activeView === item.key;

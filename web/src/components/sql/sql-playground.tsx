@@ -117,7 +117,7 @@ export function SqlPlayground({
             type="button"
             disabled={running || !sqlValue.trim()}
             onClick={() => void handleRun()}
-            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-verified px-3.5 text-xs font-medium text-verified-fg whitespace-nowrap transition-colors hover:bg-verified/90 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-cta px-3.5 text-xs font-medium text-cta-fg whitespace-nowrap transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {running ? (
               <>

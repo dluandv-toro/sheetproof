@@ -305,7 +305,7 @@ export function SettingsDialog({
                   }}
                   placeholder="https://api.openai.com/v1"
                   aria-label="Custom OpenAI-compatible base URL"
-                  className="h-8 bg-surface-subtle font-mono text-xs"
+                  className="h-8 rounded-lg border-transparent bg-recessed/75 font-mono text-xs focus:border-hairline focus:bg-surface"
                 />
               )}
 

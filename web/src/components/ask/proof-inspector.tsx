@@ -53,13 +53,13 @@ function AnswerHero({ response }: { response: ProofResponse }) {
   );
 
   if (parsed.kind === "null") {
-    return <p className="font-mono text-2xl font-semibold text-ink-muted">—</p>;
+    return <p className="font-sans text-2xl font-semibold text-ink-muted">—</p>;
   }
 
   if (parsed.kind === "table") {
     return (
       <div className="space-y-0.5">
-        <p className="font-mono text-xl font-semibold tracking-tight text-ink tabular-nums">
+        <p className="font-sans text-xl font-semibold tracking-tight text-ink tabular-nums">
           {formatProofTableHero(parsed)}
         </p>
         {parsed.columns.length > 0 && (
@@ -116,7 +116,7 @@ function AnswerHero({ response }: { response: ProofResponse }) {
 
   if (parsed.kind === "number" || parsed.kind === "percent") {
     return (
-      <p className="font-mono text-3xl font-semibold tracking-tight text-ink tabular-nums wrap-break-word">
+      <p className="font-sans text-3xl font-semibold tracking-[-0.025em] text-ink tabular-nums wrap-break-word">
         {parsed.formatted}
       </p>
     );
@@ -124,7 +124,7 @@ function AnswerHero({ response }: { response: ProofResponse }) {
 
   if (parsed.kind === "date") {
     return (
-      <p className="font-mono text-2xl font-semibold tracking-tight text-ink tabular-nums">
+      <p className="font-sans text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums">
         {parsed.formatted}
       </p>
     );
@@ -510,7 +510,7 @@ export function ProofInspector({
       <div className="chat-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <TabsContent value="proof" className="mt-0 space-y-4">
           {!selectedResponse ? (
-            <div className="space-y-2 rounded-lg border border-dashed border-hairline bg-surface/70 px-5 py-14 text-center">
+            <div className="space-y-2 rounded-2xl border border-dashed border-hairline bg-surface px-5 py-14 text-center">
               <p className="font-serif text-lg font-medium text-ink">
                 No answer selected
               </p>
@@ -605,7 +605,7 @@ export function ProofInspector({
               )}
 
               {isUnanswerableWithoutSql ? (
-                <div className="space-y-3 rounded-lg border border-hairline bg-surface px-4 py-4">
+                <div className="space-y-3 rounded-2xl border border-hairline bg-surface px-4 py-4 shadow-(--shadow-card)">
                   <div className="space-y-1">
                     <p className="text-sm font-medium text-ink">
                       Insufficient data in this workspace to answer

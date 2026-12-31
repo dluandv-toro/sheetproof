@@ -4,21 +4,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowDown,
-  ArrowUp,
   BarChart3,
   CornerDownLeft,
   Database,
   Layers,
   Loader2,
-  Lock,
   Plus,
-  Scale,
-  ShieldCheck,
   ShoppingBag,
   Sparkles,
   TrendingUp,
 } from "lucide-react";
-import { animate, motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -41,19 +37,14 @@ import {
   useDictate,
 } from "@/components/ask/dictate-button";
 import { HomeAmbientBackdrop } from "@/components/home/home-ambient-backdrop";
-import { SheetProofLogo } from "@/components/layout/sheetproof-logo";
+import { HomeIntroScene } from "@/components/home/home-intro-scene";
 import { useWorkspaceShell } from "@/components/layout/workspace-shell";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import {
-  EDITORIAL_EASE,
-  EDITORIAL_SPRING,
-  fadeUpItem,
-  staggerContainer,
-} from "@/lib/motion";
+import { EDITORIAL_SPRING, fadeUpItem, staggerContainer } from "@/lib/motion";
 import { useDefaultAskMode } from "@/lib/preferences";
 import { queryKeys, useWorkspaceDetailQuery } from "@/lib/queries";
 import {
@@ -65,91 +56,35 @@ import type { InferenceMode } from "@/lib/types";
 function SuggestionIcon({ icon }: { icon: HomeSuggestionIcon }) {
   if (icon === "orders") {
     return (
-      <ShoppingBag
-        className="size-4 text-verified"
-        strokeWidth={1.7}
-        aria-hidden="true"
-      />
+      <span className="inline-flex size-7 items-center justify-center rounded-lg bg-verified-bg text-verified">
+        <ShoppingBag
+          className="size-3.5"
+          strokeWidth={1.8}
+          aria-hidden="true"
+        />
+      </span>
     );
   }
   if (icon === "trend") {
     return (
-      <TrendingUp
-        className="size-4 text-info"
-        strokeWidth={1.7}
-        aria-hidden="true"
-      />
+      <span className="inline-flex size-7 items-center justify-center rounded-lg bg-info-bg text-info">
+        <TrendingUp className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+      </span>
     );
   }
   if (icon === "ranking") {
     return (
-      <BarChart3
-        className="size-4 text-warning"
-        strokeWidth={1.7}
-        aria-hidden="true"
-      />
+      <span className="inline-flex size-7 items-center justify-center rounded-lg bg-warning-bg text-warning">
+        <BarChart3 className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+      </span>
     );
   }
   return (
-    <Layers
-      className="size-4 text-ink-muted"
-      strokeWidth={1.7}
-      aria-hidden="true"
-    />
+    <span className="inline-flex size-7 items-center justify-center rounded-lg bg-recessed text-ink-muted">
+      <Layers className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+    </span>
   );
 }
-
-/** SSR-safe animated count-up strictly for Scene 2 static benchmark KPIs (never live answers). */
-function CountUpMetric({
-  target,
-  active,
-  prefix = "",
-  suffix = "",
-  format = false,
-}: {
-  target: number;
-  active: boolean;
-  prefix?: string;
-  suffix?: string;
-  format?: boolean;
-}) {
-  const reduced = useReducedMotion();
-  const [display, setDisplay] = useState(target);
-
-  useEffect(() => {
-    if (!active) return;
-    if (reduced || target === 0) {
-      setDisplay(target);
-      return;
-    }
-    const controls = animate(0, target, {
-      duration: 0.75,
-      ease: EDITORIAL_EASE,
-      onUpdate: (latest) => setDisplay(Math.round(latest)),
-    });
-    return () => controls.stop();
-  }, [active, reduced, target]);
-
-  const text = format
-    ? new Intl.NumberFormat("en-US").format(display)
-    : String(display);
-  return (
-    <>
-      {prefix}
-      {text}
-      {suffix}
-    </>
-  );
-}
-
-const CONTOUR_PATHS = [
-  "M-40 175 C 160 110, 360 225, 580 140 S 940 70, 1240 135",
-  "M-40 148 C 190 85, 380 198, 610 114 S 970 48, 1240 110",
-  "M-40 120 C 210 60, 410 170, 640 88 S 995 26, 1240 86",
-  "M-40 94 C 240 36, 445 142, 680 62 S 1020 8, 1240 62",
-  "M-40 68 C 265 14, 480 115, 720 38 S 1045 -8, 1240 40",
-  "M-40 44 C 290 -6, 515 88, 760 18 S 1070 -20, 1240 20",
-];
 
 function EditorialEyebrow({ label }: { label: string }) {
   return (
@@ -635,7 +570,7 @@ export function WorkspaceHome() {
               <motion.form
                 variants={fadeUpItem}
                 onSubmit={handleFormSubmit}
-                className="rounded-2xl border border-hairline bg-surface shadow-(--shadow-composer) transition-colors focus-within:border-brand-accent/45"
+                className="rounded-2xl border border-hairline bg-surface shadow-(--shadow-composer) transition-colors focus-within:border-ink/25"
               >
                 <label htmlFor="home-ask-input" className="sr-only">
                   Ask a question
@@ -762,7 +697,7 @@ export function WorkspaceHome() {
                           type="submit"
                           aria-label="Send question"
                           disabled={workspaces.length > 0 && !question.trim()}
-                          className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-cta text-cta-fg transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <CornerDownLeft
                             className="size-3.5"
@@ -788,14 +723,24 @@ export function WorkspaceHome() {
               {/* 4 compact schema-grounded suggestion cards */}
               <motion.div variants={fadeUpItem} className="min-h-28 space-y-3">
                 {!loadingWorkspaces && workspaces.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 pt-2">
-                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <div className="rounded-2xl border border-brand-accent-border/65 bg-warm-tint p-5 text-center sm:p-6">
+                    <p className="text-xs font-medium text-brand-accent">
+                      {adapter.mode === "browser"
+                        ? "Instant local sandbox"
+                        : "Get started"}
+                    </p>
+                    <p className="mt-1 text-sm text-ink">
+                      {adapter.mode === "browser"
+                        ? "Explore a pre-built retail ledger in DuckDB-Wasm — zero uploads or server required."
+                        : "Upload your Excel or CSV sales ledger to run deterministic data-trap audits."}
+                    </p>
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                       {adapter.mode === "browser" && (
                         <button
                           type="button"
                           disabled={loadingDemo}
                           onClick={() => void handleLoadDemo()}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-verified px-5 py-2 text-xs font-medium text-verified-fg shadow-xs transition-colors hover:bg-verified/90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-cta px-5 py-2 text-xs font-medium text-cta-fg shadow-xs transition-colors hover:bg-cta/90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           {loadingDemo ? (
                             <Loader2
@@ -815,20 +760,20 @@ export function WorkspaceHome() {
                         onClick={openUpload}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                           adapter.mode === "browser"
-                            ? "border border-hairline bg-surface text-ink hover:bg-recessed"
-                            : "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90"
+                            ? "border border-hairline bg-surface text-ink hover:border-ink/20 hover:bg-surface-subtle"
+                            : "bg-cta text-cta-fg shadow-xs hover:bg-cta/90"
                         }`}
                       >
                         <Plus className="size-3.5" aria-hidden="true" />
                         {adapter.mode === "browser"
-                          ? "Upload CSV / Parquet"
+                          ? "Upload .xlsx / .csv"
                           : "Upload your first Excel/CSV"}
                       </button>
                     </div>
                     {loadingDemo && (
                       <output
                         aria-live="polite"
-                        className="mt-1 w-full max-w-sm space-y-1.5"
+                        className="mx-auto mt-3 block w-full max-w-sm space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-3 text-[11px] leading-none">
                           <span className="truncate text-ink-muted">
@@ -850,7 +795,7 @@ export function WorkspaceHome() {
                       </output>
                     )}
                     {demoError && (
-                      <p role="alert" className="text-xs text-danger">
+                      <p role="alert" className="mt-2 text-xs text-danger">
                         {demoError}
                       </p>
                     )}
@@ -872,7 +817,7 @@ export function WorkspaceHome() {
                           key={card.question}
                           type="button"
                           onClick={() => navigateToAsk(card.question)}
-                          className="flex min-h-22 cursor-pointer flex-col justify-between gap-2 rounded-xl border border-hairline bg-surface p-3 text-left transition-colors hover:border-brand-accent/40 hover:bg-warm-tint/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="flex min-h-22 cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-hairline bg-surface p-3.5 text-left shadow-(--shadow-card) transition-colors hover:border-ink/20 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <SuggestionIcon icon={card.icon} />
                           <span className="line-clamp-2 text-xs leading-snug text-ink">
@@ -913,254 +858,13 @@ export function WorkspaceHome() {
           </div>
         </section>
 
-        {/* Scene 2: Full-width editorial intro with animated contour SVG & KPI count-up */}
-        <section
-          id="how-it-works"
-          ref={introSceneRef}
-          aria-label="How SheetProof verifies answers"
-          aria-hidden={!introOpen || undefined}
-          inert={!introOpen || undefined}
+        <HomeIntroScene
+          introOpen={introOpen}
+          introSceneRef={introSceneRef}
+          introHeadingRef={introHeadingRef}
           onScroll={handleIntroScroll}
-          className="chat-scrollbar h-full w-full overflow-y-auto bg-canvas"
-        >
-          <div className="sticky top-0 z-10 border-b border-subtle-border/80 bg-canvas/90 backdrop-blur-sm">
-            <div className="mx-auto flex h-12 max-w-5xl items-center justify-between gap-3 px-4 sm:px-8">
-              <button
-                type="button"
-                onClick={() => switchScene("chat")}
-                className="hidden cursor-pointer items-center gap-2 rounded-md text-ink transition-colors hover:text-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex"
-              >
-                <SheetProofLogo className="size-4.5 shrink-0" />
-                <span className="font-serif text-[16px] font-medium tracking-[-0.015em]">
-                  SheetProof
-                </span>
-              </button>
-
-              <span className="truncate text-xs font-medium text-ink-muted lg:hidden">
-                How SheetProof verifies
-              </span>
-
-              <button
-                type="button"
-                onClick={() => switchScene("chat")}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3.5 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <ArrowUp className="size-3.5" aria-hidden="true" />
-                <span>Back to Q&amp;A</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="relative overflow-x-clip">
-            {/* Subtle inline topographic contour SVG behind Scene 2 header */}
-            <svg
-              viewBox="0 0 1200 220"
-              fill="none"
-              preserveAspectRatio="xMidYMin slice"
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-56 w-full select-none text-brand-accent/18"
-            >
-              {CONTOUR_PATHS.map((d, idx) => (
-                <motion.path
-                  key={d}
-                  d={d}
-                  stroke="currentColor"
-                  strokeWidth="1"
-                  initial={{ pathLength: 0, opacity: 0 }}
-                  animate={
-                    introOpen
-                      ? { pathLength: 1, opacity: 1 }
-                      : { pathLength: 0, opacity: 0 }
-                  }
-                  transition={{
-                    pathLength: {
-                      duration: 1.1,
-                      delay: idx * 0.08,
-                      ease: EDITORIAL_EASE,
-                    },
-                    opacity: { duration: 0.4, delay: idx * 0.08 },
-                  }}
-                />
-              ))}
-            </svg>
-
-            <motion.div
-              variants={staggerContainer}
-              initial="hidden"
-              animate={introOpen ? "visible" : "hidden"}
-              className="relative mx-auto max-w-4xl space-y-14 px-4 py-12 sm:px-8 sm:py-16"
-            >
-              {/* 1. Verification pipeline */}
-              <motion.section variants={fadeUpItem} className="space-y-6">
-                <div className="space-y-2.5">
-                  <EditorialEyebrow label="Verification pipeline" />
-                  <h2
-                    ref={introHeadingRef}
-                    tabIndex={-1}
-                    className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink outline-none sm:text-[32px] sm:leading-tight"
-                  >
-                    From raw spreadsheets to{" "}
-                    <em className="italic text-brand-accent">auditable</em>{" "}
-                    numbers
-                  </h2>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <motion.article
-                    variants={fadeUpItem}
-                    className="space-y-2.5 rounded-xl border border-hairline bg-surface p-5"
-                  >
-                    <div className="inline-flex size-8 items-center justify-center rounded-full bg-verified-bg text-verified">
-                      <ShieldCheck className="size-4" aria-hidden="true" />
-                    </div>
-                    <h3 className="text-sm font-semibold text-ink">
-                      1. Ingest &amp; 0-LLM trap scan
-                    </h3>
-                    <p className="text-xs leading-relaxed text-ink-muted">
-                      Non-destructively isolates totals, footers, and duplicate
-                      rows into{" "}
-                      <code className="font-mono text-[11px]">__excluded</code>{" "}
-                      with full file, sheet, and row provenance.
-                    </p>
-                  </motion.article>
-
-                  <motion.article
-                    variants={fadeUpItem}
-                    className="space-y-2.5 rounded-xl border border-hairline bg-surface p-5"
-                  >
-                    <div className="inline-flex size-8 items-center justify-center rounded-full bg-info-bg text-info">
-                      <Scale className="size-4" aria-hidden="true" />
-                    </div>
-                    <h3 className="text-sm font-semibold text-ink">
-                      2. Multi-run SQL &amp; voting
-                    </h3>
-                    <p className="text-xs leading-relaxed text-ink-muted">
-                      Generates independent DuckDB queries, repairs syntax
-                      errors, and checks strict consensus; abstains rather than
-                      guessing when streams disagree.
-                    </p>
-                  </motion.article>
-
-                  <motion.article
-                    variants={fadeUpItem}
-                    className="space-y-2.5 rounded-xl border border-hairline bg-surface p-5"
-                  >
-                    <div className="inline-flex size-8 items-center justify-center rounded-full bg-warm-tint text-brand-accent">
-                      <Database className="size-4" aria-hidden="true" />
-                    </div>
-                    <h3 className="text-sm font-semibold text-ink">
-                      3. SQL proof &amp; evidence table
-                    </h3>
-                    <p className="text-xs leading-relaxed text-ink-muted">
-                      Every answer ships with exact read-only SQL, an exportable
-                      UTF-8 BOM CSV table, and one-click handoff to the SQL
-                      Playground.
-                    </p>
-                  </motion.article>
-                </div>
-              </motion.section>
-
-              {/* 2. Verified metrics (static benchmarks with count-up) */}
-              <motion.section variants={fadeUpItem} className="space-y-6">
-                <div className="space-y-2.5">
-                  <EditorialEyebrow label="Verified benchmarks" />
-                  <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink sm:text-[32px] sm:leading-tight">
-                    Measured speed and data integrity
-                  </h2>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-xl border border-hairline bg-surface p-4">
-                    <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
-                      <CountUpMetric
-                        target={10}
-                        active={introOpen}
-                        prefix="<"
-                        suffix="ms"
-                      />
-                    </p>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      DuckDB query execution on 90K-row ledgers
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-hairline bg-surface p-4">
-                    <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
-                      <CountUpMetric target={3000} active={introOpen} format />
-                    </p>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      Formatted outputs verified through{" "}
-                      <code className="font-mono text-[10px]">answer.ts</code>
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-hairline bg-surface p-4">
-                    <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
-                      <CountUpMetric
-                        target={100}
-                        active={introOpen}
-                        suffix="%"
-                      />
-                    </p>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      Answers paired with executable SQL &amp; provenance
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-hairline bg-surface p-4">
-                    <p className="font-mono text-2xl font-semibold text-ink tabular-nums">
-                      <CountUpMetric target={0} active={introOpen} />
-                    </p>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      Silent edits to source sheets or rulebooks
-                    </p>
-                  </div>
-                </div>
-              </motion.section>
-
-              {/* 3. Safety guardrails */}
-              <motion.section variants={fadeUpItem} className="space-y-6">
-                <div className="space-y-2.5">
-                  <EditorialEyebrow label="Safety guardrails" />
-                  <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-ink sm:text-[32px] sm:leading-tight">
-                    Hard budgets and read-only execution
-                  </h2>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5 rounded-xl border border-hairline bg-surface p-5">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                      <Lock
-                        className="size-4 text-verified"
-                        aria-hidden="true"
-                      />
-                      <span>Guard 1 — Hard call &amp; timeout caps</span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-ink-muted">
-                      Fast mode enforces strict caps on LLM calls, SQL repair
-                      retries, and wall-clock timeouts so interactive sessions
-                      stay predictable.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5 rounded-xl border border-hairline bg-surface p-5">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                      <ShieldCheck
-                        className="size-4 text-verified"
-                        aria-hidden="true"
-                      />
-                      <span>Guard 2 — DuckDB 2.0 read-only sandbox</span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-ink-muted">
-                      Opens databases strictly read-only, blocking writes,{" "}
-                      <code className="font-mono text-[11px]">ATTACH</code>,{" "}
-                      <code className="font-mono text-[11px]">COPY</code>,{" "}
-                      <code className="font-mono text-[11px]">LOAD</code>, and
-                      direct filesystem scans.
-                    </p>
-                  </div>
-                </div>
-              </motion.section>
-            </motion.div>
-          </div>
-        </section>
+          onBackToChat={() => switchScene("chat")}
+        />
       </div>
     </div>
   );

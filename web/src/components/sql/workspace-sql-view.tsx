@@ -250,7 +250,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
             onChange={(e) => setSchemaFilter(e.target.value)}
             placeholder="Filter tables, columns…"
             aria-label="Filter tables or columns"
-            className="h-7 w-full rounded-md border border-hairline bg-surface pr-2 pl-7 text-xs text-ink placeholder:text-ink-muted/70 focus:border-brand-accent focus:outline-none"
+            className="h-7 w-full rounded-lg border border-transparent bg-recessed/80 pr-2 pl-7 text-xs text-ink placeholder:text-ink-muted/70 transition-colors focus:border-hairline focus:bg-surface focus:outline-none"
           />
         </div>
       </div>

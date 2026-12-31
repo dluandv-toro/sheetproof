@@ -2,48 +2,48 @@
 
 Visual tokens, typography, bilingual data conventions, and motion guidelines for the SheetProof web application (`web/`).
 
-## Aesthetic Direction
+## Aesthetic Direction — Sage & Emerald Editorial (v5)
 
-SheetProof pairs the warmth and restraint of an editorial ledger with the rigor of a read-only SQL audit workbench:
+SheetProof pairs the clarity of a crisp analytical workbench with the typographic restraint of an audit ledger:
 
-- **Tactile paper grain**: A subtle `.sp-paper-grain` SVG noise overlay (`opacity: 0.025` Light / `0.032` Dark, `pointer-events: none`) sits across both the canvas and sidebar without blocking clicks.
-- **Restrained editorial cues**: Understated dot-free eyebrows, flat `rounded-md` filter chips and schema type badges, pill primary CTAs (`rounded-full`), and two thin corner topographic contour clusters reserved for the home landing view (`/`).
-- **Two first-class modes**:
-  - **Light — Warm Parchment** (`#F6F2E9` canvas, `#F0EAE0` sidebar, `#FCFAF6` surface)
-  - **Dark — Warm Espresso** (`#1C1916` canvas, `#171512` sidebar, `#24211D` surface)
-- **Visual honesty**: No fake streaming tokens, no hidden hover-only trap warnings, and no decorative sparkles.
+- **Crisp canvas & clear elevation**: Pure white (`#FFFFFF`) in Light mode and obsidian graphite (`#111214`) in Dark mode, with a quiet left sidebar (`#F7F7F5` / `#0C0D0F`) and subtle secondary panes (`#FAFAFA` / `#141619`). No paper-grain noise overlays.
+- **Unified Ink Black primary CTAs**: Every primary action (`Send`, `Run Ctrl/⌘↵`, `Create workspace`, `Load Demo Retail Ledger`, `Back to Q&A`) uses solid Ink Black (`#141413` Light / `#F4F4F5` Dark) pills, reserving color strictly for brand accents and semantic data states.
+- **Signature Mist Sage focal surfaces**: Key showcase cards (Hero verification gauge frame, empty-state demo card, closing banner) use soft Mist Sage (`#EFF6F3` Light / `#13231F` Dark) paired with Deep Forest Teal (`#0F6B5B` / `#34D399`).
+- **Story-driven data visualization**: Highlight only non-100% or anomalous rows with gentle semantic washes (`bg-warning-bg` / `bg-danger-bg`), keep clean horizontal bars (`Emerald` correct, `Cobalt` precision, `Amber` abstain, `Crimson` wrong), and avoid heavy vertical table gridlines.
+- **Unified radius hierarchy**: `rounded-2xl` primary cards/dialogs, `rounded-xl` suggestion tiles/banners, `rounded-lg` recessed inputs/chips/nav rows, `rounded-full` primary CTAs and topbar view pill.
 
-## Color Tokens & WCAG AA Contrast (`>= 5.2:1`)
+## Color Tokens & WCAG AA Contrast
 
-Tokens are defined in `web/src/globals.css` (`:root` and `.dark`) and shared across Tailwind utilities, CodeMirror 6 (`--cm-*`), and thin warm scrollbars (`--scrollbar-*`).
+Tokens live in `web/src/globals.css` (`:root` and `.dark`) and drive Tailwind utilities, CodeMirror 6 (`--cm-*`), and thin neutral scrollbars (`--scrollbar-*`).
 
-| Role | CSS Token | Light (Warm Parchment) | Dark (Warm Espresso) | Contrast (Light / Dark) |
-| :--- | :--- | :--- | :--- | :--- |
-| Canvas | `--bg-canvas` | `#F6F2E9` | `#1A1714` | — |
-| Sidebar | `--bg-sidebar` | `#F0EAE0` | `#141210` | — |
-| Surface | `--bg-surface` | `#FCFAF6` | `#231F1B` | — |
-| Surface Subtle | `--bg-surface-subtle` | `#F3EEE4` | `#1E1B17` | — |
-| Recessed | `--bg-recessed` | `#EAE3D7` | `#312B25` | — |
-| Warm Tint | `--bg-warm-tint` | `#F4E7DC` | `#2F2620` | — |
-| Primary Ink | `--ink-primary` | `#1F1B18` | `#F7F2EA` | `15.8:1` / `15.5:1` |
-| Muted Ink | `--ink-muted` | `#595148` | `#B8AEA2` | `7.1:1` / `7.9:1` |
-| Hairline Border | `--border-hairline` | `#DDD4C7` | `#423B33` | — |
-| Subtle Border | `--border-subtle` | `#EAE3DA` | `#332E27` | — |
-| Brand Accent (Terracotta) | `--brand-accent` | `#9A4A2E` (fg `#FCFAF6`) | `#D68A67` (fg `#1A1714`) | `6.0:1` / `6.3:1` |
-| Verified / Run (Moss) | `--status-verified` | `#566B54` (fg `#FFFFFF`) | `#7E9A7A` (fg `#141913`) | `5.8:1` / `5.8:1` |
-| Warning | `--status-warning` | `#9A5216` (bg `#FBF3E6`) | `#E4B168` (bg `#2A2217`) | `5.6:1` / `8.1:1` |
-| Danger | `--status-danger` | `#A5322A` (fg `#FFFFFF`) | `#E28078` (fg `#1F0E0D`) | `6.0:1` / `5.9:1` |
-| Info | `--status-info` | `#375A7F` (bg `#EDF2F7`) | `#8BB0D6` (bg `#1B222B`) | `6.9:1` / `7.2:1` |
+| Role | CSS Token | Light (Crisp White) | Dark (Obsidian Graphite) |
+| :--- | :--- | :--- | :--- |
+| Canvas | `--bg-canvas` | `#FFFFFF` | `#111214` |
+| Sidebar | `--bg-sidebar` | `#F7F7F5` | `#0C0D0F` |
+| Surface | `--bg-surface` | `#FFFFFF` | `#181A1D` |
+| Surface Subtle | `--bg-surface-subtle` | `#FAFAF9` | `#141619` |
+| Recessed | `--bg-recessed` | `#F3F3F0` | `#22252A` |
+| Signature Focal Tint | `--bg-warm-tint` | `#EFF6F3` | `#13231F` |
+| Primary Ink | `--ink-primary` | `#111111` | `#F4F4F5` |
+| Muted Ink | `--ink-muted` | `#5E5E5A` | `#A1A1AA` |
+| Hairline Border | `--border-hairline` | `#E6E5E1` | `#2B2F36` |
+| Subtle Border | `--border-subtle` | `#EFEEE9` | `#202329` |
+| Primary CTA (Ink Black) | `--cta-primary` | `#141413` (fg `#FFFFFF`) | `#F4F4F5` (fg `#111214`) |
+| Brand Accent (Forest Teal) | `--brand-accent` | `#0F6B5B` (fg `#FFFFFF`) | `#34D399` (fg `#0A1A15`) |
+| Verified / Correct (Emerald) | `--status-verified` | `#0D7A5F` (bg `#ECFDF5`) | `#34D399` (bg `#0F2922`) |
+| Info / Precision (Cobalt) | `--status-info` | `#2563EB` (bg `#EFF6FF`) | `#60A5FA` (bg `#132038`) |
+| Warning / Abstain (Amber) | `--status-warning` | `#C26B0A` (bg `#FEF7EC`) | `#FBBF24` (bg `#281F12`) |
+| Danger / Wrong (Crimson) | `--status-danger` | `#DC2626` (bg `#FEF2F2`) | `#F87171` (bg `#2A1718`) |
 
 ## Typography (Google Fonts via `web/index.html`, `vietnamese` + `latin`)
 
-- **Display Serif**: `Newsreader` (`400`, `500`, `600`, normal & italic) — wordmark, hero heading, section titles, and dialog headings.
-- **UI Sans**: `Inter` (`400`, `500`, `600`, `700`) — navigation, controls, prose, tables, and audit descriptions.
-- **Monospace**: `JetBrains Mono` (`400`, `500`, `600`) — SQL, identifiers, provenance (`__source_row`), timestamps, and `tabular-nums` figures.
+- **Display Serif**: `Newsreader` (`400`, `500`, `600`, normal & italic) — wordmark, hero headings, section titles, and dialog titles. Italicize at most one anchor word per hero heading in `text-brand-accent`.
+- **UI Sans**: `Inter` (`400`, `500`, `600`, `700`) — navigation, prose, controls, tables, and **large KPI / `AnswerHero` numeric figures** (`tabular-nums`).
+- **Monospace**: `JetBrains Mono` (`400`, `500`, `600`) — strictly for SQL queries, identifiers, provenance (`__source_row`), SHA-256 hashes, compact telemetry pills, and dense tabular cells.
 
 ## Motion Guardrails (`motion/react`)
 
 All motion primitives live in `web/src/lib/motion.ts` (`EDITORIAL_EASE = [0.22, 1, 0.36, 1]`, spring `{ stiffness: 360, damping: 32, mass: 0.9 }`) wrapped in `<MotionConfig reducedMotion="user">`.
 
-- **Approved**: Shared `layoutId` pills/underlines (`Ask | Data | SQL`, `Data Traps | Rulebook | Schema`, `SQL Proof | Consensus & Rules`, `Fast | Deep`), subtle Home-only ambient contour drift and desktop pointer parallax (`useMotionValue` + `useSpring`), GPU `scaleX` vote bars, waiting step shimmer, and `AnimatePresence` accordions/upload rows.
+- **Approved**: Shared `layoutId` pills/underlines (`Ask | Data | SQL`, `Data Traps | Documents | Schema`, `SQL Proof | Consensus & Rules`, `Fast | Deep`), whisper-light Home-only corner contour drift & pointer parallax, GPU width/segment transitions for static benchmark charts, Hero gauge tick reveal, waiting step shimmer, and `AnimatePresence` accordions/upload rows.
 - **Avoided**: Per-cell table animations, live-answer typewriters, and width transitions while dragging the split-pane resize handle.

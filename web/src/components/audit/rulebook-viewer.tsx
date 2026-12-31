@@ -394,7 +394,7 @@ export function RulebookViewer({
       {viewMode === "formatted" ? (
         showToc ? (
           <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start lg:gap-8">
-            <article className="min-w-0 rounded-lg border border-hairline bg-surface px-6 py-7 sm:px-10">
+            <article className="min-w-0 rounded-2xl border border-hairline bg-surface px-6 py-7 shadow-(--shadow-card) sm:px-10">
               <MarkdownDocument content={activeContent} />
             </article>
 
@@ -432,12 +432,12 @@ export function RulebookViewer({
             </nav>
           </div>
         ) : (
-          <article className="w-full rounded-lg border border-hairline bg-surface px-6 py-7 sm:px-10">
+          <article className="w-full rounded-2xl border border-hairline bg-surface px-6 py-7 shadow-(--shadow-card) sm:px-10">
             <MarkdownDocument content={activeContent} />
           </article>
         )
       ) : (
-        <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface p-5 font-mono text-xs leading-relaxed text-ink">
+        <pre className="overflow-x-auto whitespace-pre-wrap rounded-2xl border border-hairline bg-surface p-5 font-mono text-xs leading-relaxed text-ink shadow-(--shadow-card)">
           {activeContent}
         </pre>
       )}

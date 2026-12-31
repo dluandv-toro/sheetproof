@@ -507,12 +507,12 @@ export function UploadWorkspaceDialog({
                 }}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handleDrop}
-                className={`flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed px-4 py-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   showFilesError
-                    ? "border-danger bg-danger-bg/40"
+                    ? "border-danger bg-danger-bg/50"
                     : isDragging
-                      ? "border-verified bg-verified-bg/60"
-                      : "border-hairline bg-surface-subtle hover:border-brand-accent/40 hover:bg-warm-tint/35"
+                      ? "border-brand-accent/60 bg-warm-tint"
+                      : "border-hairline bg-surface-subtle hover:border-brand-accent/45 hover:bg-warm-tint/55"
                 }`}
               >
                 <Upload
@@ -721,7 +721,7 @@ export function UploadWorkspaceDialog({
                   setTouched((prev) => ({ ...prev, workspaceId: true }))
                 }
                 placeholder="e.g. shop_july (auto-filled from filename)"
-                className="h-9 bg-surface font-mono text-sm"
+                className="h-9 rounded-lg border-transparent bg-recessed/75 font-mono text-sm focus:border-hairline focus:bg-surface"
                 aria-invalid={showWsIdError}
               />
               {showWsIdError && (
@@ -892,7 +892,7 @@ export function UploadWorkspaceDialog({
                       setWasmStage(null);
                     }
                   }}
-                  className="h-8 cursor-pointer rounded-full text-xs text-verified hover:bg-verified-bg/60 hover:text-verified"
+                  className="h-8 cursor-pointer rounded-full text-xs text-brand-accent hover:bg-warm-tint hover:text-brand-accent"
                 >
                   Load demo
                 </Button>
