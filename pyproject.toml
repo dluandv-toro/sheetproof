@@ -52,6 +52,7 @@ typeCheckingMode = "basic"
 include = [
     "src",
     "scripts/backup_workspaces.py",
+    "scripts/eval_benchmark.py",
 ]
 exclude = ["**/__pycache__", ".venv"]
 
