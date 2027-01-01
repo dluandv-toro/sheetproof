@@ -511,8 +511,8 @@ export function UploadWorkspaceDialog({
   return (
     <Dialog open={open} onOpenChange={handleCancelOrClose}>
       <DialogContent className="max-h-[90vh] min-w-0 gap-0 overflow-hidden border-hairline p-0 sm:max-w-lg">
-        <DialogHeader className="border-b border-subtle-border px-5 py-4">
-          <DialogTitle className="font-serif text-xl font-medium text-ink">
+        <DialogHeader className="border-b border-subtle-border px-5 py-3.5">
+          <DialogTitle className="font-serif text-lg font-medium tracking-[-0.015em] text-ink">
             Create workspace
           </DialogTitle>
           <DialogDescription className="text-xs text-ink-muted">
@@ -783,7 +783,7 @@ export function UploadWorkspaceDialog({
                     onChange={(e) => setRulebookText(e.target.value)}
                     rows={3}
                     placeholder="# Business Rules&#10;- Only count Completed orders in net revenue."
-                    className="bg-surface font-mono text-xs"
+                    className="rounded-lg border border-hairline bg-surface-subtle font-mono text-xs transition-colors focus:border-brand-accent/60 focus:bg-surface focus:ring-2 focus:ring-ring/20"
                   />
                 )}
 
@@ -794,7 +794,7 @@ export function UploadWorkspaceDialog({
                     onChange={(e) => setNotesText(e.target.value)}
                     rows={3}
                     placeholder="# Workspace Notes (README.md)&#10;- Describe data export dates, sheet quirks, or store context."
-                    className="bg-surface font-mono text-xs"
+                    className="rounded-lg border border-hairline bg-surface-subtle font-mono text-xs transition-colors focus:border-brand-accent/60 focus:bg-surface focus:ring-2 focus:ring-ring/20"
                   />
                 )}
               </div>
@@ -820,7 +820,7 @@ export function UploadWorkspaceDialog({
                   setTouched((prev) => ({ ...prev, workspaceId: true }))
                 }
                 placeholder="e.g. shop_july (auto-filled from filename)"
-                className="h-9 rounded-lg border-transparent bg-recessed/75 font-mono text-sm focus:border-hairline focus:bg-surface"
+                className="h-9 rounded-lg border border-hairline bg-surface-subtle font-mono text-sm transition-colors focus:border-brand-accent/60 focus:bg-surface focus:ring-2 focus:ring-ring/20"
                 aria-invalid={showWsIdError}
               />
               {showWsIdError && (
@@ -866,7 +866,7 @@ export function UploadWorkspaceDialog({
                       type="date"
                       value={asOfDate}
                       onChange={(e) => setAsOfDate(e.target.value)}
-                      className="h-8 w-44 bg-surface font-mono text-xs"
+                      className="h-8 w-44 rounded-lg border border-hairline bg-surface-subtle font-mono text-xs transition-colors focus:border-brand-accent/60 focus:bg-surface focus:ring-2 focus:ring-ring/20"
                     />
                   </div>
 
@@ -998,10 +998,10 @@ export function UploadWorkspaceDialog({
               )}
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={() => handleCancelOrClose(false)}
-                className="h-8 cursor-pointer rounded-full text-xs text-ink-muted hover:bg-recessed hover:text-ink"
+                className="h-8 cursor-pointer rounded-full bg-surface text-xs text-ink-muted hover:text-ink"
               >
                 Cancel
               </Button>
@@ -1009,7 +1009,7 @@ export function UploadWorkspaceDialog({
                 type="submit"
                 size="sm"
                 disabled={submitting}
-                className="h-8 cursor-pointer gap-1.5 rounded-full bg-primary px-4 text-xs text-primary-foreground hover:bg-primary/90"
+                className="h-8 cursor-pointer gap-1.5 rounded-full bg-cta px-4 text-xs text-cta-fg hover:bg-cta/90"
               >
                 {submitting ? (
                   <>

@@ -103,12 +103,46 @@ test.describe("Browser Wasm Local-First Engine", () => {
       await runBtn.click();
     };
 
-    // 4. Run accent-insensitive Vietnamese DuckDB query
+    // 4. Run accent-insensitive Vietnamese DuckDB query & verify v6 Chart + Columns drawer
     await replaceEditorSql(
       `SELECT replace(strip_accents(lower("Trạng thái")), 'đ', 'd') AS st, COUNT(*) AS n FROM sales GROUP BY 1 ORDER BY 2 DESC`,
     );
     await expect(page.getByText("hoan thanh").first()).toBeVisible();
     await expect(page.getByText("da xong").first()).toBeVisible();
+
+    await page.getByRole("button", { name: /^Chart$/i }).click();
+    await expect(page.locator(".recharts-surface").first()).toBeVisible();
+    await page.getByRole("button", { name: /^Columns$/i }).click();
+    const columnsDrawer = page.getByRole("complementary", {
+      name: /Column quick statistics/i,
+    });
+    await expect(columnsDrawer).toBeVisible();
+    await page.getByRole("button", { name: /^Results$/i }).click();
+    // Verify SQL results table footer and Columns drawer stay bounded inside viewport (no void / overflow)
+    const layoutMetrics = await page.evaluate(() => {
+      const aside = document.querySelector(
+        'aside[aria-label="Column quick statistics"]',
+      );
+      const tableRegion = document.querySelector(
+        'section[aria-label="SQL Playground query results"]',
+      );
+      if (!aside || !tableRegion) return null;
+      const asideRect = aside.getBoundingClientRect();
+      const tableRect = tableRegion.getBoundingClientRect();
+      return {
+        viewportH: window.innerHeight,
+        asideBottom: asideRect.bottom,
+        tableHeight: tableRect.height,
+        asideHeight: asideRect.height,
+      };
+    });
+    expect(layoutMetrics).not.toBeNull();
+    if (layoutMetrics) {
+      expect(layoutMetrics.asideBottom).toBeLessThanOrEqual(
+        layoutMetrics.viewportH + 2,
+      );
+      expect(layoutMetrics.tableHeight).toBeGreaterThan(80);
+    }
 
     // 5. Verify Guard 2 blocks local file scans
     await replaceEditorSql("SELECT * FROM '/etc/hosts'");
@@ -123,6 +157,16 @@ test.describe("Browser Wasm Local-First Engine", () => {
     await expect(
       page.getByRole("cell", { name: /3,370|3370/ }).first(),
     ).toBeVisible();
+
+    // 7. Verify custom L3 Workspace Switcher dropdown on Home (no native <select>)
+    await page.getByRole("link", { name: /^Home$/i }).click();
+    await page.waitForURL("**/");
+    const wsSwitcher = page.locator("button#home-ws-select");
+    await expect(wsSwitcher).toBeVisible();
+    await expect(page.locator("select#home-ws-select")).toHaveCount(0);
+    await wsSwitcher.click();
+    await expect(page.getByRole("menuitem").first()).toBeVisible();
+    await page.keyboard.press("Escape");
 
     expect(
       externalDuckDbExtensionRequests,
@@ -181,6 +225,84 @@ test.describe("Browser Wasm Local-First Engine", () => {
       .click();
     await expect(
       page.getByRole("button", { name: /Switch to dark mode/i }),
+    ).toBeVisible();
+  });
+
+  test("supports Scene 2 interactive Guard 2 demo, flow pause control, and Cmd/Ctrl+K palette", async ({
+    page,
+  }) => {
+    await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
+      route.fulfill({ status: 200, contentType: "text/css", body: "" }),
+    );
+    await page.addInitScript(() => {
+      window.localStorage.setItem("sheetproof:engine-mode", "browser");
+    });
+
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: /See how SheetProof verifies/i })
+      .click();
+
+    // Click inline capability pill -> SQL Sandbox -> DROP TABLE sales -> Guard 2 block
+    await page.getByRole("button", { name: /Read-Only DuckDB/i }).click();
+    await page.getByRole("button", { name: /DROP TABLE sales/i }).click();
+    await expect(
+      page.getByText(/Guard 2 Blocked · HTTP 400/i).first(),
+    ).toBeVisible();
+
+    // Pause Hub-and-Spoke flow diagram animation (button toggles label without conflicting aria-pressed)
+    const pauseBtn = page.getByRole("button", { name: /Pause animation/i });
+    await pauseBtn.click();
+    const playBtn = page.getByRole("button", { name: /Play animation/i });
+    await expect(playBtn).toBeVisible();
+    await playBtn.click();
+    await expect(
+      page.getByRole("button", { name: /Pause animation/i }),
+    ).toBeVisible();
+
+    // Verify Scene 2 pill-rail scrollspy lock: clicking Architecture stays active without bouncing
+    const archNavBtn = page
+      .getByRole("navigation", { name: /Overview sections/i })
+      .getByRole("button", { name: /^Architecture$/i });
+    await archNavBtn.click();
+    await expect(archNavBtn).toHaveAttribute("aria-current", "location");
+    await page.waitForTimeout(350);
+    await expect(archNavBtn).toHaveAttribute("aria-current", "location");
+
+    // Return via Back to Q&A and exercise Cmd/Ctrl+K Command Palette -> Settings (2-col, footerless)
+    await page.getByRole("button", { name: /Back to Q&A/i }).click();
+    await page.keyboard.press("ControlOrMeta+k");
+    const cmdInput = page.getByRole("textbox", { name: /Search commands/i });
+    await expect(cmdInput).toBeVisible();
+    await cmdInput.fill("Open Settings");
+    await page.keyboard.press("Enter");
+    const settingsDialog = page.getByRole("dialog");
+    await expect(settingsDialog.getByText("Settings").first()).toBeVisible();
+    await expect(
+      settingsDialog.getByRole("tab", { name: /^General$/i }),
+    ).toBeVisible();
+    await expect(
+      settingsDialog.getByRole("tab", { name: /^Engine & AI$/i }),
+    ).toBeVisible();
+    await expect(
+      settingsDialog.getByRole("tab", { name: /^System$/i }),
+    ).toBeVisible();
+    await expect(
+      settingsDialog.getByRole("button", { name: /^Done$/i }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // Verify standalone Local Profile dialog opens separately from Settings
+    await page
+      .getByRole("button", { name: /Open local profile/i })
+      .first()
+      .click();
+    const profileDialog = page.getByRole("dialog");
+    await expect(
+      profileDialog.getByText(/Display profile/i).first(),
+    ).toBeVisible();
+    await expect(
+      profileDialog.getByText(/Local-only · no cloud sign-in/i),
     ).toBeVisible();
   });
 });

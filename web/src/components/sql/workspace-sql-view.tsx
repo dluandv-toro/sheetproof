@@ -19,6 +19,7 @@ import {
   type SqlTemplate,
 } from "@/components/sql/sql-playground";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   Tooltip,
   TooltipContent,
@@ -324,7 +325,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                       aria-expanded={isExpanded}
                       aria-label={`Toggle columns for ${tbl.name}`}
                       onClick={() => toggleTableExpand(tbl.name)}
-                      className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-muted hover:text-ink"
+                      className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <ChevronRight
                         className={`size-3 transition-transform ${
@@ -506,20 +507,16 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
             </div>
           )}
 
-          {/* Mobile overlay Schema drawer */}
-          {mobileSchemaOpen && (
-            <div className="fixed inset-0 z-40 flex lg:hidden">
-              <div className="h-full w-64 max-w-[82vw] border-r border-hairline bg-surface-elevated shadow-(--shadow-popover)">
-                {renderSchemaSidebar(true)}
-              </div>
-              <button
-                type="button"
-                aria-label="Close schema backdrop"
-                onClick={() => setMobileSchemaOpen(false)}
-                className="flex-1 bg-ink/25"
-              />
-            </div>
-          )}
+          {/* Accessible mobile Schema drawer (focus trap + Esc) */}
+          <Dialog open={mobileSchemaOpen} onOpenChange={setMobileSchemaOpen}>
+            <DialogContent
+              showCloseButton={false}
+              className="top-0 left-0 flex h-full w-64 max-w-[82vw] translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-r border-hairline bg-surface-subtle p-0 sm:max-w-xs lg:hidden"
+            >
+              <DialogTitle className="sr-only">Database schema</DialogTitle>
+              {renderSchemaSidebar(true)}
+            </DialogContent>
+          </Dialog>
 
           {/* Full-width SQL Playground */}
           <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -530,6 +527,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
               schema={sqlSchema}
               templates={sqlTemplates}
               insertRequest={insertRequest}
+              onInsertColumn={handleInsertColumn}
               editorMinHeight="220px"
               fullWidthLayout
             />

@@ -26,6 +26,8 @@ export function useHealthQuery() {
   return useQuery({
     queryKey: queryKeys.health(adapter.mode),
     queryFn: () => adapter.getHealth(),
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -34,6 +36,8 @@ export function useWorkspacesQuery() {
   return useQuery({
     queryKey: queryKeys.workspaces(adapter.mode),
     queryFn: () => adapter.listWorkspaces(),
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -43,6 +47,8 @@ export function useWorkspaceDetailQuery(workspaceId: string | null) {
     queryKey: queryKeys.workspace(workspaceId ?? "", adapter.mode),
     queryFn: () => adapter.getWorkspace(workspaceId ?? ""),
     enabled: Boolean(workspaceId),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -56,6 +62,7 @@ export function useConversationsQuery(
     queryFn: () => adapter.listConversations(workspaceId ?? ""),
     enabled: Boolean(workspaceId) && (options?.enabled ?? true),
     staleTime: 30_000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -69,5 +76,6 @@ export function useConversationMessagesQuery(
     queryFn: () => adapter.listMessages(conversationId ?? ""),
     enabled: Boolean(conversationId) && (options?.enabled ?? true),
     staleTime: 30_000,
+    refetchOnWindowFocus: false,
   });
 }

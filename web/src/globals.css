@@ -319,6 +319,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Faint architectural ledger grid shared by Scene 1 & Scene 2 hero backdrops */
+.sp-ledger-grid {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--border-hairline) 46%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--border-hairline) 46%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 32px 32px;
+  mask-image: radial-gradient(
+    ellipse 78% 68% at 50% 38%,
+    #000 18%,
+    transparent 100%
+  );
+  -webkit-mask-image: radial-gradient(
+    ellipse 78% 68% at 50% 38%,
+    #000 18%,
+    transparent 100%
+  );
+}
+
 .scroll-shadow-y {
   background:
     linear-gradient(var(--bg-surface) 30%, transparent) top / 100% 1.75rem

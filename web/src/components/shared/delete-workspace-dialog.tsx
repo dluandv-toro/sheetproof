@@ -64,9 +64,9 @@ export function DeleteWorkspaceDialog({
         }
       }}
     >
-      <DialogContent className="border-hairline p-5 sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 font-serif text-lg font-medium text-ink">
+      <DialogContent className="gap-0 overflow-hidden border-hairline p-0 sm:max-w-md">
+        <DialogHeader className="border-b border-subtle-border px-5 py-3.5">
+          <DialogTitle className="flex items-center gap-2 font-serif text-lg font-medium tracking-[-0.015em] text-ink">
             <AlertTriangle
               className="size-4 shrink-0 text-danger"
               strokeWidth={1.75}
@@ -74,7 +74,10 @@ export function DeleteWorkspaceDialog({
             />
             Delete workspace
           </DialogTitle>
-          <DialogDescription className="text-ink-muted">
+        </DialogHeader>
+
+        <div className="space-y-4 px-5 py-4">
+          <DialogDescription className="text-xs leading-relaxed text-ink-muted">
             You are about to permanently delete{" "}
             {showDisplay ? (
               <>
@@ -105,15 +108,17 @@ export function DeleteWorkspaceDialog({
             )}{" "}
             This action cannot be undone.
           </DialogDescription>
-        </DialogHeader>
 
-        {error && (
-          <Alert className="border-danger-border bg-danger-bg text-danger">
-            <AlertDescription className="text-danger">{error}</AlertDescription>
-          </Alert>
-        )}
+          {error && (
+            <Alert className="border-danger-border bg-danger-bg text-danger">
+              <AlertDescription className="text-danger">
+                {error}
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
 
-        <DialogFooter className="-mx-5 -mb-5 border-t border-hairline bg-recessed/50 px-5 py-3">
+        <DialogFooter className="mx-0 mb-0 rounded-none border-t border-subtle-border bg-surface-subtle px-5 py-3">
           <Button
             type="button"
             variant="outline"

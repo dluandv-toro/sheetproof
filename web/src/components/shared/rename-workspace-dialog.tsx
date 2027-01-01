@@ -81,10 +81,10 @@ export function RenameWorkspaceDialog({
         }
       }}
     >
-      <DialogContent className="border-hairline p-5 sm:max-w-md">
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 font-serif text-lg font-medium text-ink">
+      <DialogContent className="gap-0 overflow-hidden border-hairline p-0 sm:max-w-md">
+        <form onSubmit={(e) => void handleSubmit(e)}>
+          <DialogHeader className="border-b border-subtle-border px-5 py-3.5">
+            <DialogTitle className="flex items-center gap-2 font-serif text-lg font-medium tracking-[-0.015em] text-ink">
               <Pencil
                 className="size-4 shrink-0 text-brand-accent"
                 strokeWidth={1.75}
@@ -98,40 +98,42 @@ export function RenameWorkspaceDialog({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="rename-workspace-input"
-              className="block text-xs font-medium text-ink"
-            >
-              Display name
-            </label>
-            <input
-              id="rename-workspace-input"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={80}
-              disabled={saving}
-              autoFocus
-              placeholder="e.g. Q2 Retail Ledger"
-              className="h-9 w-full rounded-lg border border-transparent bg-recessed/75 px-3 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-hairline focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
-            />
-            {workspace && (
-              <p className="font-mono text-[11px] text-ink-muted">
-                ID: {workspace.workspace_id}
-              </p>
+          <div className="space-y-4 px-5 py-4">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="rename-workspace-input"
+                className="block text-xs font-medium text-ink"
+              >
+                Display name
+              </label>
+              <input
+                id="rename-workspace-input"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={80}
+                disabled={saving}
+                autoFocus
+                placeholder="e.g. Q2 Retail Ledger"
+                className="h-9 w-full rounded-lg border border-hairline bg-surface-subtle px-3 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-brand-accent/60 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
+              />
+              {workspace && (
+                <p className="font-mono text-[11px] text-ink-muted">
+                  ID: {workspace.workspace_id}
+                </p>
+              )}
+            </div>
+
+            {error && (
+              <Alert className="border-danger-border bg-danger-bg text-danger">
+                <AlertDescription className="text-xs text-danger">
+                  {error}
+                </AlertDescription>
+              </Alert>
             )}
           </div>
 
-          {error && (
-            <Alert className="border-danger-border bg-danger-bg text-danger">
-              <AlertDescription className="text-xs text-danger">
-                {error}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <DialogFooter className="-mx-5 -mb-5 border-t border-hairline bg-surface-subtle px-5 py-3">
+          <DialogFooter className="mx-0 mb-0 rounded-none border-t border-subtle-border bg-surface-subtle px-5 py-3">
             <Button
               type="button"
               variant="outline"
@@ -144,7 +146,7 @@ export function RenameWorkspaceDialog({
             <Button
               type="submit"
               disabled={saving || !name.trim()}
-              className="cursor-pointer rounded-full bg-primary text-xs text-primary-foreground hover:bg-primary/90"
+              className="cursor-pointer rounded-full bg-cta text-xs text-cta-fg hover:bg-cta/90"
             >
               {saving ? (
                 <>

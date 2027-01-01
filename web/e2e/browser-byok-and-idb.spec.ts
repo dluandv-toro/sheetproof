@@ -273,11 +273,12 @@ test.describe("Browser BYOK, IndexedDB v1->v2 Migration & .xlsx Upload", () => {
       .click();
     await page.waitForURL("**/workspaces/demo_retail**");
 
-    // Configure BYOK Custom provider in SettingsDialog
+    // Configure BYOK Custom provider in SettingsDialog -> Engine & AI tab
     await page
       .getByRole("button", { name: /Settings/i })
       .first()
       .click();
+    await page.getByRole("tab", { name: /^Engine & AI$/i }).click();
     await page.getByRole("button", { name: "Custom", exact: true }).click();
     await page
       .getByLabel("Custom OpenAI-compatible base URL")
@@ -748,11 +749,12 @@ test.describe("Browser BYOK, IndexedDB v1->v2 Migration & .xlsx Upload", () => {
     ).toBeVisible();
     expect(transcribeCalls).toBe(0);
 
-    // Configure Gemini BYOK key in Settings
+    // Configure Gemini BYOK key in Settings -> Engine & AI tab
     await page
       .getByRole("button", { name: /Settings/i })
       .first()
       .click();
+    await page.getByRole("tab", { name: /^Engine & AI$/i }).click();
     await page.getByRole("button", { name: "Gemini", exact: true }).click();
     await page
       .getByRole("textbox", { name: "BYOK API key", exact: true })

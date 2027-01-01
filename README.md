@@ -72,10 +72,10 @@ Browser SPA (Vite 8 · React 19 · TanStack Router & Query · Tailwind v4 · Cod
 
 - **0-LLM Data-Trap Auditing** — Non-destructively isolates titles, subtotals, footers, and duplicate export rows into `<table>__excluded` companion tables while preserving `__source_file`, `__source_sheet`, and `__source_row` provenance. Flags mixed unit prices (`MIXED_UNIT_PRICE_SPREAD`), repeated order-level columns (`ORDER_LEVEL_REPEAT`), and mid-year status label shifts (`STATUS_FINGERPRINTS`).
 - **Multi-Run SQL Consensus & SSE Streaming** — Generates independent DuckDB queries with Anytime Wave Voting (**Fast** `2+2` early-stop / **Deep** `8+4`), streamed live with Stop/Cancel support. When streams disagree or return empty results, SheetProof abstains and shows side-by-side SQL comparisons instead of fabricating a figure.
-- **Read-Only SQL Playground & Lineage** — Lazy-loaded CodeMirror 6 editor with collapsible schema explorer, `Ctrl/⌘+Enter` execution, SQL lineage chips (tables & columns), accent-insensitive Vietnamese helpers (`replace(strip_accents(...), 'đ', 'd')`), and UTF-8 BOM CSV export with formula-injection protection.
+- **Read-Only SQL Playground & Lineage** — Lazy-loaded CodeMirror 6 editor with collapsible schema explorer, auto-detected Recharts charts, column quick statistics drawer, `Run` button with OS-aware hover shortcut tooltip, SQL lineage chips (tables & columns), accent-insensitive Vietnamese helpers (`replace(strip_accents(...), 'đ', 'd')`), and UTF-8 BOM CSV export with formula-injection protection.
 - **SQLite Control-Plane & Nested Threads** — Server mode tracks workspaces, multi-thread conversations, and message proofs in `workspaces/app.db` (WAL mode) with client-side Markdown export (`.md`), non-destructive renaming (`PATCH /api/workspaces/{id}`), and optional semantic view/debt builders (`POST /api/workspaces/{id}/build-semantic`).
 - **Balanced 80-Question Fast Evaluation** — Reproducible stratified harness (`scripts/eval_benchmark.py`) scored via `src/scoring.py`: **92.5% Exact Match** / **96.1% Answered Precision** across 28 shops (`2.36 s` median latency, `2.30` avg calls; 24-q Before → After improved **75.0% → 87.5%**) — see [docs/EVALUATION.md](docs/EVALUATION.md).
-- **Sage & Emerald Editorial UI** — Forest-Slate Crisp White Light and 4-level Obsidian Graphite Dark modes using `Newsreader`, `Inter`, and `JetBrains Mono`, an interactive Scene 2 overview with benchmark visualizations, 2-column / 1-column schema grid, resizable split pane, and hairline `2px` progress feedback with elapsed timers during first-visit DuckDB-Wasm loading.
+- **Sage & Emerald Editorial UI (v6)** — Forest-Slate Crisp White Light and 4-level Obsidian Graphite Dark modes using `Newsreader`, `Inter`, and `JetBrains Mono`, GPU-composited Scene 2 interactive overview with Recharts benchmarks, Linear-style flat Data Traps triage, Master-Detail Schema Explorer, Hex/Perplexity answer-first Ask feed with split SQL & Evidence Proof pane, 2-column footerless Settings, standalone Local Profile dialog, `⌘/Ctrl+K` Command Palette with OS-aware hover shortcuts, and hairline `2px` progress feedback during first-visit DuckDB-Wasm loading.
 
 <p align="center">
   <img src="docs/assets/sql-playground.png" alt="SheetProof Read-only SQL Playground executing an accent-insensitive Vietnamese DuckDB query" width="100%" />
@@ -147,7 +147,7 @@ Browser SPA (Vite 8 · React 19 · TanStack Router & Query · Tailwind v4 · Cod
 │   └── fewshot_bank.jsonl     # Canonical SQL few-shot retrieval bank
 ├── docs/
 │   ├── assets/                # Synthetic demo UI screenshots embedded in README
-│   ├── DESIGN_SYSTEM.md       # Sage & Emerald Editorial (v5.1) tokens, elevation & motion
+│   ├── DESIGN_SYSTEM.md       # Sage & Emerald Editorial (v6) tokens, elevation & motion
 │   └── EVALUATION.md          # Balanced 80-question benchmark report & error analysis
 ├── llm/
 │   ├── pyproject.toml         # Isolated optional GPU vLLM backend manifest
@@ -180,7 +180,7 @@ Browser SPA (Vite 8 · React 19 · TanStack Router & Query · Tailwind v4 · Cod
 │   └── src/
 │       ├── main.tsx           # QueryClient, AdapterProvider, RouterProvider
 │       ├── router.tsx         # TanStack Router route definitions
-│       ├── globals.css        # Sage & Emerald Editorial (v5.1) tokens & Tailwind v4
+│       ├── globals.css        # Sage & Emerald Editorial (v6) tokens & Tailwind v4
 │       ├── adapters/          # ExecutionAdapter + Server & Browser (DuckDB-Wasm) adapters
 │       ├── components/        # layout, home, audit, ask, sql, shared, ui
 │       └── lib/               # API client, SSE parser, Markdown/CSV export, queries, prefs, tests

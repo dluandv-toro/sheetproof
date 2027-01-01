@@ -99,6 +99,7 @@ export function ChatMiniTable({
                 return (
                   <th
                     key={col.key}
+                    scope="col"
                     className={`border-b border-subtle-border bg-surface-subtle px-3 py-2 text-[11px] font-medium whitespace-nowrap text-ink-muted ${
                       isNum ? "text-right" : "text-left"
                     }`}

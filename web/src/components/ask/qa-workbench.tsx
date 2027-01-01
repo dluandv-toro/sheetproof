@@ -7,19 +7,23 @@ import {
   ArrowDown,
   Calendar,
   Check,
-  ChevronRight,
+  CheckCircle2,
+  ChevronDown,
+  Copy,
   CornerDownLeft,
-  Database,
   FileCode2,
+  FileText,
+  HelpCircle,
   Loader2,
   MessageSquareText,
   Plus,
   Scale,
   Square,
   SquarePen,
+  Terminal,
   X,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -41,7 +45,8 @@ import { ProofInspector } from "@/components/ask/proof-inspector";
 import { useWorkspaceShell } from "@/components/layout/workspace-shell";
 import { WorkspaceTopbar } from "@/components/layout/workspace-topbar";
 import { PanelToggleIcon } from "@/components/shared/panel-toggle-icon";
-import { ResponseStatusBadge } from "@/components/shared/status-badge";
+import { SegmentedControl } from "@/components/shared/segmented-control";
+import { WorkspaceSwitcherDropdown } from "@/components/shared/workspace-switcher";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Popover,
@@ -56,7 +61,6 @@ import {
 } from "@/components/ui/tooltip";
 import {
   describeConsensus,
-  formatArtifactLabel,
   formatChatTableSummary,
   inferAnswerTypeHint,
   parseAnswer,
@@ -237,27 +241,101 @@ function ChatAnswerPreview({
 
   if (parsed.kind === "number" || parsed.kind === "percent") {
     return (
-      <p className="text-sm text-ink">
-        Result:{" "}
-        <span className="font-mono text-base font-semibold tabular-nums">
-          {parsed.formatted}
-        </span>
+      <p className="font-sans text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums wrap-break-word">
+        {parsed.formatted}
       </p>
     );
   }
 
   if (parsed.kind === "date") {
     return (
-      <p className="text-sm text-ink">
-        Result:{" "}
-        <span className="font-mono text-sm font-semibold tabular-nums">
-          {parsed.formatted}
-        </span>
+      <p className="font-sans text-xl font-semibold tracking-[-0.015em] text-ink tabular-nums">
+        {parsed.formatted}
+      </p>
+    );
+  }
+
+  if (parsed.kind === "boolean") {
+    return (
+      <p className="font-sans text-xl font-semibold text-ink">
+        {parsed.formatted}
+      </p>
+    );
+  }
+
+  if (parsed.formatted.length <= 60) {
+    return (
+      <p className="font-sans text-lg font-semibold tracking-[-0.015em] text-ink wrap-break-word">
+        {parsed.formatted}
       </p>
     );
   }
 
   return <p className="text-sm leading-relaxed text-ink">{parsed.formatted}</p>;
+}
+
+function getCopyableAnswerText(response: ProofResponse): string {
+  const parsed = parseAnswer(
+    response.answer,
+    inferAnswerTypeHint(response),
+    response.winning_proof,
+  );
+  if (parsed.kind === "null") return "";
+  if (parsed.kind === "list") return parsed.items.join("\n");
+  if (parsed.kind === "table") {
+    const header = parsed.columns.join("\t");
+    const body = parsed.rows
+      .map((r) =>
+        r
+          .map((v) => (v === null || v === undefined ? "" : String(v)))
+          .join("\t"),
+      )
+      .join("\n");
+    return header ? `${header}\n${body}` : body;
+  }
+  return parsed.formatted;
+}
+
+function TurnCopyButton({ response }: { response: ProofResponse }) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    const text = getCopyableAnswerText(response);
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  if (!getCopyableAnswerText(response)) return null;
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            aria-label={copied ? "Copied answer" : "Copy answer"}
+            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        }
+      >
+        {copied ? (
+          <Check className="size-3.5 text-verified" aria-hidden="true" />
+        ) : (
+          <Copy className="size-3.5" strokeWidth={1.7} aria-hidden="true" />
+        )}
+      </TooltipTrigger>
+      <TooltipContent side="top">
+        {copied ? "Copied" : "Copy answer"}
+      </TooltipContent>
+    </Tooltip>
+  );
 }
 
 function AssistantTimeline({
@@ -267,6 +345,7 @@ function AssistantTimeline({
   turn: ChatTurn;
   defaultDate?: string;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const resp = turn.response;
   const st = turn.streamState;
 
@@ -421,19 +500,78 @@ function AssistantTimeline({
 
   if (steps.length === 0) return null;
 
+  const iconTone =
+    resp.status === "answered"
+      ? "text-verified"
+      : resp.status === "abstain"
+        ? "text-warning"
+        : resp.status === "unanswerable"
+          ? "text-info"
+          : "text-danger";
+
+  const PillIcon =
+    resp.status === "answered"
+      ? CheckCircle2
+      : resp.status === "abstain"
+        ? Scale
+        : resp.status === "unanswerable"
+          ? HelpCircle
+          : AlertTriangle;
+
+  const pillLabel =
+    resp.status === "answered"
+      ? `Verified${consensus.timelineFragment ? ` · ${consensus.timelineFragment}` : ""} · ${formatDurationMs(resp.elapsed_ms)}`
+      : resp.status === "abstain"
+        ? `${consensus.bannerTitle || "No consensus"} · ${formatDurationMs(resp.elapsed_ms)}`
+        : resp.status === "unanswerable"
+          ? `Insufficient data · ${formatDurationMs(resp.elapsed_ms)}`
+          : `Query failed · ${formatDurationMs(resp.elapsed_ms)}`;
+
   return (
-    <ul className="space-y-1 border-l border-subtle-border pl-3 text-[11px] leading-snug text-ink-muted">
-      {steps.map((step) => (
-        <li key={step} className="flex items-start gap-1.5">
-          <Check
-            className="mt-0.5 size-3 shrink-0 text-verified/80"
-            strokeWidth={2}
-            aria-hidden="true"
-          />
-          <span className="tabular-nums">{step}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-1.5">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((prev) => !prev)}
+        className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded py-0.5 text-[11.5px] text-ink-muted tabular-nums transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <PillIcon
+          className={`size-3 shrink-0 ${iconTone}`}
+          strokeWidth={1.9}
+          aria-hidden="true"
+        />
+        <span className="truncate">{pillLabel}</span>
+        <ChevronDown
+          className={`size-3 shrink-0 opacity-65 transition-transform duration-150 ${
+            expanded ? "rotate-180" : ""
+          }`}
+          aria-hidden="true"
+        />
+      </button>
+
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.ul
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.18, ease: EDITORIAL_EASE }}
+            className="space-y-1 overflow-hidden border-l border-subtle-border pl-3 text-[11px] leading-snug text-ink-muted"
+          >
+            {steps.map((step) => (
+              <li key={step} className="flex items-start gap-1.5">
+                <Check
+                  className="mt-0.5 size-3 shrink-0 text-verified/80"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+                <span className="tabular-nums">{step}</span>
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -1365,8 +1503,9 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
       </div>
     ) : (
       <div className="space-y-6 pb-2">
-        {turns.map((turn) => {
+        {turns.map((turn, turnIdx) => {
           const isSelected = turn.id === selectedTurnId;
+          const isLatest = turnIdx === turns.length - 1;
           const resp = turn.response;
           const queryWarnings = resp
             ? resp.trap_warnings.filter(
@@ -1380,7 +1519,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={EDITORIAL_FAST}
-              className="space-y-3"
+              className="group/turn space-y-3"
             >
               {/* User prompt bubble + optional standalone rewrite indicator */}
               <div className="flex flex-col items-end gap-1">
@@ -1422,47 +1561,103 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                   />
                 )}
 
-                {resp && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedTurnId(turn.id);
-                      setProofPaneOpen(true);
-                      if (resp.status === "abstain")
-                        setInspectorTab("consensus");
-                      else setInspectorTab("proof");
-                      setMobilePane("inspector");
-                    }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border bg-surface px-3.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      isSelected && proofPaneOpen
-                        ? "border-verified/65 bg-verified-bg/25"
-                        : "border-hairline hover:border-brand-accent/40"
-                    }`}
-                  >
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                      <FileCode2
-                        className="size-4 shrink-0 text-verified"
-                        strokeWidth={1.7}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate text-xs font-medium text-ink">
-                        {formatArtifactLabel(
-                          parseAnswer(
-                            resp.answer,
-                            inferAnswerTypeHint(resp),
-                            resp.winning_proof,
-                          ),
+                {resp &&
+                  (() => {
+                    const parsedResp = parseAnswer(
+                      resp.answer,
+                      inferAnswerTypeHint(resp),
+                      resp.winning_proof,
+                    );
+                    const proofLabel =
+                      resp.status === "abstain"
+                        ? "Compare SQL runs"
+                        : parsedResp.kind === "table"
+                          ? `SQL Proof · ${formatNumber(parsedResp.rowCount)} ${parsedResp.rowCount === 1 ? "row" : "rows"}`
+                          : parsedResp.kind === "list"
+                            ? `SQL Proof · ${formatNumber(parsedResp.totalItems)} ${parsedResp.totalItems === 1 ? "item" : "items"}`
+                            : "SQL Proof";
+                    const hasSql = Boolean(resp.winning_proof?.sql?.trim());
+                    const isQuiet = !isLatest && !(isSelected && proofPaneOpen);
+                    return (
+                      <div
+                        className={`flex flex-wrap items-center gap-1 pt-0.5 transition-opacity ${
+                          isQuiet
+                            ? "opacity-65 group-hover/turn:opacity-100 group-focus-within/turn:opacity-100"
+                            : "opacity-100"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTurnId(turn.id);
+                            setProofPaneOpen(true);
+                            if (resp.status === "abstain")
+                              setInspectorTab("consensus");
+                            else setInspectorTab("proof");
+                            setMobilePane("inspector");
+                          }}
+                          className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            isSelected && proofPaneOpen
+                              ? "bg-warm-tint/85 font-medium text-brand-accent"
+                              : "text-ink-muted hover:bg-recessed hover:text-ink"
+                          }`}
+                        >
+                          <FileCode2
+                            className="size-3.5 shrink-0"
+                            strokeWidth={1.7}
+                            aria-hidden="true"
+                          />
+                          <span>{proofLabel}</span>
+                        </button>
+
+                        <TurnCopyButton response={resp} />
+
+                        {hasSql && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenInPlayground(
+                                resp.winning_proof?.sql ?? "",
+                              )
+                            }
+                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <Terminal
+                              className="size-3"
+                              strokeWidth={1.7}
+                              aria-hidden="true"
+                            />
+                            <span>Open in SQL</span>
+                          </button>
                         )}
-                      </span>
-                      <ResponseStatusBadge status={resp.status} />
-                    </div>
-                    <ChevronRight
-                      className="size-4 shrink-0 text-ink-muted"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  </button>
-                )}
+
+                        {resp.applied_rules.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTurnId(turn.id);
+                              setProofPaneOpen(true);
+                              setInspectorTab("consensus");
+                              setMobilePane("inspector");
+                            }}
+                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-info transition-colors hover:bg-info-bg/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <FileText
+                              className="size-3"
+                              strokeWidth={1.7}
+                              aria-hidden="true"
+                            />
+                            <span className="tabular-nums">
+                              {formatNumber(resp.applied_rules.length)}{" "}
+                              {resp.applied_rules.length === 1
+                                ? "rule"
+                                : "rules"}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                 {resp && resp.status === "abstain" && (
                   <p className="text-xs leading-relaxed text-warning">
@@ -1493,83 +1688,96 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
       </div>
     );
 
-  const renderComposer = (idSuffix: string) => (
+  const renderComposer = (idSuffix: string, innerWidthClass: string) => (
     <motion.div
       initial={fromHomeTransition ? { opacity: 0.75, y: -18 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.26, ease: EDITORIAL_EASE }}
-      className="shrink-0 bg-canvas px-4 pt-2 pb-3"
+      className="pointer-events-none sticky bottom-0 z-10 mt-auto w-full bg-linear-to-t from-canvas from-45% via-canvas/80 via-75% to-transparent pt-8 pb-3"
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handleAsk();
-        }}
-        className="rounded-2xl border border-hairline bg-surface shadow-(--shadow-composer) transition-colors focus-within:border-brand-accent/45"
-      >
-        <label htmlFor={`${baseId}-${idSuffix}-question`} className="sr-only">
-          Ask a question
-        </label>
-        <textarea
-          id={`${baseId}-${idSuffix}-question`}
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onCompositionStart={() => {
-            isComposingRef.current = true;
-          }}
-          onCompositionEnd={() => {
-            isComposingRef.current = false;
-          }}
-          onKeyDown={handleComposerKeyDown}
-          rows={2}
-          placeholder="Ask a follow-up in English or Vietnamese (Enter to send, Shift+Enter newline)…"
-          className="w-full resize-none bg-transparent px-4 pt-3 pb-1 text-sm leading-relaxed text-ink placeholder:text-ink-subtle focus:outline-none disabled:opacity-60"
-          disabled={asking}
-        />
+      <div className={innerWidthClass}>
+        {showScrollToBottom && (
+          <div className="mb-2.5 flex justify-center">
+            <button
+              type="button"
+              aria-label="Scroll to latest message"
+              onClick={() => scrollChatToBottom(true)}
+              className="pointer-events-auto inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface-elevated/95 text-ink-muted shadow-(--shadow-popover) transition-colors hover:bg-recessed hover:text-ink supports-backdrop-filter:backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowDown className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
-          {dictate.state !== "idle" ? (
-            <DictateWaveformBar dictate={dictate} />
-          ) : (
-            <>
-              <div className="flex min-w-0 items-center gap-1.5">
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <button
-                        type="button"
-                        aria-label="New workspace"
-                        onClick={() => openUpload()}
-                        className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleAsk();
+          }}
+          className="pointer-events-auto rounded-2xl border border-hairline bg-surface/92 shadow-(--shadow-composer) transition-colors focus-within:border-brand-accent/45 supports-backdrop-filter:backdrop-blur-md dark:bg-surface/90 dark:ring-1 dark:ring-white/6"
+        >
+          <label htmlFor={`${baseId}-${idSuffix}-question`} className="sr-only">
+            Ask a question
+          </label>
+          <textarea
+            id={`${baseId}-${idSuffix}-question`}
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              isComposingRef.current = false;
+            }}
+            onKeyDown={handleComposerKeyDown}
+            rows={2}
+            placeholder="Ask a follow-up in English or Vietnamese…"
+            className="w-full resize-none bg-transparent px-4 pt-3 pb-1 text-sm leading-relaxed text-ink placeholder:text-ink-subtle focus:outline-none disabled:opacity-60"
+            disabled={asking}
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
+            {dictate.state !== "idle" ? (
+              <DictateWaveformBar dictate={dictate} />
+            ) : (
+              <>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <button
+                          type="button"
+                          aria-label="New workspace"
+                          onClick={() => openUpload()}
+                          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      }
+                    >
+                      <Plus
+                        className="size-3.5"
+                        strokeWidth={1.85}
+                        aria-hidden="true"
                       />
-                    }
-                  >
-                    <Plus
-                      className="size-3.5"
-                      strokeWidth={1.85}
-                      aria-hidden="true"
-                    />
-                  </TooltipTrigger>
-                  <TooltipContent side="top">New workspace</TooltipContent>
-                </Tooltip>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">New workspace</TooltipContent>
+                  </Tooltip>
 
-                <div className="flex min-w-0 items-center gap-1 text-xs text-ink-muted">
-                  <Database
-                    className="size-3.5 shrink-0 text-verified"
-                    strokeWidth={1.6}
-                    aria-hidden="true"
-                  />
-                  <label
-                    htmlFor={`${baseId}-${idSuffix}-ws`}
-                    className="sr-only"
-                  >
-                    Select workspace
-                  </label>
-                  <select
-                    id={`${baseId}-${idSuffix}-ws`}
+                  <WorkspaceSwitcherDropdown
+                    triggerId={`${baseId}-${idSuffix}-ws`}
+                    workspaces={
+                      workspaces.length > 0
+                        ? workspaces
+                        : [
+                            {
+                              workspace_id: ws.workspace_id,
+                              display_name: ws.display_name,
+                            },
+                          ]
+                    }
                     value={ws.workspace_id}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
+                    compact
+                    side="top"
+                    onChange={(nextId) => {
                       if (nextId && nextId !== ws.workspace_id) {
                         void navigate({
                           to: "/workspaces/$workspaceId/ask",
@@ -1577,201 +1785,177 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                         });
                       }
                     }}
-                    className="max-w-32.5 cursor-pointer truncate bg-transparent pr-0.5 font-mono text-xs font-medium text-ink focus:outline-none"
-                  >
-                    {(workspaces.length > 0
-                      ? workspaces
-                      : [
-                          {
-                            workspace_id: ws.workspace_id,
-                            display_name: ws.display_name,
-                          },
-                        ]
-                    ).map((item) => (
-                      <option key={item.workspace_id} value={item.workspace_id}>
-                        {item.display_name?.trim() || item.workspace_id}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    onNewWorkspace={() => openUpload()}
+                  />
 
-                <Popover>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <PopoverTrigger
-                          render={
+                  <Popover>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <PopoverTrigger
+                            render={
+                              <button
+                                type="button"
+                                aria-label={
+                                  asOfDate
+                                    ? `As-of date: ${formatShortIsoDate(asOfDate)}`
+                                    : "Pick as-of date"
+                                }
+                                className="relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              />
+                            }
+                          />
+                        }
+                      >
+                        <Calendar
+                          className="size-3.5 shrink-0"
+                          strokeWidth={1.7}
+                          aria-hidden="true"
+                        />
+                        {asOfDate && (
+                          <span className="font-mono text-[11px] leading-none text-ink-muted tabular-nums">
+                            {formatShortIsoDate(asOfDate)}
+                          </span>
+                        )}
+                      </TooltipTrigger>
+                      <TooltipContent side="top">
+                        {asOfDate
+                          ? `As of ${formatShortIsoDate(asOfDate)} (click to change)`
+                          : "Set as-of date"}
+                      </TooltipContent>
+                    </Tooltip>
+
+                    <PopoverContent side="top" align="start" sideOffset={8}>
+                      <div className="space-y-2">
+                        <label
+                          htmlFor={`${baseId}-${idSuffix}-date`}
+                          className="block text-xs font-medium text-ink"
+                        >
+                          As-of date
+                        </label>
+                        <p className="text-[11px] leading-snug text-ink-muted">
+                          Anchors relative dates like &ldquo;last month&rdquo;.
+                        </p>
+                        <input
+                          id={`${baseId}-${idSuffix}-date`}
+                          type="date"
+                          value={asOfDate}
+                          onChange={(e) => setAsOfDate(e.target.value)}
+                          className="h-8 w-full rounded-lg border border-hairline bg-surface-subtle px-2.5 font-mono text-xs text-ink transition-colors focus:border-brand-accent/60 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
+                        />
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          {latestDate ? (
                             <button
                               type="button"
-                              aria-label={
-                                asOfDate
-                                  ? `As-of date: ${formatShortIsoDate(asOfDate)}`
-                                  : "Pick as-of date"
-                              }
-                              className="relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            />
-                          }
-                        />
-                      }
-                    >
-                      <Calendar
-                        className="size-3.5 shrink-0"
-                        strokeWidth={1.7}
-                        aria-hidden="true"
-                      />
-                      {asOfDate && (
-                        <span className="font-mono text-[11px] leading-none text-ink-muted tabular-nums">
-                          {formatShortIsoDate(asOfDate)}
-                        </span>
-                      )}
-                    </TooltipTrigger>
-                    <TooltipContent side="top">
-                      {asOfDate
-                        ? `As of ${formatShortIsoDate(asOfDate)} (click to change)`
-                        : "Set as-of date"}
-                    </TooltipContent>
-                  </Tooltip>
-
-                  <PopoverContent side="top" align="start" sideOffset={8}>
-                    <div className="space-y-2.5">
-                      <label
-                        htmlFor={`${baseId}-${idSuffix}-date`}
-                        className="block text-xs font-medium text-ink"
-                      >
-                        As-of date (<code>as_of_date</code>)
-                      </label>
-                      <input
-                        id={`${baseId}-${idSuffix}-date`}
-                        type="date"
-                        value={asOfDate}
-                        onChange={(e) => setAsOfDate(e.target.value)}
-                        className="h-8 w-full rounded-md border border-hairline bg-surface-subtle px-2 font-mono text-xs text-ink focus:border-brand-accent focus:outline-none"
-                      />
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        {latestDate ? (
-                          <button
-                            type="button"
-                            onClick={() => setAsOfDate(latestDate)}
-                            className="cursor-pointer font-medium text-verified hover:underline"
-                          >
-                            Latest ({latestDate})
-                          </button>
-                        ) : (
-                          <span />
-                        )}
-                        {asOfDate && (
-                          <button
-                            type="button"
-                            onClick={() => setAsOfDate("")}
-                            className="cursor-pointer text-ink-muted hover:text-ink"
-                          >
-                            Clear date
-                          </button>
-                        )}
+                              onClick={() => setAsOfDate(latestDate)}
+                              className="cursor-pointer font-medium text-verified hover:underline"
+                            >
+                              Latest ({latestDate})
+                            </button>
+                          ) : (
+                            <span />
+                          )}
+                          {asOfDate && (
+                            <button
+                              type="button"
+                              onClick={() => setAsOfDate("")}
+                              className="cursor-pointer text-ink-muted hover:text-ink"
+                            >
+                              Clear date
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <fieldset className="inline-flex items-center rounded-full border border-subtle-border bg-recessed/75 p-0.5 text-xs">
-                  <legend className="sr-only">Inference mode</legend>
-                  {(["fast", "thorough"] as const).map((m) => {
-                    const active = mode === m;
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => {
-                          userChangedModeRef.current = true;
-                          setMode(m);
-                        }}
-                        className={`relative cursor-pointer rounded-full px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
-                          active ? "text-ink" : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId={`ask-mode-pill-${idSuffix}`}
-                            transition={EDITORIAL_SPRING}
-                            aria-hidden="true"
-                            className="absolute inset-0 rounded-full bg-surface shadow-(--shadow-pill)"
+                <div className="flex shrink-0 items-center gap-2">
+                  <SegmentedControl<InferenceMode>
+                    legend="Inference mode"
+                    variant="pill"
+                    size="xs"
+                    layoutId={`ask-mode-pill-${idSuffix}`}
+                    value={mode}
+                    onChange={(next) => {
+                      userChangedModeRef.current = true;
+                      setMode(next);
+                    }}
+                    options={[
+                      { value: "fast", label: "Fast" },
+                      { value: "thorough", label: "Deep" },
+                    ]}
+                  />
+
+                  <DictateMicTrigger
+                    dictate={dictate}
+                    workspaceId={ws.workspace_id}
+                    disabled={asking}
+                  />
+
+                  {asking ? (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <button
+                            type="button"
+                            aria-label="Stop verification"
+                            onClick={handleStop}
+                            className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-danger text-danger-fg transition-colors hover:bg-danger/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           />
-                        )}
-                        <span className="relative z-10">
-                          {m === "fast" ? "Fast" : "Deep"}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </fieldset>
-
-                <DictateMicTrigger
-                  dictate={dictate}
-                  workspaceId={ws.workspace_id}
-                  disabled={asking}
-                />
-
-                {asking ? (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <button
-                          type="button"
-                          aria-label="Stop verification"
-                          onClick={handleStop}
-                          className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-danger text-danger-fg transition-colors hover:bg-danger/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        }
+                      >
+                        <Square
+                          className="size-3 fill-current"
+                          aria-hidden="true"
                         />
-                      }
-                    >
-                      <Square
-                        className="size-3 fill-current"
-                        aria-hidden="true"
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent side="top">
-                      Stop verification
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <button
-                    type="submit"
-                    aria-label="Send question"
-                    disabled={!question.trim()}
-                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <CornerDownLeft
-                      className="size-3.5"
-                      strokeWidth={1.9}
-                      aria-hidden="true"
-                    />
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </form>
+                      </TooltipTrigger>
+                      <TooltipContent side="top">
+                        Stop verification
+                      </TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <button
+                            type="submit"
+                            aria-label="Send question"
+                            disabled={!question.trim()}
+                            className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-cta text-cta-fg transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          />
+                        }
+                      >
+                        <CornerDownLeft
+                          className="size-3.5"
+                          strokeWidth={1.9}
+                          aria-hidden="true"
+                        />
+                      </TooltipTrigger>
+                      <TooltipContent side="top">Send · Enter</TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </form>
 
-      {dictateError && (
-        <p role="alert" className="mt-1 px-1 text-center text-xs text-danger">
-          {dictateError}
-        </p>
-      )}
-
-      <p className="mt-1.5 text-center text-[11px] text-ink-subtle">
-        {adapter.mode === "browser"
-          ? "Read-only DuckDB-Wasm"
-          : "Read-only DuckDB 2.0"}{" "}
-        · Every answer backed by SQL proof.
-      </p>
+        {dictateError && (
+          <p
+            role="alert"
+            className="pointer-events-auto mt-1 px-1 text-center text-xs text-danger"
+          >
+            {dictateError}
+          </p>
+        )}
+      </div>
     </motion.div>
   );
 
-  const inspectorPane = (
+  const renderInspectorPane = (instanceId: "desktop" | "mobile") => (
     <ProofInspector
+      instanceId={instanceId}
       workspace={ws}
       selectedResponse={selectedTurn?.response ?? null}
       turnNumber={selectedTurnIndex >= 0 ? selectedTurnIndex + 1 : null}
@@ -1809,45 +1993,25 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             proofPaneOpen ? "min-w-85 shrink-0" : "flex-1"
           }`}
         >
-          <div className="relative flex min-h-0 w-full flex-1 flex-col">
-            <div
-              ref={chatScrollRef}
-              onScroll={(e) => handleChatScroll(e.currentTarget)}
-              className="chat-scrollbar min-h-0 w-full flex-1 overflow-y-auto px-5 py-5"
-            >
-              <div
-                className={
-                  proofPaneOpen
-                    ? "flex min-h-full w-full flex-col"
-                    : "mx-auto flex min-h-full w-full max-w-3xl flex-col"
-                }
-              >
-                {renderMessageFeed()}
-              </div>
-            </div>
-
-            {showScrollToBottom && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-33 z-10 flex justify-center px-4">
-                <button
-                  type="button"
-                  aria-label="Scroll to latest message"
-                  onClick={() => scrollChatToBottom(true)}
-                  className="pointer-events-auto inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-muted shadow-(--shadow-popover) transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <ArrowDown className="size-4" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
+          <div
+            ref={chatScrollRef}
+            onScroll={(e) => handleChatScroll(e.currentTarget)}
+            className="chat-scrollbar relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto"
+          >
             <div
               className={
                 proofPaneOpen
-                  ? "w-full shrink-0"
-                  : "mx-auto w-full max-w-3xl shrink-0"
+                  ? "flex w-full flex-1 flex-col px-5 pt-5 pb-6"
+                  : "mx-auto flex w-full max-w-3xl flex-1 flex-col px-5 pt-5 pb-6"
               }
             >
-              {renderComposer("desktop")}
+              {renderMessageFeed()}
             </div>
+
+            {renderComposer(
+              "desktop",
+              proofPaneOpen ? "w-full px-5" : "mx-auto w-full max-w-3xl px-5",
+            )}
           </div>
         </section>
 
@@ -1889,7 +2053,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             transition={EDITORIAL_FAST}
             className="flex min-h-0 min-w-85 flex-1 flex-col bg-surface-subtle"
           >
-            {inspectorPane}
+            {renderInspectorPane("desktop")}
           </motion.aside>
         )}
       </div>
@@ -1909,17 +2073,33 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           >
             <TabsTrigger
               value="chat"
-              className="cursor-pointer gap-1.5 rounded-none py-2.5 text-xs font-medium text-ink-muted data-active:text-ink after:bottom-0"
+              className="relative cursor-pointer gap-1.5 rounded-none border-0 py-2.5 text-xs font-medium text-ink-muted data-active:text-ink after:hidden"
             >
               <MessageSquareText className="size-3.5" aria-hidden="true" />
-              Chat
+              <span>Chat</span>
+              {mobilePane === "chat" && (
+                <motion.span
+                  layoutId="mobile-ask-tab-underline"
+                  transition={EDITORIAL_SPRING}
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
+                />
+              )}
             </TabsTrigger>
             <TabsTrigger
               value="inspector"
-              className="cursor-pointer gap-1.5 rounded-none py-2.5 text-xs font-medium text-ink-muted data-active:text-ink after:bottom-0"
+              className="relative cursor-pointer gap-1.5 rounded-none border-0 py-2.5 text-xs font-medium text-ink-muted data-active:text-ink after:hidden"
             >
               <Scale className="size-3.5" aria-hidden="true" />
-              Proof
+              <span>Proof</span>
+              {mobilePane === "inspector" && (
+                <motion.span
+                  layoutId="mobile-ask-tab-underline"
+                  transition={EDITORIAL_SPRING}
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
+                />
+              )}
             </TabsTrigger>
           </TabsList>
           <TabsContent
@@ -1929,17 +2109,19 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             <div
               ref={mobileChatScrollRef}
               onScroll={(e) => handleChatScroll(e.currentTarget)}
-              className="chat-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4"
+              className="chat-scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto"
             >
-              {renderMessageFeed()}
+              <div className="flex w-full flex-1 flex-col px-4 pt-4 pb-6">
+                {renderMessageFeed()}
+              </div>
+              {renderComposer("mobile", "w-full px-4")}
             </div>
-            {renderComposer("mobile")}
           </TabsContent>
           <TabsContent
             value="inspector"
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            {inspectorPane}
+            {mobilePane === "inspector" ? renderInspectorPane("mobile") : null}
           </TabsContent>
         </Tabs>
       </div>

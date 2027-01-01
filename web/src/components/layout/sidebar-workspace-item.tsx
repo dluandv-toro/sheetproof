@@ -329,7 +329,7 @@ export function SidebarWorkspaceItem({
                       </span>
                     </Link>
 
-                    <div className="relative mr-0.5 flex h-5 shrink-0 items-center justify-end lg:min-w-7">
+                    <div className="relative mr-0.5 flex h-6 shrink-0 items-center justify-end lg:min-w-7">
                       {relTime && (
                         <span
                           className={`pointer-events-none pr-1 font-mono text-[10px] text-ink-subtle tabular-nums transition-opacity duration-150 ${
@@ -357,7 +357,7 @@ export function SidebarWorkspaceItem({
                                 e.preventDefault();
                                 e.stopPropagation();
                               }}
-                              className={`inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-muted transition-opacity duration-150 hover:bg-surface/80 hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:absolute lg:inset-y-0 lg:right-0 ${
+                              className={`inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink-muted transition-opacity duration-150 hover:bg-surface/80 hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:absolute lg:inset-y-0 lg:right-0 ${
                                 threadMenuOpen
                                   ? "opacity-100 lg:pointer-events-auto lg:opacity-100"
                                   : "opacity-70 lg:pointer-events-none lg:opacity-0 lg:group-hover/thread:pointer-events-auto lg:group-hover/thread:opacity-100 lg:group-focus-within/thread:pointer-events-auto lg:group-focus-within/thread:opacity-100"

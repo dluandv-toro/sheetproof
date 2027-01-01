@@ -2,19 +2,26 @@
 
 import {
   AlertTriangle,
+  BarChart3,
   Check,
   ChevronDown,
+  Columns3,
   Copy,
   FileCode2,
   Loader2,
   Lock,
+  Play,
   ShieldAlert,
+  Table2,
+  X,
 } from "lucide-react";
 import {
   lazy,
   type PointerEvent as ReactPointerEvent,
   Suspense,
   useCallback,
+  useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -26,12 +33,29 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api";
-import { formatDurationMs } from "@/lib/format";
+import { computeColumnQuickStats, detectResultChart } from "@/lib/chart-detect";
+import {
+  formatDurationMs,
+  formatGuard2Detail,
+  formatNumber,
+} from "@/lib/format";
+import { formatModShortcut, useIsApplePlatform } from "@/lib/shortcuts";
 import type { SqlPlaygroundResult } from "@/lib/types";
 
 const SqlEditor = lazy(() =>
   import("./sql-editor").then((m) => ({ default: m.SqlEditor })),
+);
+
+const ResultChart = lazy(() =>
+  import("@/components/shared/result-chart").then((m) => ({
+    default: m.ResultChart,
+  })),
 );
 
 export interface SqlTemplate {
@@ -51,6 +75,7 @@ export function SqlPlayground({
   schema,
   templates = [],
   insertRequest,
+  onInsertColumn,
   editorMinHeight = "200px",
   fullWidthLayout = false,
 }: {
@@ -60,18 +85,41 @@ export function SqlPlayground({
   schema?: Record<string, string[]>;
   templates?: SqlTemplate[];
   insertRequest?: { id: number; text: string } | null;
+  onInsertColumn?: (colName: string) => void;
   editorMinHeight?: string;
   fullWidthLayout?: boolean;
 }) {
   const adapter = useExecutionAdapter();
+  const isApple = useIsApplePlatform();
+  const runShortcut = formatModShortcut("Enter", isApple);
   const isBrowserMode = adapter.mode === "browser";
   const containerRef = useRef<HTMLDivElement>(null);
   const [running, setRunning] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
   const [result, setResult] = useState<SqlPlaygroundResult | null>(null);
   const [networkError, setNetworkError] = useState<string | null>(null);
+  const [resultTab, setResultTab] = useState<"results" | "chart">("results");
+  const [columnsOpen, setColumnsOpen] = useState(false);
   const [editorHeightPct, setEditorHeightPct] = useState(DEFAULT_EDITOR_PCT);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+
+  const hasValidResult = Boolean(
+    result && !result.blocked && !result.proof.error,
+  );
+  const chartConfig = useMemo(() => {
+    if (!result || result.blocked || result.proof.error) return null;
+    return detectResultChart(result.proof.columns, result.proof.rows);
+  }, [result]);
+  const colStats = useMemo(() => {
+    if (!result || result.blocked || result.proof.error) return [];
+    return computeColumnQuickStats(result.proof.columns, result.proof.rows);
+  }, [result]);
+
+  useEffect(() => {
+    if (!chartConfig && resultTab === "chart") {
+      setResultTab("results");
+    }
+  }, [chartConfig, resultTab]);
 
   const handleRun = useCallback(async () => {
     const trimmed = sqlValue.trim();
@@ -140,7 +188,7 @@ export function SqlPlayground({
     : "";
 
   const resultsWrapClass = fullWidthLayout
-    ? "min-h-0 flex-1 overflow-auto bg-surface"
+    ? "min-h-0 flex-1 overflow-hidden bg-surface"
     : "";
 
   return (
@@ -172,7 +220,9 @@ export function SqlPlayground({
 
       {/* Draggable horizontal resize divider in full-viewport SQL view */}
       {fullWidthLayout && (
-        <hr
+        // biome-ignore lint/a11y/useSemanticElements: interactive focusable ARIA window splitter (cannot use void <hr>)
+        <div
+          role="separator"
           aria-orientation="horizontal"
           aria-label="Resize SQL editor and results panes"
           aria-valuemin={MIN_EDITOR_PCT}
@@ -193,24 +243,75 @@ export function SqlPlayground({
               setEditorHeightPct(DEFAULT_EDITOR_PCT);
             }
           }}
-          className="relative m-0 h-1.5 w-full shrink-0 cursor-row-resize border-0 bg-border-subtle transition-colors after:absolute after:top-1/2 after:left-1/2 after:h-0.5 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:bg-hairline after:transition-colors hover:bg-brand-accent/35 hover:after:bg-brand-accent focus-visible:bg-brand-accent/45 focus-visible:outline-none"
+          className="relative m-0 h-1.5 w-full shrink-0 cursor-row-resize bg-border-subtle transition-colors after:absolute after:top-1/2 after:left-1/2 after:h-0.5 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:bg-hairline after:transition-colors hover:bg-brand-accent/35 hover:after:bg-brand-accent focus-visible:bg-brand-accent/45 focus-visible:outline-none"
         />
       )}
 
-      {/* Thin editorial toolbar */}
+      {/* Thin editorial toolbar with Supabase-style Results | Chart & MotherDuck Columns toggle */}
       <div className="flex h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-y border-hairline bg-surface-subtle px-4">
-        <div className="flex h-full items-center gap-3">
-          <span className="flex h-full items-center border-b-2 border-brand-accent text-xs font-medium text-ink">
-            Results
-          </span>
-          {result && !result.blocked && !result.proof.error && (
-            <span className="font-mono text-[11px] text-verified tabular-nums">
+        <div className="flex h-full items-center gap-4">
+          <button
+            type="button"
+            aria-pressed={resultTab === "results"}
+            onClick={() => setResultTab("results")}
+            className={`inline-flex h-full cursor-pointer items-center gap-1.5 border-b-2 text-xs transition-colors ${
+              resultTab === "results"
+                ? "border-brand-accent font-medium text-ink"
+                : "border-transparent text-ink-muted hover:text-ink"
+            }`}
+          >
+            <Table2 className="size-3.5" aria-hidden="true" />
+            <span>Results</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!chartConfig}
+            aria-pressed={resultTab === "chart"}
+            title={
+              chartConfig
+                ? "Visualize query result"
+                : "Run a query returning 2–60 rows with a label + numeric column to chart"
+            }
+            onClick={() => setResultTab("chart")}
+            className={`inline-flex h-full cursor-pointer items-center gap-1.5 border-b-2 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+              resultTab === "chart"
+                ? "border-brand-accent font-medium text-ink"
+                : "border-transparent text-ink-muted hover:text-ink"
+            }`}
+          >
+            <BarChart3 className="size-3.5" aria-hidden="true" />
+            <span>Chart</span>
+          </button>
+
+          {hasValidResult && result && (
+            <span className="hidden font-mono text-[11px] text-verified tabular-nums sm:inline">
               {formatDurationMs(result.proof.elapsed_ms)}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-2">
+          {hasValidResult && colStats.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={columnsOpen}
+              onClick={() => setColumnsOpen((prev) => !prev)}
+              className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                columnsOpen
+                  ? "bg-recessed font-medium text-ink"
+                  : "text-ink-muted hover:bg-recessed hover:text-ink"
+              }`}
+            >
+              <Columns3
+                className="size-3.5 shrink-0"
+                strokeWidth={1.65}
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">Columns</span>
+            </button>
+          )}
+
           {templates.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -275,25 +376,37 @@ export function SqlPlayground({
             Read-only
           </span>
 
-          <button
-            type="button"
-            disabled={running || !sqlValue.trim()}
-            onClick={() => void handleRun()}
-            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-cta px-3.5 text-xs font-medium text-cta-fg whitespace-nowrap transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {running ? (
-              <>
-                <Loader2
-                  className="size-3.5 animate-spin"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  disabled={running || !sqlValue.trim()}
+                  onClick={() => void handleRun()}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-cta px-3.5 text-xs font-medium text-cta-fg whitespace-nowrap transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
-                Running…
-              </>
-            ) : (
-              <span>Run Ctrl/⌘↵</span>
-            )}
-          </button>
+              }
+            >
+              {running ? (
+                <>
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <span>Running…</span>
+                </>
+              ) : (
+                <>
+                  <Play className="size-3 fill-current" aria-hidden="true" />
+                  <span>Run</span>
+                </>
+              )}
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              Run query · {runShortcut}
+            </TooltipContent>
+          </Tooltip>
         </div>
       </div>
 
@@ -312,13 +425,14 @@ export function SqlPlayground({
       {/* Flush results or error strips */}
       <div className={resultsWrapClass}>
         {!networkError && !result && (
-          <p className="px-4 py-8 text-xs text-ink-muted">
-            Press{" "}
-            <span className="rounded-full border border-hairline bg-recessed/70 px-2 py-0.5 font-mono text-[11px] text-ink">
-              Run Ctrl/⌘↵
-            </span>{" "}
-            to execute read-only SQL against{" "}
-            {isBrowserMode ? "DuckDB-Wasm" : "DuckDB 2.0"}.
+          <p
+            className={`px-4 py-8 text-xs text-ink-muted ${
+              fullWidthLayout ? "h-full overflow-y-auto" : ""
+            }`}
+          >
+            Click <span className="font-medium text-ink">Run</span> to execute
+            read-only SQL against {isBrowserMode ? "DuckDB-Wasm" : "DuckDB 2.0"}
+            .
           </p>
         )}
 
@@ -348,7 +462,7 @@ export function SqlPlayground({
                 Blocked by read-only sandbox (Guard 2 · HTTP 400)
               </p>
               <p className="font-mono text-[11px] text-danger/90">
-                {result.detail}
+                {formatGuard2Detail(result.detail)}
               </p>
             </div>
           </div>
@@ -373,15 +487,167 @@ export function SqlPlayground({
         )}
 
         {result && !result.blocked && !result.proof.error && (
-          <EvidenceTable
-            columns={result.proof.columns}
-            rows={result.proof.rows}
-            totalRowsReturned={result.proof.total_rows_returned}
-            elapsedMs={result.proof.elapsed_ms}
-            ariaLabel="SQL Playground query results"
-            missingFilterValues={result.proof.missing_filter_values}
-            flush
-          />
+          <div
+            className={
+              fullWidthLayout ? "flex h-full min-h-0 overflow-hidden" : "flex"
+            }
+          >
+            <div
+              className={
+                fullWidthLayout
+                  ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                  : "min-w-0 flex-1"
+              }
+            >
+              {resultTab === "chart" && chartConfig ? (
+                <div
+                  className={
+                    fullWidthLayout ? "min-h-0 flex-1 overflow-y-auto p-2" : ""
+                  }
+                >
+                  <Suspense
+                    fallback={
+                      <div className="flex h-60 items-center justify-center text-xs text-ink-muted">
+                        Loading chart…
+                      </div>
+                    }
+                  >
+                    <ResultChart config={chartConfig} height={260} />
+                  </Suspense>
+                </div>
+              ) : (
+                <EvidenceTable
+                  columns={result.proof.columns}
+                  rows={result.proof.rows}
+                  totalRowsReturned={result.proof.total_rows_returned}
+                  elapsedMs={result.proof.elapsed_ms}
+                  ariaLabel="SQL Playground query results"
+                  missingFilterValues={result.proof.missing_filter_values}
+                  flush
+                  fillHeight={fullWidthLayout}
+                />
+              )}
+            </div>
+
+            {columnsOpen && colStats.length > 0 && (
+              <aside
+                aria-label="Column quick statistics"
+                className={
+                  fullWidthLayout
+                    ? "hidden h-full min-h-0 w-72 shrink-0 flex-col border-l border-hairline bg-surface-subtle md:flex"
+                    : "hidden w-68 shrink-0 flex-col border-l border-hairline bg-surface-subtle md:flex"
+                }
+              >
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-subtle-border px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-ink">
+                      Column stats
+                    </p>
+                    <p className="font-mono text-[10px] text-ink-muted tabular-nums">
+                      {formatNumber(result.proof.rows.length)} rows ·{" "}
+                      {colStats.length} cols
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close column stats"
+                    onClick={() => setColumnsOpen(false)}
+                    className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+                <ul className="chat-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+                  {colStats.map((stat) => (
+                    <li key={stat.name}>
+                      {onInsertColumn ? (
+                        <button
+                          type="button"
+                          title={`Insert "${stat.name}" into editor`}
+                          onClick={() => onInsertColumn(stat.name)}
+                          className="w-full cursor-pointer space-y-1 rounded-lg border border-subtle-border bg-surface p-2.5 text-left text-[11px] transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-mono font-medium text-ink">
+                              {stat.name}
+                            </span>
+                            <span className="shrink-0 rounded bg-recessed px-1.5 py-0.5 font-mono text-[9.5px] text-ink-muted uppercase">
+                              {stat.kind}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-[10.5px] text-ink-muted tabular-nums">
+                            <span>
+                              {formatNumber(stat.distinctCount)} distinct
+                            </span>
+                            <span>
+                              {stat.nullPct > 0
+                                ? `${stat.nullPct.toFixed(0)}% null`
+                                : "0% null"}
+                            </span>
+                          </div>
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-recessed">
+                            <div
+                              className={`h-full rounded-full ${
+                                stat.nullPct > 20
+                                  ? "bg-warning"
+                                  : "bg-verified/70"
+                              }`}
+                              style={{
+                                width: `${Math.max(4, Math.min(100, 100 - stat.nullPct))}%`,
+                              }}
+                            />
+                          </div>
+                          {stat.min !== null && stat.max !== null && (
+                            <p className="truncate font-mono text-[10px] text-ink-subtle tabular-nums">
+                              {stat.min} → {stat.max}
+                            </p>
+                          )}
+                        </button>
+                      ) : (
+                        <div className="space-y-1 rounded-lg border border-subtle-border bg-surface p-2.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-mono font-medium text-ink">
+                              {stat.name}
+                            </span>
+                            <span className="shrink-0 rounded bg-recessed px-1.5 py-0.5 font-mono text-[9.5px] text-ink-muted uppercase">
+                              {stat.kind}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-[10.5px] text-ink-muted tabular-nums">
+                            <span>
+                              {formatNumber(stat.distinctCount)} distinct
+                            </span>
+                            <span>
+                              {stat.nullPct > 0
+                                ? `${stat.nullPct.toFixed(0)}% null`
+                                : "0% null"}
+                            </span>
+                          </div>
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-recessed">
+                            <div
+                              className={`h-full rounded-full ${
+                                stat.nullPct > 20
+                                  ? "bg-warning"
+                                  : "bg-verified/70"
+                              }`}
+                              style={{
+                                width: `${Math.max(4, Math.min(100, 100 - stat.nullPct))}%`,
+                              }}
+                            />
+                          </div>
+                          {stat.min !== null && stat.max !== null && (
+                            <p className="truncate font-mono text-[10px] text-ink-subtle tabular-nums">
+                              {stat.min} → {stat.max}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </aside>
+            )}
+          </div>
         )}
       </div>
     </div>

@@ -74,3 +74,18 @@ export function formatRelativeTimeShort(
   if (diffSec < 31_536_000) return `${Math.floor(diffSec / 2_592_000)}mo`;
   return `${Math.floor(diffSec / 31_536_000)}y`;
 }
+
+/** Strips raw markdown fence leaks from Guard 2 HTTP 400 error details. */
+export function formatGuard2Detail(detail: string | null | undefined): string {
+  const trimmed = (detail ?? "").trim();
+  if (!trimmed) {
+    return "Only a single read-only SELECT query is allowed inside the sandbox.";
+  }
+  if (/need one read-only SELECT query/i.test(trimmed)) {
+    return "Only a single read-only SELECT query is allowed (writes, DDL, and file-reading operations are blocked).";
+  }
+  return trimmed
+    .replaceAll(/```\s*sql\s*```/gi, "SQL")
+    .replaceAll("```", "")
+    .trim();
+}

@@ -69,6 +69,11 @@ export default defineConfig({
               priority: 30,
             },
             {
+              name: "vendor-charts",
+              test: /[\\/]node_modules[\\/](recharts|victory-vendor|d3-|internmap|delaunator|robust-predicates|es-toolkit|decimal\.js-light|redux|@reduxjs|reselect|immer|react-is)/,
+              priority: 26,
+            },
+            {
               name: "vendor-markdown",
               test: /[\\/]node_modules[\\/](react-markdown|remark-|rehype-|unified|micromark|mdast-|hast-|unist-|vfile|property-information|comma-separated-tokens|space-separated-tokens|decode-named-character-reference|character-entities|devlop|trim-lines|ccount|escape-string-regexp|markdown-table|longest-streak)/,
               priority: 25,

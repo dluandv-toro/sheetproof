@@ -2,6 +2,7 @@
 
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Eye, EyeOff, Monitor, Moon, RefreshCw, Sun } from "lucide-react";
+import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import {
   BYOK_PRESETS,
@@ -10,22 +11,39 @@ import {
 } from "@/adapters/browser/byok-config";
 import { useExecutionMode } from "@/adapters/context";
 import type { ExecutionMode } from "@/adapters/types";
+import {
+  DuckDbIcon,
+  GeminiMarkIcon,
+  PythonIcon,
+} from "@/components/shared/brand-icons";
 import { InfoHint } from "@/components/shared/info-hint";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
+import { EDITORIAL_EASE } from "@/lib/motion";
 import { useDefaultAskMode } from "@/lib/preferences";
 import { type ThemePreference, useThemePreference } from "@/lib/theme";
 import type { HealthResponse, InferenceMode } from "@/lib/types";
 
+export type SettingsTab = "general" | "engine" | "system";
+
+const TAB_ITEMS: Array<{ id: SettingsTab; label: string }> = [
+  { id: "general", label: "General" },
+  { id: "engine", label: "Engine & AI" },
+  { id: "system", label: "System" },
+];
+
 export function SettingsDialog({
   open,
   onOpenChange,
+  initialTab = "general",
   health,
   healthError,
   modelDisplayName,
@@ -36,6 +54,7 @@ export function SettingsDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initialTab?: SettingsTab;
   health: HealthResponse | null;
   healthError: string | null;
   modelDisplayName: string | null;
@@ -51,6 +70,7 @@ export function SettingsDialog({
   const { defaultMode, setDefaultMode } = useDefaultAskMode();
   const byok = useByokConfig();
 
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [draftBaseUrl, setDraftBaseUrl] = useState(byok.config.baseUrl);
   const [draftModel, setDraftModel] = useState(byok.config.model);
   const [draftKey, setDraftKey] = useState(byok.config.apiKey);
@@ -62,32 +82,16 @@ export function SettingsDialog({
 
   useEffect(() => {
     if (!open) return;
+    setActiveTab(initialTab);
     setDraftPreset(byok.config.preset);
     setDraftBaseUrl(byok.config.baseUrl);
     setDraftModel(byok.config.model);
     setDraftKey(byok.config.apiKey);
     setSavedToast(false);
-  }, [byok.config, open]);
-
-  const themeOptions: Array<{
-    value: ThemePreference;
-    label: string;
-    Icon: typeof Sun;
-  }> = [
-    { value: "light", label: "Light", Icon: Sun },
-    { value: "dark", label: "Dark", Icon: Moon },
-    { value: "system", label: "System", Icon: Monitor },
-  ];
-
-  const modeOptions: Array<{
-    value: InferenceMode;
-    label: string;
-  }> = [
-    { value: "fast", label: "Fast" },
-    { value: "thorough", label: "Deep" },
-  ];
+  }, [byok.config, initialTab, open]);
 
   const isBrowser = engineMode === "browser";
+  const isHealthy = isBrowser || Boolean(health?.llm_configured);
   const statusDotClass = isBrowser
     ? "bg-verified"
     : healthError
@@ -96,7 +100,15 @@ export function SettingsDialog({
         ? "bg-verified"
         : health
           ? "bg-warning"
-          : "bg-ink-muted/40";
+          : "bg-ink-subtle";
+
+  const statusPillClass = isHealthy
+    ? "border-verified-border/70 bg-verified-bg text-verified"
+    : healthError
+      ? "border-danger-border bg-danger-bg text-danger"
+      : health
+        ? "border-warning-border bg-warning-bg text-warning"
+        : "border-subtle-border bg-recessed text-ink-muted";
 
   const statusText = isBrowser
     ? byok.configured
@@ -154,282 +166,378 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md border-hairline p-0 sm:max-w-md dark:ring-1 dark:ring-white/6">
-        <DialogHeader className="border-b border-subtle-border px-5 py-3.5">
-          <DialogTitle className="font-serif text-lg font-normal tracking-[-0.015em] text-ink">
+      <DialogContent className="top-[10vh] max-w-lg translate-y-0 gap-0 overflow-hidden border-hairline p-0 sm:top-[14vh] sm:max-w-lg dark:ring-1 dark:ring-white/6">
+        <DialogHeader className="border-b border-subtle-border px-5 py-3.5 pr-12">
+          <DialogTitle className="font-serif text-lg font-medium tracking-[-0.015em] text-ink">
             Settings
           </DialogTitle>
+          <DialogDescription className="text-xs text-ink-muted">
+            Configure workbench preferences and runtime engine.
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[78vh] divide-y divide-subtle-border overflow-y-auto px-5 pb-2">
-          {/* Appearance */}
-          <div className="flex items-center justify-between gap-4 py-3">
-            <span className="text-xs font-medium text-ink">Appearance</span>
-            <fieldset className="inline-flex items-center gap-0.5 rounded-full border border-subtle-border bg-recessed/80 p-0.5">
-              <legend className="sr-only">Theme preference</legend>
-              {themeOptions.map(({ value, label, Icon }) => {
-                const active = preference === value;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setPreference(value)}
-                    className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-full px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      active
-                        ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    <Icon
-                      className="size-3 shrink-0"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </fieldset>
-          </div>
-
-          {/* Default Ask mode */}
-          <div className="flex items-center justify-between gap-4 py-3">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-ink">
-                Default Ask mode
-              </span>
-              <InfoHint
-                label="Default Ask mode details"
-                text="Fast runs Wave 1 (2 streams) + Wave 2 (+2 on split), capped at 4–6 LLM calls / 90s (Guard 1). Deep runs thorough voting."
-              />
-            </div>
-            <fieldset className="inline-flex items-center gap-0.5 rounded-full border border-subtle-border bg-recessed/80 p-0.5">
-              <legend className="sr-only">Default ask mode</legend>
-              {modeOptions.map((opt) => {
-                const active = defaultMode === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setDefaultMode(opt.value)}
-                    className={`inline-flex cursor-pointer items-center justify-center rounded-full px-3 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      active
-                        ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </fieldset>
-          </div>
-
-          {/* Execution engine switcher */}
-          <div className="flex items-center justify-between gap-4 py-3">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-ink">
-                Execution engine
-              </span>
-              <InfoHint
-                label="Execution engine details"
-                text="Server runs FastAPI + DuckDB 2.0 + SQLite. Browser Wasm runs DuckDB-Wasm + OPFS locally with zero backend required."
-              />
-            </div>
-            <fieldset className="inline-flex items-center gap-0.5 rounded-full border border-subtle-border bg-recessed/80 p-0.5">
-              <legend className="sr-only">Execution engine</legend>
-              {(["server", "browser"] as const).map((m) => {
-                const active = engineMode === m;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => void handleSelectEngine(m)}
-                    className={`inline-flex cursor-pointer items-center justify-center rounded-full px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      active
-                        ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    {m === "server" ? "Server" : "Browser Wasm"}
-                  </button>
-                );
-              })}
-            </fieldset>
-          </div>
-
-          {/* BYOK LLM section (shown strictly in Browser Wasm mode) */}
-          {isBrowser && (
-            <div className="space-y-2.5 py-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-medium text-ink">BYOK LLM</span>
-                  <InfoHint
-                    label="BYOK API key privacy"
-                    text="Your API key stays in this tab's sessionStorage (cleared when the tab closes) and provider/model settings stay in localStorage. Questions, table schema/sample labels, and up to 3 recent follow-up turns (including short answer summaries) are sent directly to your chosen provider; raw spreadsheet rows stay local in DuckDB-Wasm."
+        {/* Horizontal underline tabs matching /data and ProofInspector */}
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          aria-orientation="horizontal"
+          className="flex shrink-0 gap-5 border-b border-hairline bg-surface-subtle/50 px-5"
+        >
+          {TAB_ITEMS.map(({ id, label }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`settings-tab-${id}`}
+                aria-selected={active}
+                aria-controls={`settings-panel-${id}`}
+                onClick={() => setActiveTab(id)}
+                className={`relative cursor-pointer py-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  active ? "text-ink" : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <span>{label}</span>
+                {active && (
+                  <motion.span
+                    layout="position"
+                    layoutId="settings-tab-underline"
+                    transition={{ duration: 0.16, ease: EDITORIAL_EASE }}
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
                   />
-                </div>
-                <fieldset className="inline-flex items-center gap-0.5 rounded-full border border-subtle-border bg-recessed/80 p-0.5">
-                  <legend className="sr-only">LLM provider preset</legend>
-                  {(["gemini", "openrouter", "custom"] as const).map((p) => {
-                    const active = draftPreset === p;
-                    return (
-                      <button
-                        key={p}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => handleSelectPreset(p)}
-                        className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors ${
-                          active
-                            ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
-                            : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        {BYOK_PRESETS[p].label}
-                      </button>
-                    );
-                  })}
-                </fieldset>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Full-width natural-height body — footerless, changes apply immediately */}
+        <div className="chat-scrollbar max-h-[70vh] overflow-y-auto bg-popover px-5 py-1">
+          {activeTab === "general" && (
+            <div
+              role="tabpanel"
+              id="settings-panel-general"
+              aria-labelledby="settings-tab-general"
+              className="divide-y divide-subtle-border"
+            >
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <p className="text-xs font-medium text-ink">Appearance</p>
+                <SegmentedControl<ThemePreference>
+                  legend="Theme preference"
+                  variant="pill"
+                  layoutId="settings-theme-pill"
+                  value={preference}
+                  onChange={setPreference}
+                  options={[
+                    {
+                      value: "light",
+                      label: "Light",
+                      icon: (
+                        <Sun
+                          className="size-3 shrink-0"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      ),
+                    },
+                    {
+                      value: "dark",
+                      label: "Dark",
+                      icon: (
+                        <Moon
+                          className="size-3 shrink-0"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      ),
+                    },
+                    {
+                      value: "system",
+                      label: "System",
+                      icon: (
+                        <Monitor
+                          className="size-3 shrink-0"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      ),
+                    },
+                  ]}
+                />
               </div>
 
-              {draftPreset === "custom" && (
-                <Input
-                  type="url"
-                  value={draftBaseUrl}
-                  onChange={(e) => {
-                    setDraftBaseUrl(e.target.value);
-                    setSavedToast(false);
-                  }}
-                  placeholder="https://api.openai.com/v1"
-                  aria-label="Custom OpenAI-compatible base URL"
-                  className="h-8 rounded-lg border-transparent bg-recessed/75 font-mono text-xs focus:border-hairline focus:bg-surface"
-                />
-              )}
-
-              <Input
-                type="text"
-                value={draftModel}
-                onChange={(e) => {
-                  setDraftModel(e.target.value);
-                  setSavedToast(false);
-                }}
-                placeholder="Model name"
-                aria-label="BYOK model name"
-                className="h-8 bg-surface-subtle font-mono text-xs"
-              />
-
-              <div className="flex items-center gap-1.5">
-                <div className="relative flex-1">
-                  <Input
-                    type={showKey ? "text" : "password"}
-                    value={draftKey}
-                    onChange={(e) => {
-                      setDraftKey(e.target.value);
-                      setSavedToast(false);
-                    }}
-                    placeholder="Paste your API key (optional)"
-                    aria-label="BYOK API key"
-                    className="h-8 bg-surface-subtle pr-8 font-mono text-xs"
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <div className="flex min-w-0 items-center gap-1">
+                  <p className="text-xs font-medium text-ink">
+                    Default Ask mode
+                  </p>
+                  <InfoHint
+                    label="About Ask modes"
+                    text="Fast runs 2+2 waves (cap 6 LLM calls / 90s). Deep runs 8+4 voting for higher confidence."
                   />
-                  <button
-                    type="button"
-                    aria-label={showKey ? "Hide API key" : "Show API key"}
-                    onClick={() => setShowKey((prev) => !prev)}
-                    className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-ink-muted hover:text-ink"
-                  >
-                    {showKey ? (
-                      <EyeOff className="size-3.5" aria-hidden="true" />
-                    ) : (
-                      <Eye className="size-3.5" aria-hidden="true" />
-                    )}
-                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleSaveByok}
-                  className="h-8 shrink-0 cursor-pointer rounded-md bg-cta px-3 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90"
-                >
-                  {savedToast ? "Saved" : "Save"}
-                </button>
-                {byok.config.apiKey && (
-                  <button
-                    type="button"
-                    onClick={handleClearByokKey}
-                    className="h-8 shrink-0 cursor-pointer rounded-md border border-hairline px-2.5 text-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink"
-                  >
-                    Clear
-                  </button>
-                )}
+                <SegmentedControl<InferenceMode>
+                  legend="Default ask mode"
+                  variant="pill"
+                  layoutId="settings-ask-mode-pill"
+                  value={defaultMode}
+                  onChange={setDefaultMode}
+                  options={[
+                    { value: "fast", label: "Fast" },
+                    { value: "thorough", label: "Deep" },
+                  ]}
+                />
               </div>
             </div>
           )}
 
-          {/* Runtime status */}
-          <div className="flex items-center justify-between gap-4 py-3">
-            <span className="text-xs font-medium text-ink">Status</span>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs text-ink">
-                <span
-                  className={`size-2 rounded-full ${statusDotClass}`}
-                  aria-hidden="true"
+          {activeTab === "engine" && (
+            <div
+              role="tabpanel"
+              id="settings-panel-engine"
+              aria-labelledby="settings-tab-engine"
+              className="divide-y divide-subtle-border"
+            >
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <div className="flex min-w-0 items-center gap-1">
+                  <p className="text-xs font-medium text-ink">
+                    Execution engine
+                  </p>
+                  <InfoHint
+                    label="About execution engines"
+                    text="Server runs FastAPI + DuckDB 2.0 on your backend. Browser Wasm runs DuckDB locally in this browser with OPFS storage."
+                  />
+                </div>
+                <SegmentedControl<ExecutionMode>
+                  legend="Execution engine"
+                  variant="pill"
+                  layoutId="settings-engine-pill"
+                  value={engineMode}
+                  onChange={(next) => void handleSelectEngine(next)}
+                  options={[
+                    {
+                      value: "server",
+                      label: "Server",
+                      icon: <PythonIcon className="size-3 shrink-0" />,
+                    },
+                    {
+                      value: "browser",
+                      label: "Browser Wasm",
+                      icon: <DuckDbIcon className="size-3 shrink-0" />,
+                    },
+                  ]}
                 />
-                {statusText}
-              </span>
-              <button
-                type="button"
-                aria-label="Recheck status"
-                onClick={onRefresh}
-                className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <RefreshCw
-                  className={`size-3.5 ${loading ? "animate-spin" : ""}`}
-                  strokeWidth={1.7}
-                  aria-hidden="true"
-                />
-              </button>
+              </div>
+
+              {isBrowser ? (
+                <div className="space-y-3 py-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      <p className="text-xs font-medium text-ink">BYOK LLM</p>
+                      <InfoHint
+                        label="About BYOK privacy"
+                        text="Your API key stays in this tab's sessionStorage and clears when you close the tab. Questions, schema/sample labels, and up to 3 recent follow-up turns are sent directly to your provider; raw rows stay local in DuckDB-Wasm."
+                      />
+                    </div>
+                    <SegmentedControl<ByokPreset>
+                      legend="LLM provider preset"
+                      variant="pill"
+                      size="xs"
+                      layoutId="settings-byok-preset-pill"
+                      value={draftPreset}
+                      onChange={handleSelectPreset}
+                      options={[
+                        {
+                          value: "gemini",
+                          label: BYOK_PRESETS.gemini.label,
+                          icon: (
+                            <GeminiMarkIcon className="size-2.5 shrink-0" />
+                          ),
+                        },
+                        {
+                          value: "openrouter",
+                          label: BYOK_PRESETS.openrouter.label,
+                        },
+                        {
+                          value: "custom",
+                          label: BYOK_PRESETS.custom.label,
+                        },
+                      ]}
+                    />
+                  </div>
+
+                  {draftPreset === "custom" && (
+                    <Input
+                      type="url"
+                      value={draftBaseUrl}
+                      onChange={(e) => {
+                        setDraftBaseUrl(e.target.value);
+                        setSavedToast(false);
+                      }}
+                      placeholder="https://api.openai.com/v1"
+                      aria-label="Custom OpenAI-compatible base URL"
+                      className="h-8 rounded-lg border-hairline bg-surface-subtle font-mono text-xs focus:border-brand-accent/60 focus:bg-surface"
+                    />
+                  )}
+
+                  <Input
+                    type="text"
+                    value={draftModel}
+                    onChange={(e) => {
+                      setDraftModel(e.target.value);
+                      setSavedToast(false);
+                    }}
+                    placeholder="Model name"
+                    aria-label="BYOK model name"
+                    className="h-8 rounded-lg border-hairline bg-surface-subtle font-mono text-xs focus:border-brand-accent/60 focus:bg-surface"
+                  />
+
+                  <div className="flex items-center gap-1.5">
+                    <div className="relative flex-1">
+                      <Input
+                        type={showKey ? "text" : "password"}
+                        value={draftKey}
+                        onChange={(e) => {
+                          setDraftKey(e.target.value);
+                          setSavedToast(false);
+                        }}
+                        placeholder="Paste your API key (optional)"
+                        aria-label="BYOK API key"
+                        className="h-8 rounded-lg border-hairline bg-surface-subtle pr-8 font-mono text-xs focus:border-brand-accent/60 focus:bg-surface"
+                      />
+                      <button
+                        type="button"
+                        aria-label={showKey ? "Hide API key" : "Show API key"}
+                        onClick={() => setShowKey((prev) => !prev)}
+                        className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-ink-muted hover:text-ink"
+                      >
+                        {showKey ? (
+                          <EyeOff className="size-3.5" aria-hidden="true" />
+                        ) : (
+                          <Eye className="size-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveByok}
+                      className="h-8 shrink-0 cursor-pointer rounded-full bg-cta px-3.5 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {savedToast ? "Saved" : "Save"}
+                    </button>
+                    {byok.config.apiKey && (
+                      <button
+                        type="button"
+                        onClick={handleClearByokKey}
+                        className="h-8 shrink-0 cursor-pointer rounded-full border border-hairline bg-surface px-3 text-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] leading-relaxed text-ink-muted">
+                    API key stays in this tab&apos;s{" "}
+                    <code className="font-mono text-[10.5px] text-ink">
+                      sessionStorage
+                    </code>{" "}
+                    (cleared on close).
+                  </p>
+                </div>
+              ) : (
+                <div className="py-3.5">
+                  <p className="text-[11.5px] leading-relaxed text-ink-muted">
+                    Server mode reads{" "}
+                    <code className="font-mono text-[11px] text-ink">
+                      OPENAI_BASE_URL
+                    </code>
+                    ,{" "}
+                    <code className="font-mono text-[11px] text-ink">
+                      OPENAI_API_KEY
+                    </code>
+                    , and{" "}
+                    <code className="font-mono text-[11px] text-ink">
+                      MODEL_NAME
+                    </code>{" "}
+                    from your backend{" "}
+                    <code className="font-mono text-[11px] text-ink">.env</code>{" "}
+                    file.
+                  </p>
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
-          {/* Model */}
-          <div className="flex items-center justify-between gap-4 py-3">
-            <span className="text-xs font-medium text-ink">Model</span>
-            <span className="max-w-55 truncate font-mono text-xs text-ink">
-              {isBrowser
-                ? byok.configured
-                  ? byok.config.model
-                  : "Not set (BYOK)"
-                : (modelDisplayName ?? "Not configured")}
-            </span>
-          </div>
+          {activeTab === "system" && (
+            <div
+              role="tabpanel"
+              id="settings-panel-system"
+              aria-labelledby="settings-tab-system"
+              className="divide-y divide-subtle-border"
+            >
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <span className="text-xs font-medium text-ink">Status</span>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusPillClass}`}
+                  >
+                    <span
+                      className={`size-1.5 rounded-full ${statusDotClass}`}
+                      aria-hidden="true"
+                    />
+                    {statusText}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Recheck status"
+                    onClick={onRefresh}
+                    className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <RefreshCw
+                      className={`size-3.5 ${loading ? "animate-spin" : ""}`}
+                      strokeWidth={1.7}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              </div>
 
-          {/* SQL engine */}
-          <div className="flex items-center justify-between gap-4 py-3">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-ink">SQL engine</span>
-              <InfoHint
-                label="SQL guardrail details"
-                text={
-                  isBrowser
-                    ? "Guard 2 runs client-side read-only AST/lexical validation blocking DDL/DML and file scans before hitting DuckDB-Wasm."
-                    : "Guard 2: sqlglot DuckDB AST validator blocks DDL/DML and local/remote file scans."
-                }
-              />
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <span className="text-xs font-medium text-ink">Model</span>
+                <span className="max-w-60 truncate rounded-md border border-subtle-border bg-recessed/70 px-2 py-0.5 font-mono text-xs text-ink">
+                  {isBrowser
+                    ? byok.configured
+                      ? byok.config.model
+                      : "Not set (BYOK)"
+                    : (modelDisplayName ?? "Not configured")}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <span className="text-xs font-medium text-ink">SQL engine</span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-verified">
+                  <DuckDbIcon className="size-3.5 shrink-0" />
+                  <span>{sqlEngineLabel}</span>
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <span className="text-xs font-medium text-ink">Guardrails</span>
+                <span className="font-mono text-[11px] text-ink-muted">
+                  6 calls / 90s · read-only SQL
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <span className="text-xs font-medium text-ink">Workspaces</span>
+                <span className="font-mono text-xs text-ink-muted tabular-nums">
+                  {formatNumber(workspacesCount)} active
+                </span>
+              </div>
             </div>
-            <span className="text-xs font-medium text-verified">
-              {sqlEngineLabel}
-            </span>
-          </div>
-
-          {/* Workspaces */}
-          <div className="flex items-center justify-between gap-4 py-3">
-            <span className="text-xs font-medium text-ink">Workspaces</span>
-            <span className="font-mono text-xs text-ink tabular-nums">
-              {formatNumber(workspacesCount)}
-            </span>
-          </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>
