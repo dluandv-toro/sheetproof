@@ -9,6 +9,7 @@ import {
   PanelLeftOpen,
   Plus,
   RefreshCw,
+  Search,
   Settings,
   SquarePen,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import {
   useState,
 } from "react";
 import { useExecutionAdapter } from "@/adapters/context";
+import { CommandPalette } from "@/components/layout/command-palette";
 import { SettingsDialog } from "@/components/layout/settings-dialog";
 import { SheetProofLogo } from "@/components/layout/sheetproof-logo";
 import { SidebarWorkspaceItem } from "@/components/layout/sidebar-workspace-item";
@@ -121,6 +123,7 @@ function SidebarList({
   onSelectNavigate,
   onOpenUpload,
   onOpenSettings,
+  onOpenPalette,
   onRequestNewChat,
   onRequestRename,
   onRequestNavigate,
@@ -146,6 +149,7 @@ function SidebarList({
   onSelectNavigate?: () => void;
   onOpenUpload: () => void;
   onOpenSettings: () => void;
+  onOpenPalette: () => void;
   onRequestNewChat: (workspaceId?: string) => void;
   onRequestRename: (workspace: WorkspaceSummary) => void;
   onRequestNavigate: (href: string) => void;
@@ -241,6 +245,48 @@ function SidebarList({
       <div
         className={`space-y-1 pb-3 pt-3 lg:pt-1 ${collapsed ? "px-2" : "px-3"}`}
       >
+        {collapsed ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Open command palette"
+                  onClick={onOpenPalette}
+                  className="flex size-9 w-full cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              }
+            >
+              <Search
+                className="size-4"
+                strokeWidth={1.65}
+                aria-hidden="true"
+              />
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              Command palette · ⌘/Ctrl+K
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenPalette}
+            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="flex items-center gap-2">
+              <Search
+                className="size-4 shrink-0"
+                strokeWidth={1.6}
+                aria-hidden="true"
+              />
+              Search
+            </span>
+            <kbd className="rounded border border-subtle-border bg-recessed/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-ink-subtle">
+              ⌘K
+            </kbd>
+          </button>
+        )}
+
         {collapsed ? (
           <Tooltip>
             <TooltipTrigger
@@ -636,6 +682,7 @@ export function WorkspaceShell({
   const [uploadOpen, setUploadOpen] = useState(false);
   const [pendingUploadFiles, setPendingUploadFiles] = useState<File[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<WorkspaceSummary | null>(
     null,
   );
@@ -697,11 +744,17 @@ export function WorkspaceShell({
     });
   }, []);
 
-  // Global Cmd/Ctrl+B shortcut to toggle left sidebar (ignored inside editors/dialogs).
+  // Global Cmd/Ctrl+B (sidebar) and Cmd/Ctrl+K (command palette) shortcuts.
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
-      if (e.key.toLowerCase() !== "b") return;
+      const key = e.key.toLowerCase();
+      if (key === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+        return;
+      }
+      if (key !== "b") return;
       if (document.querySelector('[role="dialog"]')) return;
       const active = document.activeElement;
       if (active instanceof HTMLElement) {
@@ -946,6 +999,7 @@ export function WorkspaceShell({
               onToggleCollapse={toggleSidebar}
               onOpenUpload={() => setUploadOpen(true)}
               onOpenSettings={() => setSettingsOpen(true)}
+              onOpenPalette={() => setPaletteOpen(true)}
               onRequestNewChat={handleRequestNewChat}
               onRequestRename={(ws) => setRenameTarget(ws)}
               onRequestNavigate={(href) => void navigate({ to: href })}
@@ -1060,6 +1114,10 @@ export function WorkspaceShell({
                   setMobileMenuOpen(false);
                   setSettingsOpen(true);
                 }}
+                onOpenPalette={() => {
+                  setMobileMenuOpen(false);
+                  setPaletteOpen(true);
+                }}
                 onRequestNewChat={(wsId) => {
                   setMobileMenuOpen(false);
                   handleRequestNewChat(wsId);
@@ -1087,6 +1145,16 @@ export function WorkspaceShell({
             </div>
           </DialogContent>
         </Dialog>
+
+        <CommandPalette
+          open={paletteOpen}
+          onOpenChange={setPaletteOpen}
+          workspaces={workspaces}
+          activeWorkspaceId={activeWorkspaceId}
+          onNewChat={() => handleRequestNewChat()}
+          onOpenUpload={() => setUploadOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
 
         <SettingsDialog
           open={settingsOpen}

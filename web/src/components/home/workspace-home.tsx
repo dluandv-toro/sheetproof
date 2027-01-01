@@ -21,6 +21,8 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
+  lazy,
+  Suspense,
   type TouchEvent,
   useCallback,
   useEffect,
@@ -40,8 +42,15 @@ import {
   useDictate,
 } from "@/components/ask/dictate-button";
 import { HomeAmbientBackdrop } from "@/components/home/home-ambient-backdrop";
-import { HomeIntroScene } from "@/components/home/home-intro-scene";
 import { useWorkspaceShell } from "@/components/layout/workspace-shell";
+
+const loadHomeIntroScene = () =>
+  import("@/components/home/home-intro-scene").then((m) => ({
+    default: m.HomeIntroScene,
+  }));
+
+const HomeIntroScene = lazy(loadHomeIntroScene);
+
 import {
   Tooltip,
   TooltipContent,
@@ -442,6 +451,16 @@ export function WorkspaceHome() {
     }
   }
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(() => void loadHomeIntroScene());
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = globalThis.setTimeout(() => void loadHomeIntroScene(), 1500);
+    return () => globalThis.clearTimeout(timer);
+  }, []);
+
   const prevModeRef = useRef(adapter.mode);
   useEffect(() => {
     if (prevModeRef.current !== adapter.mode) {
@@ -467,6 +486,11 @@ export function WorkspaceHome() {
     }
     return workspaces[0]?.workspace_id ?? "";
   }, [selectedWs, workspaces]);
+
+  const activeWsSummary = useMemo(
+    () => workspaces.find((w) => w.workspace_id === activeWsId) ?? null,
+    [activeWsId, workspaces],
+  );
 
   const handleHomeTranscript = useCallback((text: string) => {
     setDictateError(null);
@@ -566,6 +590,10 @@ export function WorkspaceHome() {
           className="chat-scrollbar relative h-full w-full overflow-y-auto overflow-x-hidden bg-canvas"
         >
           <HomeAmbientBackdrop containerRef={chatSceneRef} />
+          <div
+            aria-hidden="true"
+            className="sp-ledger-grid pointer-events-none absolute inset-0 opacity-65"
+          />
 
           <div className="relative z-10 flex min-h-full flex-col items-center px-4 py-5 sm:px-8">
             <div className="h-7 shrink-0" aria-hidden="true" />
@@ -677,6 +705,15 @@ export function WorkspaceHome() {
                                 </option>
                               ))}
                             </select>
+                            {activeWsSummary &&
+                              activeWsSummary.trap_count > 0 && (
+                                <span className="hidden rounded bg-recessed px-1.5 py-0.5 font-mono text-[10px] text-ink-muted tabular-nums sm:inline">
+                                  {activeWsSummary.trap_count}{" "}
+                                  {activeWsSummary.trap_count === 1
+                                    ? "trap"
+                                    : "traps"}
+                                </span>
+                              )}
                           </div>
                         )}
                       </div>
@@ -941,6 +978,8 @@ export function WorkspaceHome() {
             <div className="shrink-0 pt-6 pb-0.5">
               <button
                 type="button"
+                onPointerEnter={() => void loadHomeIntroScene()}
+                onFocus={() => void loadHomeIntroScene()}
                 onClick={() => switchScene("intro")}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1 text-xs text-ink-muted transition-colors hover:bg-surface/80 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -951,13 +990,26 @@ export function WorkspaceHome() {
           </div>
         </section>
 
-        <HomeIntroScene
-          introOpen={introOpen}
-          introSceneRef={introSceneRef}
-          introHeadingRef={introHeadingRef}
-          onScroll={handleIntroScroll}
-          onBackToChat={() => switchScene("chat")}
-        />
+        <Suspense
+          fallback={
+            <div className="flex h-full w-full items-center justify-center bg-canvas text-xs text-ink-muted">
+              Loading overview…
+            </div>
+          }
+        >
+          <HomeIntroScene
+            introOpen={introOpen}
+            introSceneRef={introSceneRef}
+            introHeadingRef={introHeadingRef}
+            hasWorkspaces={workspaces.length > 0}
+            onScroll={handleIntroScroll}
+            onBackToChat={() => switchScene("chat")}
+            onTryDemo={() => {
+              switchScene("chat");
+              void handleLoadDemo();
+            }}
+          />
+        </Suspense>
       </div>
     </div>
   );

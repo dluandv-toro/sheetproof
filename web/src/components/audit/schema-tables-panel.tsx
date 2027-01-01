@@ -66,11 +66,13 @@ function DtypeBadge({ dtype }: { dtype: string }) {
 function ColumnRowsTable({
   columns,
   ariaLabel,
+  tableRows = 0,
   muted = false,
   wideSamples = false,
 }: {
   columns: ColumnProfileTuple[];
   ariaLabel: string;
+  tableRows?: number;
   muted?: boolean;
   wideSamples?: boolean;
 }) {
@@ -112,7 +114,24 @@ function ColumnRowsTable({
                 <DtypeBadge dtype={dtype} />
               </td>
               <td className="border-b border-subtle-border px-2.5 py-2 text-right font-mono text-[11px] text-ink-muted tabular-nums whitespace-nowrap">
-                {distinct !== null ? formatNumber(distinct) : "—"}
+                <div className="inline-flex items-center justify-end gap-1.5">
+                  <span>
+                    {distinct !== null ? formatNumber(distinct) : "—"}
+                  </span>
+                  {distinct !== null && tableRows > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="hidden h-1 w-6 overflow-hidden rounded-full bg-recessed sm:inline-block"
+                    >
+                      <span
+                        className="block h-full rounded-full bg-verified/65"
+                        style={{
+                          width: `${Math.max(6, Math.min(100, (distinct / tableRows) * 100))}%`,
+                        }}
+                      />
+                    </span>
+                  )}
+                </div>
               </td>
               <td
                 className={`truncate border-b border-subtle-border px-3 py-2 font-mono text-[11px] text-ink-muted ${
@@ -409,6 +428,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
 
                   <ColumnRowsTable
                     columns={userCols}
+                    tableRows={tbl.rows}
                     ariaLabel={`Columns of table ${tbl.name}`}
                     wideSamples={layout === "list"}
                   />
@@ -442,6 +462,7 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                       <CollapsibleContent className="border-t border-subtle-border">
                         <ColumnRowsTable
                           columns={systemCols}
+                          tableRows={tbl.rows}
                           ariaLabel={`System columns of table ${tbl.name}`}
                           muted
                           wideSamples={layout === "list"}

@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   Brain,
   Check,
   ChevronDown,
@@ -15,7 +16,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { EvidenceTable } from "@/components/shared/evidence-table";
 import {
   ResponseStatusBadge,
@@ -35,6 +36,7 @@ import {
   inferAnswerTypeHint,
   parseAnswer,
 } from "@/lib/answer";
+import { detectResultChart } from "@/lib/chart-detect";
 import { formatCellValue, formatDurationMs, formatNumber } from "@/lib/format";
 import { EDITORIAL_EASE, EDITORIAL_SPRING } from "@/lib/motion";
 import { formatTrapCopy } from "@/lib/traps";
@@ -43,6 +45,12 @@ import type {
   SqlExecutionProof,
   WorkspaceDetail,
 } from "@/lib/types";
+
+const ResultChart = lazy(() =>
+  import("@/components/shared/result-chart").then((m) => ({
+    default: m.ResultChart,
+  })),
+);
 
 /** Static adaptive hero display backed by `web/src/lib/answer.ts` (zero typewriter / zero [object Object]). */
 function AnswerHero({ response }: { response: ProofResponse }) {
@@ -259,7 +267,12 @@ function UnifiedProofCell({
   onOpenInPlayground: (sql: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [viewMode, setViewMode] = useState<"table" | "chart">("table");
   const proof = response.winning_proof;
+  const chartConfig = useMemo(
+    () => (proof ? detectResultChart(proof.columns, proof.rows) : null),
+    [proof],
+  );
 
   async function handleCopy() {
     if (!proof?.sql) return;
@@ -328,14 +341,59 @@ function UnifiedProofCell({
         )}
 
       <div className="border-t border-hairline">
-        <EvidenceTable
-          columns={proof.columns}
-          rows={proof.rows}
-          totalRowsReturned={proof.total_rows_returned}
-          ariaLabel="SQL proof evidence table"
-          missingFilterValues={proof.missing_filter_values}
-          flush
-        />
+        {chartConfig && (
+          <div className="flex items-center justify-end border-b border-subtle-border bg-surface-subtle/60 px-3 py-1.5">
+            <fieldset className="inline-flex items-center gap-0.5 rounded-md border border-subtle-border bg-recessed/75 p-0.5 text-[11px]">
+              <legend className="sr-only">Proof view</legend>
+              <button
+                type="button"
+                aria-pressed={viewMode === "table"}
+                onClick={() => setViewMode("table")}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 transition-colors ${
+                  viewMode === "table"
+                    ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <Table2 className="size-3" aria-hidden="true" />
+                Table
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === "chart"}
+                onClick={() => setViewMode("chart")}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 transition-colors ${
+                  viewMode === "chart"
+                    ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <BarChart3 className="size-3" aria-hidden="true" />
+                Chart
+              </button>
+            </fieldset>
+          </div>
+        )}
+        {chartConfig && viewMode === "chart" ? (
+          <Suspense
+            fallback={
+              <div className="flex h-52 items-center justify-center text-xs text-ink-muted">
+                Loading chart…
+              </div>
+            }
+          >
+            <ResultChart config={chartConfig} height={210} compact />
+          </Suspense>
+        ) : (
+          <EvidenceTable
+            columns={proof.columns}
+            rows={proof.rows}
+            totalRowsReturned={proof.total_rows_returned}
+            ariaLabel="SQL proof evidence table"
+            missingFilterValues={proof.missing_filter_values}
+            flush
+          />
+        )}
       </div>
     </div>
   );

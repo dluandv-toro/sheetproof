@@ -2,7 +2,7 @@
 
 Visual tokens, elevation hierarchy, typography, layout rhythm, and component contracts for the SheetProof web application (`web/`).
 
-## 1. Aesthetic Direction — Sage & Emerald Editorial (v5.2)
+## 1. Aesthetic Direction — Sage & Emerald Editorial (v6)
 
 SheetProof balances the quiet authority of an audit ledger with the density of a read-only SQL workbench:
 
@@ -113,7 +113,11 @@ All primitives live in `web/src/lib/motion.ts` (`EDITORIAL_EASE = [0.22, 1, 0.36
 - **Approved**: Shared `layoutId` pills/underlines (`Ask | Data | SQL`, `Data Traps | Documents | Schema`, `SQL Proof | Consensus & Rules`, `Fast | Deep`), whisper-light Home-only corner contour drift & pointer parallax, static benchmark bar/gauge entrances, waiting step shimmer, and `AnimatePresence` accordions/upload rows.
 - **Avoided**: Per-cell table animations, live-answer typewriters, and width transitions while dragging the split-pane resize handle.
 
-### Interactive Contracts (v5.2)
+### Interactive Contracts (v5.2–v6)
+- **Architectural Ledger Grid (`.sp-ledger-grid`)**: Pure CSS 32px radial-masked grid shared lightly behind Scene 1 and prominently behind Scene 2's hero lockup so scrolling between scenes feels continuous.
+- **Lazy Visualization Chunk (`vendor-charts` + `<ResultChart />`)**: `recharts` v3 is strictly isolated in a lazy-loaded `vendor-charts` chunk (0 `modulepreload` on `/`). Shared `<ResultChart />` maps series to `--status-verified`, `--status-info`, and `--status-warning` with L3 hover tooltips. Powers Scene 2 Benchmarks, SQL Playground `Results | Chart`, and Ask Proof Inspector `Table | Chart`.
+- **Modular Scene 2 Interactive Showcase (`web/src/components/home/intro/*`)**: Composes `IntroHeader`, `IntroHeroStage` (inline clickable capability pills + 3-tab live preview with Guard 2 AST demo), `IntroFlowDiagram` (Hub-and-Spoke beams + explicit `Pause` control), `IntroBenchmarks`, `IntroArchitectureBento` (2-col cropped UI/API previews), and `IntroClosingCta`.
+- **Global Command Palette (`⌘/Ctrl+K`)**: Zero-dependency L3 `Dialog` (`command-palette.tsx`) for instant workspace switching, actions, theme toggling, and engine switching.
 - **Theme Synchronization**: `useThemePreference()` in `web/src/lib/theme.ts` uses `useSyncExternalStore` over a shared module cache so same-tab toggles (e.g., Scene 2 Sun/Moon ↔ Scene 1 Settings) stay immediately in sync alongside `prefers-color-scheme` and cross-tab `storage` events.
 - **Hover-Arrow Panel Toggles**: Expanded sidebar, SQL schema, and Proof Pane buttons use `<PanelToggleIcon side="left|right" open={boolean} />` — arrowless `<PanelLeft />` / `<PanelRight />` at rest, crossfading to directional open/close icons on hover or keyboard focus (`⌘/Ctrl+B` toggles the left sidebar). Collapsed rail keeps `<SheetProofLogo />` → `<PanelLeftOpen />`.
 - **Unified L3 Dialog Elevation**: All `<DialogContent>` instances inherit `bg-popover` (`--bg-surface-elevated`: `#1E2228` in Dark Mode) with `--shadow-popover` so overlays separate cleanly above `L2` cards without ad-hoc `bg-surface` overrides.

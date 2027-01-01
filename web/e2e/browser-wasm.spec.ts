@@ -103,12 +103,20 @@ test.describe("Browser Wasm Local-First Engine", () => {
       await runBtn.click();
     };
 
-    // 4. Run accent-insensitive Vietnamese DuckDB query
+    // 4. Run accent-insensitive Vietnamese DuckDB query & verify v6 Chart + Columns drawer
     await replaceEditorSql(
       `SELECT replace(strip_accents(lower("Trạng thái")), 'đ', 'd') AS st, COUNT(*) AS n FROM sales GROUP BY 1 ORDER BY 2 DESC`,
     );
     await expect(page.getByText("hoan thanh").first()).toBeVisible();
     await expect(page.getByText("da xong").first()).toBeVisible();
+
+    await page.getByRole("button", { name: /^Chart$/i }).click();
+    await expect(page.locator(".recharts-surface").first()).toBeVisible();
+    await page.getByRole("button", { name: /^Columns$/i }).click();
+    await expect(
+      page.getByRole("complementary", { name: /Column quick statistics/i }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /^Results$/i }).click();
 
     // 5. Verify Guard 2 blocks local file scans
     await replaceEditorSql("SELECT * FROM '/etc/hosts'");
@@ -181,6 +189,47 @@ test.describe("Browser Wasm Local-First Engine", () => {
       .click();
     await expect(
       page.getByRole("button", { name: /Switch to dark mode/i }),
+    ).toBeVisible();
+  });
+
+  test("supports Scene 2 interactive Guard 2 demo, flow pause control, and Cmd/Ctrl+K palette", async ({
+    page,
+  }) => {
+    await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
+      route.fulfill({ status: 200, contentType: "text/css", body: "" }),
+    );
+    await page.addInitScript(() => {
+      window.localStorage.setItem("sheetproof:engine-mode", "browser");
+    });
+
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: /See how SheetProof verifies/i })
+      .click();
+
+    // Click inline capability pill -> SQL Sandbox -> DROP TABLE sales -> Guard 2 block
+    await page.getByRole("button", { name: /Read-Only DuckDB/i }).click();
+    await page.getByRole("button", { name: /DROP TABLE sales/i }).click();
+    await expect(
+      page.getByText(/Guard 2 Blocked · HTTP 400/i).first(),
+    ).toBeVisible();
+
+    // Pause Hub-and-Spoke flow diagram animation
+    const pauseBtn = page.getByRole("button", { name: /Pause animation/i });
+    await pauseBtn.click();
+    await expect(
+      page.getByRole("button", { name: /Play animation/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Return via Back to Q&A and exercise Cmd/Ctrl+K Command Palette
+    await page.getByRole("button", { name: /Back to Q&A/i }).click();
+    await page.keyboard.press("ControlOrMeta+k");
+    const cmdInput = page.getByRole("textbox", { name: /Search commands/i });
+    await expect(cmdInput).toBeVisible();
+    await cmdInput.fill("Open Settings");
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("dialog").getByText("Settings").first(),
     ).toBeVisible();
   });
 });
