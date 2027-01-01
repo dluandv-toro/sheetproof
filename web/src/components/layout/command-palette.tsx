@@ -6,6 +6,7 @@ import {
   Database,
   FileCode2,
   Moon,
+  PanelLeft,
   Plus,
   Search,
   Settings,
@@ -14,6 +15,7 @@ import {
   Sun,
   Table2,
   Terminal,
+  UserRound,
 } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -24,6 +26,7 @@ import {
 } from "react";
 import { useExecutionMode } from "@/adapters/context";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { formatModShortcut, useIsApplePlatform } from "@/lib/shortcuts";
 import { useThemePreference } from "@/lib/theme";
 import type { WorkspaceSummary } from "@/lib/types";
 
@@ -32,6 +35,7 @@ interface PaletteItem {
   group: "Actions" | "Workspaces" | "Preferences";
   label: string;
   hint?: string;
+  shortcut?: string;
   keywords: string;
   Icon: typeof Search;
   onSelect: () => void;
@@ -46,7 +50,9 @@ export function CommandPalette({
   onNewChat,
   onOpenUpload,
   onOpenSettings,
+  onOpenAccount,
   onOpenIntro,
+  onToggleSidebar,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -55,9 +61,12 @@ export function CommandPalette({
   onNewChat: () => void;
   onOpenUpload: () => void;
   onOpenSettings: () => void;
+  onOpenAccount?: () => void;
   onOpenIntro?: () => void;
+  onToggleSidebar?: () => void;
 }) {
   const navigate = useNavigate();
+  const isApple = useIsApplePlatform();
   const { mode: engineMode, setMode: setEngineMode } = useExecutionMode();
   const { resolvedTheme, setPreference } = useThemePreference();
   const [query, setQuery] = useState("");
@@ -73,6 +82,7 @@ export function CommandPalette({
   }, [open]);
 
   const items = useMemo<PaletteItem[]>(() => {
+    const modB = formatModShortcut("B", isApple);
     const list: PaletteItem[] = [
       {
         id: "new-chat",
@@ -92,6 +102,19 @@ export function CommandPalette({
         Icon: Plus,
         onSelect: () => onOpenUpload(),
       },
+      ...(onToggleSidebar
+        ? [
+            {
+              id: "toggle-sidebar",
+              group: "Actions" as const,
+              label: "Toggle sidebar",
+              shortcut: modB,
+              keywords: "sidebar collapse expand rail toggle layout",
+              Icon: PanelLeft,
+              onSelect: () => onToggleSidebar(),
+            },
+          ]
+        : []),
       {
         id: "open-intro",
         group: "Actions",
@@ -196,6 +219,19 @@ export function CommandPalette({
           setEngineMode(nextEngine);
         },
       },
+      ...(onOpenAccount
+        ? [
+            {
+              id: "open-account",
+              group: "Preferences" as const,
+              label: "Local profile & session",
+              hint: "Name · Storage",
+              keywords: "profile account name storage reset session local",
+              Icon: UserRound,
+              onSelect: () => onOpenAccount(),
+            },
+          ]
+        : []),
       {
         id: "open-settings",
         group: "Preferences",
@@ -211,11 +247,14 @@ export function CommandPalette({
   }, [
     activeWorkspaceId,
     engineMode,
+    isApple,
     navigate,
     onNewChat,
+    onOpenAccount,
     onOpenIntro,
     onOpenSettings,
     onOpenUpload,
+    onToggleSidebar,
     resolvedTheme,
     setEngineMode,
     setPreference,
@@ -341,11 +380,15 @@ export function CommandPalette({
                             {item.label}
                           </span>
                         </span>
-                        {item.hint && (
+                        {item.shortcut ? (
+                          <kbd className="shrink-0 rounded border border-subtle-border bg-surface px-1.5 py-0.5 font-mono text-[10px] leading-none text-ink-muted">
+                            {item.shortcut}
+                          </kbd>
+                        ) : item.hint ? (
                           <span className="shrink-0 font-mono text-[10.5px] text-ink-subtle">
                             {item.hint}
                           </span>
-                        )}
+                        ) : null}
                       </button>
                     );
                   })}

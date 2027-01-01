@@ -1,7 +1,7 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { motion, useInView, useReducedMotion } from "motion/react";
+import { useRef, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -19,7 +19,7 @@ import {
   BENCHMARK_80_SUMMARY,
   computeBudgetShare,
 } from "@/lib/eval-benchmarks";
-import { EDITORIAL_EASE, fadeUpItem } from "@/lib/motion";
+import { EDITORIAL_EASE } from "@/lib/motion";
 
 type BenchmarkView = "outcomes" | "precision" | "table";
 type OutcomeFilter = "all" | "correct" | "abstained" | "wrong";
@@ -288,21 +288,23 @@ function GuardBudgetCard({ active }: { active: boolean }) {
               >
                 {meter.secondaryPct !== null && (
                   <motion.span
-                    className={`absolute inset-y-0 left-0 rounded-full ${meter.colorClass}/30`}
-                    initial={reduced ? false : { width: 0 }}
+                    style={{ originX: 0 }}
+                    className={`absolute inset-y-0 left-0 w-full rounded-full ${meter.colorClass}/30`}
+                    initial={reduced ? false : { scaleX: 0 }}
                     animate={
                       active
-                        ? { width: `${meter.secondaryPct}%` }
-                        : { width: 0 }
+                        ? { scaleX: meter.secondaryPct / 100 }
+                        : { scaleX: 0 }
                     }
                     transition={{ duration: 0.65, ease: EDITORIAL_EASE }}
                   />
                 )}
                 <motion.span
-                  className={`absolute inset-y-0 left-0 rounded-full ${meter.colorClass}`}
-                  initial={reduced ? false : { width: 0 }}
+                  style={{ originX: 0 }}
+                  className={`absolute inset-y-0 left-0 w-full rounded-full ${meter.colorClass}`}
+                  initial={reduced ? false : { scaleX: 0 }}
                   animate={
-                    active ? { width: `${meter.primaryPct}%` } : { width: 0 }
+                    active ? { scaleX: meter.primaryPct / 100 } : { scaleX: 0 }
                   }
                   transition={{ duration: 0.6, ease: EDITORIAL_EASE }}
                 />
@@ -341,6 +343,9 @@ function GuardBudgetCard({ active }: { active: boolean }) {
 /** Full-bleed Benchmarks band powered by Recharts v3 with interactive hover tooltips. */
 export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
   const reduced = useReducedMotion();
+  const sectionRef = useRef<HTMLElement>(null);
+  const inView = useInView(sectionRef, { once: true, amount: 0.15 });
+  const chartsActive = introOpen && inView;
   const [view, setView] = useState<BenchmarkView>("outcomes");
   const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("all");
   const s = BENCHMARK_80_SUMMARY;
@@ -350,9 +355,9 @@ export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
   }
 
   return (
-    <motion.section
+    <section
+      ref={sectionRef}
       id="intro-benchmarks"
-      variants={fadeUpItem}
       className="scroll-mt-14 border-y border-subtle-border bg-surface-subtle"
     >
       <div className="mx-auto max-w-5xl space-y-8 px-6 py-16 sm:px-10 sm:py-20">
@@ -449,13 +454,27 @@ export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
               <table className="w-full min-w-135 border-collapse text-[12.5px]">
                 <thead className="border-b border-hairline text-[11px] font-medium tracking-wide text-ink-muted uppercase">
                   <tr>
-                    <th className="py-2.5 pr-4 text-left">Answer type</th>
-                    <th className="px-3 py-2.5 text-right">Total</th>
-                    <th className="px-3 py-2.5 text-right">Correct</th>
-                    <th className="px-3 py-2.5 text-right">Wrong</th>
-                    <th className="px-3 py-2.5 text-right">Abstained</th>
-                    <th className="px-3 py-2.5 text-right">Exact Match</th>
-                    <th className="py-2.5 pl-3 text-right">Precision</th>
+                    <th scope="col" className="py-2.5 pr-4 text-left">
+                      Answer type
+                    </th>
+                    <th scope="col" className="px-3 py-2.5 text-right">
+                      Total
+                    </th>
+                    <th scope="col" className="px-3 py-2.5 text-right">
+                      Correct
+                    </th>
+                    <th scope="col" className="px-3 py-2.5 text-right">
+                      Wrong
+                    </th>
+                    <th scope="col" className="px-3 py-2.5 text-right">
+                      Abstained
+                    </th>
+                    <th scope="col" className="px-3 py-2.5 text-right">
+                      Exact Match
+                    </th>
+                    <th scope="col" className="py-2.5 pl-3 text-right">
+                      Precision
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-subtle-border">
@@ -574,7 +593,7 @@ export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
                           }
                           radius={[0, 0, 0, 0]}
                           barSize={16}
-                          isAnimationActive={!reduced && introOpen}
+                          isAnimationActive={!reduced && chartsActive}
                         />
                         <Bar
                           dataKey="abstained"
@@ -587,7 +606,7 @@ export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
                               : 0.18
                           }
                           barSize={16}
-                          isAnimationActive={!reduced && introOpen}
+                          isAnimationActive={!reduced && chartsActive}
                         />
                         <Bar
                           dataKey="wrong"
@@ -600,7 +619,7 @@ export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
                           }
                           radius={[0, 4, 4, 0]}
                           barSize={16}
-                          isAnimationActive={!reduced && introOpen}
+                          isAnimationActive={!reduced && chartsActive}
                         />
                       </>
                     ) : (
@@ -611,7 +630,7 @@ export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
                           fill="var(--status-info)"
                           radius={[0, 4, 4, 0]}
                           barSize={10}
-                          isAnimationActive={!reduced && introOpen}
+                          isAnimationActive={!reduced && chartsActive}
                         />
                         <Bar
                           dataKey="answeredPrecisionPct"
@@ -619,7 +638,7 @@ export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
                           fill="var(--status-verified)"
                           radius={[0, 4, 4, 0]}
                           barSize={10}
-                          isAnimationActive={!reduced && introOpen}
+                          isAnimationActive={!reduced && chartsActive}
                         />
                       </>
                     )}
@@ -696,8 +715,8 @@ export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
         </div>
 
         <div className="grid gap-6 md:grid-cols-2">
-          <BeforeAfterDumbbellCard active={introOpen} />
-          <GuardBudgetCard active={introOpen} />
+          <BeforeAfterDumbbellCard active={chartsActive} />
+          <GuardBudgetCard active={chartsActive} />
         </div>
 
         <p className="text-[11px] leading-relaxed text-ink-muted">
@@ -707,6 +726,6 @@ export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
           questions, gold answers, or private shop names are published.
         </p>
       </div>
-    </motion.section>
+    </section>
   );
 }

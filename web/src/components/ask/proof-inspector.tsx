@@ -63,13 +63,13 @@ function AnswerHero({ response }: { response: ProofResponse }) {
   );
 
   if (parsed.kind === "null") {
-    return <p className="font-sans text-2xl font-semibold text-ink-muted">—</p>;
+    return <p className="font-sans text-lg font-semibold text-ink-muted">—</p>;
   }
 
   if (parsed.kind === "table") {
     return (
       <div className="space-y-0.5">
-        <p className="font-sans text-xl font-semibold tracking-tight text-ink tabular-nums">
+        <p className="font-sans text-base font-semibold tracking-tight text-ink tabular-nums">
           {formatProofTableHero(parsed)}
         </p>
         {parsed.columns.length > 0 && (
@@ -84,12 +84,12 @@ function AnswerHero({ response }: { response: ProofResponse }) {
   if (parsed.kind === "list") {
     if (parsed.totalItems === 0) {
       return (
-        <p className="text-sm font-medium text-ink-muted">
+        <p className="text-xs font-medium text-ink-muted">
           Empty list (0 items)
         </p>
       );
     }
-    const visible = parsed.items.slice(0, 10);
+    const visible = parsed.items.slice(0, 6);
     const seen = new Map<string, number>();
     const keyedItems = visible.map((item, pos) => {
       const count = (seen.get(item) ?? 0) + 1;
@@ -101,24 +101,22 @@ function AnswerHero({ response }: { response: ProofResponse }) {
       };
     });
     return (
-      <div className="space-y-1">
-        <ol className="space-y-1 text-sm leading-snug text-ink">
-          {keyedItems.map((entry) => (
-            <li key={entry.key} className="flex items-baseline gap-2">
-              <span className="w-5 shrink-0 text-right font-mono text-xs text-ink-muted tabular-nums">
-                {entry.pos}.
-              </span>
-              <span className="min-w-0 wrap-break-word font-medium">
-                {entry.item}
-              </span>
-            </li>
-          ))}
-        </ol>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink">
+        {keyedItems.map((entry) => (
+          <span
+            key={entry.key}
+            className="inline-flex items-baseline gap-1 rounded bg-recessed/65 px-2 py-0.5 font-medium"
+          >
+            <span className="font-mono text-[10px] text-ink-subtle tabular-nums">
+              {entry.pos}.
+            </span>
+            <span className="wrap-break-word">{entry.item}</span>
+          </span>
+        ))}
         {parsed.items.length > visible.length && (
-          <p className="pl-7 text-xs text-ink-muted">
-            … and {formatNumber(parsed.items.length - visible.length)} more in
-            the evidence table below.
-          </p>
+          <span className="text-[11px] text-ink-muted">
+            +{formatNumber(parsed.items.length - visible.length)} more
+          </span>
         )}
       </div>
     );
@@ -126,7 +124,7 @@ function AnswerHero({ response }: { response: ProofResponse }) {
 
   if (parsed.kind === "number" || parsed.kind === "percent") {
     return (
-      <p className="font-sans text-3xl font-semibold tracking-[-0.025em] text-ink tabular-nums wrap-break-word">
+      <p className="font-sans text-xl font-semibold tracking-[-0.02em] text-ink tabular-nums wrap-break-word">
         {parsed.formatted}
       </p>
     );
@@ -134,27 +132,18 @@ function AnswerHero({ response }: { response: ProofResponse }) {
 
   if (parsed.kind === "date") {
     return (
-      <p className="font-sans text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums">
+      <p className="font-sans text-lg font-semibold tracking-[-0.015em] text-ink tabular-nums">
         {parsed.formatted}
       </p>
     );
   }
 
   if (parsed.kind === "boolean") {
-    return (
-      <p className="text-2xl font-semibold text-ink">{parsed.formatted}</p>
-    );
+    return <p className="text-lg font-semibold text-ink">{parsed.formatted}</p>;
   }
 
-  if (parsed.formatted.length <= 32) {
-    return (
-      <p className="text-2xl font-semibold tracking-tight text-ink wrap-break-word">
-        {parsed.formatted}
-      </p>
-    );
-  }
   return (
-    <p className="text-base font-medium leading-relaxed text-ink wrap-break-word">
+    <p className="text-sm font-medium leading-relaxed text-ink wrap-break-word">
       {parsed.formatted}
     </p>
   );
@@ -263,21 +252,23 @@ function UnifiedProofCell({
   if (!proof) return null;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-hairline bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle-border px-3.5 py-2">
-        <span className="text-xs font-medium text-ink">SQL Proof</span>
+    <div className="space-y-3.5">
+      {/* Block 1: SQL Statement + Lineage */}
+      {proof.sql && (
+        <div className="overflow-hidden rounded-xl border border-hairline bg-surface">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle-border bg-surface-subtle/60 px-3.5 py-2">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-medium text-ink">SQL</span>
+              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                {formatDurationMs(proof.elapsed_ms)}
+              </span>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-muted">
-          <span className="font-mono tabular-nums whitespace-nowrap">
-            {formatDurationMs(response.elapsed_ms)} · {response.llm_calls_used}{" "}
-            calls · SQL {formatDurationMs(proof.elapsed_ms)}
-          </span>
-          {proof.sql && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 text-[11px]">
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-ink-muted hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {copied ? (
                   <>
@@ -290,34 +281,45 @@ function UnifiedProofCell({
                 ) : (
                   <>
                     <Copy className="size-3" aria-hidden="true" />
-                    Copy SQL
+                    Copy
                   </>
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => onOpenInPlayground(proof.sql)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-verified hover:bg-verified-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium text-verified hover:bg-verified-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Terminal className="size-3" aria-hidden="true" />
                 Open in SQL
               </button>
             </div>
-          )}
+          </div>
+
+          <div className="bg-code/55">
+            <InlineSqlLines sql={proof.sql} />
+          </div>
+
+          {proof.lineage &&
+            (proof.lineage.tables.length > 0 ||
+              proof.lineage.columns.length > 0) && (
+              <SqlLineageStrip lineage={proof.lineage} />
+            )}
         </div>
-      </div>
+      )}
 
-      {proof.sql && <InlineSqlLines sql={proof.sql} />}
+      {/* Block 2: Evidence Output (Table | Chart) */}
+      <div className="overflow-hidden rounded-xl border border-hairline bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle-border bg-surface-subtle/60 px-3.5 py-2">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-medium text-ink">Evidence</span>
+            <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+              {formatNumber(proof.total_rows_returned)}{" "}
+              {proof.total_rows_returned === 1 ? "row" : "rows"}
+            </span>
+          </div>
 
-      {proof.lineage &&
-        (proof.lineage.tables.length > 0 ||
-          proof.lineage.columns.length > 0) && (
-          <SqlLineageStrip lineage={proof.lineage} />
-        )}
-
-      <div className="border-t border-hairline">
-        {chartConfig && (
-          <div className="flex items-center justify-end border-b border-subtle-border bg-surface-subtle/60 px-3 py-1.5">
+          {chartConfig && (
             <SegmentedControl<"table" | "chart">
               legend="Proof view"
               variant="compact"
@@ -338,8 +340,9 @@ function UnifiedProofCell({
                 },
               ]}
             />
-          </div>
-        )}
+          )}
+        </div>
+
         {chartConfig && viewMode === "chart" ? (
           <Suspense
             fallback={
@@ -403,9 +406,9 @@ function AlternativeProofCard({
       </div>
 
       {proof.sql && (
-        <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap wrap-break-word px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-ink">
-          {proof.sql}
-        </pre>
+        <div className="max-h-36 overflow-y-auto bg-code/55">
+          <SqlHighlight sql={proof.sql} />
+        </div>
       )}
 
       <div className="border-t border-subtle-border bg-surface-subtle px-3.5 py-2 text-xs">
@@ -449,6 +452,7 @@ export function ProofInspector({
 }) {
   const fallbackId = useId();
   const resolvedId = instanceId ?? fallbackId;
+  const [showAllRuns, setShowAllRuns] = useState(false);
   const hasStatusFpTrap = workspace.traps.some(
     (t) => t.code === "STATUS_FINGERPRINTS",
   );
@@ -572,28 +576,35 @@ export function ProofInspector({
             </div>
           ) : (
             <>
-              <div className="space-y-2 px-0.5">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  <ResponseStatusBadge status={selectedResponse.status} />
-                  {consensus?.heroVotesLabel && (
-                    <span className="font-mono text-ink-muted tabular-nums">
-                      {consensus.heroVotesLabel}
-                    </span>
-                  )}
-                  <span className="text-ink-subtle">·</span>
-                  <span className="text-ink-muted">
-                    {selectedResponse.mode === "thorough"
-                      ? "Deep (8+4)"
-                      : "Fast (2+2)"}
-                  </span>
-                  {selectedResponse.as_of_date && (
-                    <>
-                      <span className="text-ink-subtle">·</span>
-                      <span className="font-mono text-ink-muted tabular-nums">
-                        as of {selectedResponse.as_of_date}
+              {/* Compact Proof Summary Strip */}
+              <div className="space-y-2 rounded-xl border border-hairline bg-surface px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <ResponseStatusBadge status={selectedResponse.status} />
+                    {consensus?.heroVotesLabel && (
+                      <span className="font-mono text-[11.5px] text-ink-muted tabular-nums">
+                        {consensus.heroVotesLabel}
                       </span>
-                    </>
-                  )}
+                    )}
+                    <span className="text-ink-subtle">·</span>
+                    <span className="text-ink-muted">
+                      {selectedResponse.mode === "thorough"
+                        ? "Deep (8+4)"
+                        : "Fast (2+2)"}
+                    </span>
+                    {selectedResponse.as_of_date && (
+                      <>
+                        <span className="text-ink-subtle">·</span>
+                        <span className="font-mono text-[11.5px] text-ink-muted tabular-nums">
+                          as of {selectedResponse.as_of_date}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <span className="font-mono text-[11px] text-ink-subtle tabular-nums whitespace-nowrap">
+                    {formatDurationMs(selectedResponse.elapsed_ms)} ·{" "}
+                    {selectedResponse.llm_calls_used} calls
+                  </span>
                 </div>
 
                 {!isUnanswerableWithoutSql && (
@@ -602,11 +613,11 @@ export function ProofInspector({
 
                 {!isUnanswerableWithoutSql &&
                   selectedResponse.applied_rules.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-info">
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] text-info">
                       {selectedResponse.applied_rules.map((rule) => (
                         <span
                           key={rule}
-                          className="inline-flex items-center gap-1 rounded bg-info-bg px-2 py-0.5"
+                          className="inline-flex items-center gap-1 rounded bg-info-bg/80 px-2 py-0.5"
                         >
                           <FileText
                             className="size-3 shrink-0"
@@ -730,6 +741,46 @@ export function ProofInspector({
             </p>
           ) : (
             <>
+              {/* Consensus Summary Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-4 py-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <ResponseStatusBadge status={selectedResponse.status} />
+                  {consensus && consensus.totalSamples > 0 && (
+                    <span className="font-mono text-ink-muted tabular-nums">
+                      {Math.round(selectedResponse.confidence * 100)}% agreement
+                      · {formatNumber(consensus.validVotes)}/
+                      {formatNumber(consensus.totalSamples)} valid
+                    </span>
+                  )}
+                </div>
+                <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                  {selectedResponse.mode === "thorough"
+                    ? "Deep (8+4)"
+                    : "Fast (2+2)"}{" "}
+                  · {formatDurationMs(selectedResponse.elapsed_ms)}
+                </span>
+              </div>
+
+              {/* Consensus Summary Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-4 py-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <ResponseStatusBadge status={selectedResponse.status} />
+                  {consensus && consensus.totalSamples > 0 && (
+                    <span className="font-mono text-ink-muted tabular-nums">
+                      {Math.round(selectedResponse.confidence * 100)}% agreement
+                      · {formatNumber(consensus.validVotes)}/
+                      {formatNumber(consensus.totalSamples)} valid
+                    </span>
+                  )}
+                </div>
+                <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                  {selectedResponse.mode === "thorough"
+                    ? "Deep (8+4)"
+                    : "Fast (2+2)"}{" "}
+                  · {formatDurationMs(selectedResponse.elapsed_ms)}
+                </span>
+              </div>
+
               {selectedResponse.status === "abstain" && consensus && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-border bg-warning-bg/75 px-4 py-3 text-xs">
                   <div className="flex items-start gap-2 text-ink">
@@ -832,7 +883,7 @@ export function ProofInspector({
                 )}
               </section>
 
-              {/* Alternative proofs */}
+              {/* Alternative proofs (collapsed beyond 2 runs for Deep mode readability) */}
               {selectedResponse.alternative_proofs.length > 0 && (
                 <section className="space-y-2">
                   <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
@@ -846,7 +897,10 @@ export function ProofInspector({
                         : ""
                     }`}
                   >
-                    {selectedResponse.alternative_proofs.map((alt, idx) => (
+                    {(showAllRuns
+                      ? selectedResponse.alternative_proofs
+                      : selectedResponse.alternative_proofs.slice(0, 2)
+                    ).map((alt, idx) => (
                       <AlternativeProofCard
                         key={`${alt.sample_index ?? idx}-${alt.sql.slice(0, 24)}`}
                         proof={alt}
@@ -855,20 +909,31 @@ export function ProofInspector({
                       />
                     ))}
                   </div>
+                  {selectedResponse.alternative_proofs.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllRuns((prev) => !prev)}
+                      className="cursor-pointer rounded-md px-2 py-1 text-xs font-medium text-brand-accent transition-colors hover:bg-warm-tint"
+                    >
+                      {showAllRuns
+                        ? "Show first 2 runs"
+                        : `Show ${formatNumber(selectedResponse.alternative_proofs.length - 2)} more runs`}
+                    </button>
+                  )}
                 </section>
               )}
 
-              {/* Applied rules */}
+              {/* Applied rules (flat hairline list) */}
               <section className="space-y-1.5">
                 <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
                   Applied rules
                 </h3>
                 {selectedResponse.applied_rules.length > 0 ? (
-                  <ul className="space-y-1.5">
+                  <ul className="divide-y divide-subtle-border overflow-hidden rounded-xl border border-hairline bg-surface">
                     {selectedResponse.applied_rules.map((rule) => (
                       <li
                         key={rule}
-                        className="flex items-start gap-2 rounded-md border border-info-border bg-info-bg/50 px-3 py-2 text-xs text-ink"
+                        className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-ink"
                       >
                         <FileText
                           className="mt-0.5 size-3.5 shrink-0 text-info"
@@ -887,7 +952,7 @@ export function ProofInspector({
                 )}
               </section>
 
-              {/* Trap warnings rendered in English via traps.ts */}
+              {/* Trap warnings rendered as flat hairline rows */}
               {(queryWarnings.length > 0 || workspaceWarnings.length > 0) && (
                 <section className="space-y-2">
                   <h3 className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
@@ -897,25 +962,29 @@ export function ProofInspector({
                     )}
                     )
                   </h3>
-                  {queryWarnings.map((w) => {
-                    const copy = formatTrapCopy(w);
-                    const wKey = `q:${w.code}:${w.table ?? ""}:${w.column ?? ""}:${w.affected_rows}:${copy.title}`;
-                    return (
-                      <div
-                        key={wKey}
-                        className="space-y-1 rounded-lg border border-warning-border bg-warning-bg/50 px-3.5 py-2.5 text-xs"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <SeverityBadge severity={w.severity} />
-                          <span className="font-mono text-[11px] text-ink-muted">
-                            {w.code}
-                          </span>
-                        </div>
-                        <p className="font-medium text-ink">{copy.title}</p>
-                        <p className="text-ink-muted">{copy.detail}</p>
-                      </div>
-                    );
-                  })}
+                  {queryWarnings.length > 0 && (
+                    <div className="divide-y divide-subtle-border overflow-hidden rounded-xl border border-hairline bg-surface">
+                      {queryWarnings.map((w) => {
+                        const copy = formatTrapCopy(w);
+                        const wKey = `q:${w.code}:${w.table ?? ""}:${w.column ?? ""}:${w.affected_rows}:${copy.title}`;
+                        return (
+                          <div
+                            key={wKey}
+                            className="space-y-1 px-3.5 py-2.5 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              <SeverityBadge severity={w.severity} />
+                              <span className="font-mono text-[10.5px] text-ink-subtle">
+                                {w.code}
+                              </span>
+                            </div>
+                            <p className="font-medium text-ink">{copy.title}</p>
+                            <p className="text-ink-muted">{copy.detail}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   {workspaceWarnings.length > 0 && (
                     <Collapsible>
                       <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 text-xs text-ink-muted hover:text-ink">

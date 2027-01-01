@@ -22,8 +22,12 @@ import {
   useState,
 } from "react";
 import { useExecutionAdapter, useExecutionMode } from "@/adapters/context";
+import { AccountDialog } from "@/components/layout/account-dialog";
 import { CommandPalette } from "@/components/layout/command-palette";
-import { SettingsDialog } from "@/components/layout/settings-dialog";
+import {
+  SettingsDialog,
+  type SettingsTab,
+} from "@/components/layout/settings-dialog";
 import { SheetProofLogo } from "@/components/layout/sheetproof-logo";
 import { SidebarWorkspaceItem } from "@/components/layout/sidebar-workspace-item";
 import { DeleteWorkspaceDialog } from "@/components/shared/delete-workspace-dialog";
@@ -44,7 +48,9 @@ import {
 } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
+import { getProfileInitials, useLocalProfile } from "@/lib/profile";
 import { queryKeys, useHealthQuery, useWorkspacesQuery } from "@/lib/queries";
+import { formatModShortcut, useIsApplePlatform } from "@/lib/shortcuts";
 import type {
   HealthResponse,
   WorkspaceDetail,
@@ -69,6 +75,10 @@ interface DeletedConversationEvent {
   seq: number;
 }
 
+interface OpenIntroEvent {
+  seq: number;
+}
+
 interface WorkspaceShellContextValue {
   workspaces: WorkspaceSummary[];
   loadingWorkspaces: boolean;
@@ -77,14 +87,15 @@ interface WorkspaceShellContextValue {
   healthError: string | null;
   modelDisplayName: string | null;
   sidebarCollapsed: boolean;
-  sidebarHidden: boolean;
   historyResetEvent: HistoryResetEvent | null;
   newChatEvent: NewChatEvent | null;
   deletedConversationEvent: DeletedConversationEvent | null;
-  setSidebarHidden: (hidden: boolean) => void;
+  openIntroEvent: OpenIntroEvent | null;
   toggleSidebar: () => void;
   openUpload: (initialFiles?: File[]) => void;
-  openSettings: () => void;
+  openSettings: (tab?: SettingsTab) => void;
+  openAccount: () => void;
+  openIntro: () => void;
   requestDelete: (workspaceId: string) => void;
   notifyHistoryCleared: (workspaceId: string) => void;
   notifyConversationDeleted: (
@@ -123,6 +134,7 @@ function SidebarList({
   onSelectNavigate,
   onOpenUpload,
   onOpenSettings,
+  onOpenAccount,
   onOpenPalette,
   onRequestNewChat,
   onRequestRename,
@@ -149,6 +161,7 @@ function SidebarList({
   onSelectNavigate?: () => void;
   onOpenUpload: () => void;
   onOpenSettings: () => void;
+  onOpenAccount: () => void;
   onOpenPalette: () => void;
   onRequestNewChat: (workspaceId?: string) => void;
   onRequestRename: (workspace: WorkspaceSummary) => void;
@@ -161,6 +174,11 @@ function SidebarList({
 }) {
   const adapter = useExecutionAdapter();
   const { setMode: setEngineMode } = useExecutionMode();
+  const { profile } = useLocalProfile();
+  const isApple = useIsApplePlatform();
+  const profileInitials = getProfileInitials(profile.displayName);
+  const modK = formatModShortcut("K", isApple);
+  const modB = formatModShortcut("B", isApple);
   const isBrowserMode = adapter.mode === "browser";
   const statusDotClass = isBrowserMode
     ? "bg-verified"
@@ -234,7 +252,7 @@ function SidebarList({
                   <PanelToggleIcon side="left" open={true} />
                 </TooltipTrigger>
                 <TooltipContent side="right" sideOffset={10}>
-                  Collapse sidebar · ⌘/Ctrl+B
+                  Collapse sidebar · {modB}
                 </TooltipContent>
               </Tooltip>
             )}
@@ -265,14 +283,14 @@ function SidebarList({
               />
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={10}>
-              Command palette · ⌘/Ctrl+K
+              Command palette · {modK}
             </TooltipContent>
           </Tooltip>
         ) : (
           <button
             type="button"
             onClick={onOpenPalette}
-            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="flex items-center gap-2">
               <Search
@@ -282,8 +300,8 @@ function SidebarList({
               />
               Search
             </span>
-            <kbd className="hidden rounded border border-subtle-border bg-recessed/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-ink-subtle lg:inline">
-              ⌘K
+            <kbd className="hidden rounded border border-subtle-border bg-recessed/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-ink-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 lg:inline">
+              {modK}
             </kbd>
           </button>
         )}
@@ -575,17 +593,19 @@ function SidebarList({
             <Tooltip>
               <TooltipTrigger
                 render={
-                  <div
-                    role="img"
-                    aria-label={`Luan Dang · ${isBrowserMode ? "Browser Wasm" : "Server · Local"}`}
-                    className="flex size-7 shrink-0 items-center justify-center rounded-full border border-brand-accent/30 bg-brand-accent/12 text-[10.5px] font-semibold text-brand-accent"
+                  <button
+                    type="button"
+                    onClick={onOpenAccount}
+                    aria-label={`Open local profile (${profile.displayName})`}
+                    className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-brand-accent/30 bg-brand-accent/12 text-[10.5px] font-semibold text-brand-accent transition-colors hover:bg-brand-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    LD
-                  </div>
+                    {profileInitials}
+                  </button>
                 }
               />
               <TooltipContent side="right" sideOffset={10}>
-                Luan Dang · {isBrowserMode ? "Browser Wasm" : "Server · Local"}
+                {profile.displayName} ·{" "}
+                {isBrowserMode ? "Browser Wasm" : "Server · Local"}
               </TooltipContent>
             </Tooltip>
           </>
@@ -596,31 +616,30 @@ function SidebarList({
                 render={
                   <button
                     type="button"
-                    onClick={onOpenSettings}
-                    aria-label="Open Settings (Local profile)"
+                    onClick={onOpenAccount}
+                    aria-label={`Open local profile (${profile.displayName})`}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-recessed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <div
                       aria-hidden="true"
                       className="flex size-7 shrink-0 items-center justify-center rounded-full border border-brand-accent/30 bg-brand-accent/12 text-[10.5px] font-semibold text-brand-accent"
                     >
-                      LD
+                      {profileInitials}
                     </div>
                     <div className="min-w-0 leading-tight">
                       <p className="truncate text-xs font-medium text-ink">
-                        Luan Dang
+                        {profile.displayName}
                       </p>
                       <p className="truncate text-[10px] text-ink-muted">
-                        {isBrowserMode ? "Browser Wasm" : "Server · Local"}
+                        {profile.role ||
+                          (isBrowserMode ? "Browser Wasm" : "Server · Local")}
                       </p>
                     </div>
                   </button>
                 }
               />
               <TooltipContent side="top" sideOffset={8}>
-                {isBrowserMode
-                  ? "Local browser profile · DuckDB-Wasm (click for Settings)"
-                  : "Local server profile · FastAPI + DuckDB 2.0 (click for Settings)"}
+                Local profile &amp; session
               </TooltipContent>
             </Tooltip>
 
@@ -700,6 +719,8 @@ export function WorkspaceShell({
   const [uploadOpen, setUploadOpen] = useState(false);
   const [pendingUploadFiles, setPendingUploadFiles] = useState<File[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const [accountOpen, setAccountOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<WorkspaceSummary | null>(
     null,
@@ -710,13 +731,15 @@ export function WorkspaceShell({
   const [newChatEvent, setNewChatEvent] = useState<NewChatEvent | null>(null);
   const [deletedConversationEvent, setDeletedConversationEvent] =
     useState<DeletedConversationEvent | null>(null);
+  const [openIntroEvent, setOpenIntroEvent] = useState<OpenIntroEvent | null>(
+    null,
+  );
   const [expandedWsIds, setExpandedWsIds] = useState<Record<string, boolean>>(
     () => (activeWorkspaceId ? { [activeWorkspaceId]: true } : {}),
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [liveMessage, setLiveMessage] = useState("");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [sidebarHidden, setSidebarHidden] = useState(false);
   const [sidebarReady, setSidebarReady] = useState(false);
 
   // Auto-expand the active workspace whenever route switches to it.
@@ -733,12 +756,6 @@ export function WorkspaceShell({
       [workspaceId]: !prev[workspaceId],
     }));
   }, []);
-
-  // Restore sidebar visibility whenever route changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset intentionally keys off pathname changes.
-  useEffect(() => {
-    setSidebarHidden(false);
-  }, [pathname]);
 
   useEffect(() => {
     try {
@@ -936,6 +953,19 @@ export function WorkspaceShell({
     ? health.model_name.replace(/^models\//, "")
     : null;
 
+  const openSettings = useCallback((tab: SettingsTab = "general") => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  }, []);
+
+  const openIntro = useCallback(() => {
+    if (isHome) {
+      setOpenIntroEvent((prev) => ({ seq: (prev?.seq ?? 0) + 1 }));
+      return;
+    }
+    void navigate({ to: "/", search: { intro: "1" } });
+  }, [isHome, navigate]);
+
   const contextValue: WorkspaceShellContextValue = {
     workspaces,
     loadingWorkspaces,
@@ -944,14 +974,15 @@ export function WorkspaceShell({
     healthError,
     modelDisplayName,
     sidebarCollapsed,
-    sidebarHidden,
     historyResetEvent,
     newChatEvent,
     deletedConversationEvent,
-    setSidebarHidden,
+    openIntroEvent,
     toggleSidebar,
     openUpload,
-    openSettings: () => setSettingsOpen(true),
+    openSettings,
+    openAccount: () => setAccountOpen(true),
+    openIntro,
     requestDelete: (id) => setDeleteTarget(id),
     notifyHistoryCleared,
     notifyConversationDeleted,
@@ -972,35 +1003,28 @@ export function WorkspaceShell({
           viewportLocked ? "h-dvh overflow-hidden" : "min-h-screen"
         }`}
       >
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-cta focus:px-3.5 focus:py-1.5 focus:text-xs focus:font-medium focus:text-cta-fg focus:shadow-(--shadow-popover) focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          Skip to main content
+        </a>
+
         <output aria-live="polite" className="sr-only">
           {liveMessage}
         </output>
 
-        {/* Collapsible desktop sidebar */}
+        {/* Collapsible desktop sidebar (never width-animated during Scene 1↔2 scroll) */}
         <aside
-          aria-hidden={sidebarHidden || undefined}
-          inert={sidebarHidden || undefined}
-          className={`sticky top-0 hidden h-dvh shrink-0 self-start overflow-hidden bg-sidebar lg:block ${
-            sidebarHidden
-              ? "pointer-events-none w-0 border-r-0"
-              : `${sidebarCollapsed ? "w-14" : "w-60"} border-r border-hairline`
+          className={`sticky top-0 hidden h-dvh shrink-0 self-start overflow-hidden border-r border-hairline bg-sidebar lg:block ${
+            sidebarCollapsed ? "w-14" : "w-60"
           } ${
             sidebarReady
-              ? "transition-[width,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+              ? "transition-[width] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
               : ""
           }`}
         >
-          <div
-            className={`h-full ${sidebarCollapsed ? "w-14" : "w-60"} ${
-              sidebarHidden
-                ? "-translate-x-full opacity-0"
-                : "translate-x-0 opacity-100"
-            } ${
-              sidebarReady
-                ? "transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-                : ""
-            }`}
-          >
+          <div className={`h-full ${sidebarCollapsed ? "w-14" : "w-60"}`}>
             <SidebarList
               workspaces={workspaces}
               loading={loadingWorkspaces}
@@ -1016,7 +1040,8 @@ export function WorkspaceShell({
               onToggleExpandWs={toggleExpandWorkspace}
               onToggleCollapse={toggleSidebar}
               onOpenUpload={() => setUploadOpen(true)}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => openSettings("general")}
+              onOpenAccount={() => setAccountOpen(true)}
               onOpenPalette={() => setPaletteOpen(true)}
               onRequestNewChat={handleRequestNewChat}
               onRequestRename={(ws) => setRenameTarget(ws)}
@@ -1036,11 +1061,7 @@ export function WorkspaceShell({
             viewportLocked ? "min-h-0 overflow-hidden" : ""
           }`}
         >
-          <header
-            className={`sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface px-4 lg:hidden ${
-              sidebarHidden && isHome ? "hidden" : ""
-            }`}
-          >
+          <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface px-4 lg:hidden">
             <div className="flex min-w-0 items-center gap-2">
               <Button
                 type="button"
@@ -1081,12 +1102,14 @@ export function WorkspaceShell({
           </header>
 
           <main
+            id="main-content"
+            tabIndex={-1}
             className={
               viewportLocked
-                ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden focus:outline-none"
                 : fullBleed
-                  ? "min-w-0 flex-1"
-                  : "min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8"
+                  ? "min-w-0 flex-1 focus:outline-none"
+                  : "min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8"
             }
           >
             {fullBleed || viewportLocked ? (
@@ -1130,7 +1153,11 @@ export function WorkspaceShell({
                 }}
                 onOpenSettings={() => {
                   setMobileMenuOpen(false);
-                  setSettingsOpen(true);
+                  openSettings("general");
+                }}
+                onOpenAccount={() => {
+                  setMobileMenuOpen(false);
+                  setAccountOpen(true);
                 }}
                 onOpenPalette={() => {
                   setMobileMenuOpen(false);
@@ -1171,12 +1198,16 @@ export function WorkspaceShell({
           activeWorkspaceId={activeWorkspaceId}
           onNewChat={() => handleRequestNewChat()}
           onOpenUpload={() => setUploadOpen(true)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => openSettings("general")}
+          onOpenAccount={() => setAccountOpen(true)}
+          onOpenIntro={openIntro}
+          onToggleSidebar={toggleSidebar}
         />
 
         <SettingsDialog
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
+          initialTab={settingsTab}
           health={health}
           healthError={healthError}
           modelDisplayName={modelDisplayName}
@@ -1186,6 +1217,14 @@ export function WorkspaceShell({
           onEngineSwitched={() => {
             setExpandedWsIds({});
           }}
+        />
+
+        <AccountDialog
+          open={accountOpen}
+          onOpenChange={setAccountOpen}
+          workspacesCount={workspaces.length}
+          onOpenEngineSettings={() => openSettings("engine")}
+          onNotify={setLiveMessage}
         />
 
         <UploadWorkspaceDialog

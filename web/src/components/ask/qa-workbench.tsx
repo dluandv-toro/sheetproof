@@ -7,18 +7,23 @@ import {
   ArrowDown,
   Calendar,
   Check,
-  ChevronRight,
+  CheckCircle2,
+  ChevronDown,
+  Copy,
   CornerDownLeft,
   FileCode2,
+  FileText,
+  HelpCircle,
   Loader2,
   MessageSquareText,
   Plus,
   Scale,
   Square,
   SquarePen,
+  Terminal,
   X,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -41,7 +46,6 @@ import { useWorkspaceShell } from "@/components/layout/workspace-shell";
 import { WorkspaceTopbar } from "@/components/layout/workspace-topbar";
 import { PanelToggleIcon } from "@/components/shared/panel-toggle-icon";
 import { SegmentedControl } from "@/components/shared/segmented-control";
-import { ResponseStatusBadge } from "@/components/shared/status-badge";
 import { WorkspaceSwitcherDropdown } from "@/components/shared/workspace-switcher";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -57,7 +61,6 @@ import {
 } from "@/components/ui/tooltip";
 import {
   describeConsensus,
-  formatArtifactLabel,
   formatChatTableSummary,
   inferAnswerTypeHint,
   parseAnswer,
@@ -238,27 +241,90 @@ function ChatAnswerPreview({
 
   if (parsed.kind === "number" || parsed.kind === "percent") {
     return (
-      <p className="text-sm text-ink">
-        Result:{" "}
-        <span className="font-mono text-base font-semibold tabular-nums">
-          {parsed.formatted}
-        </span>
+      <p className="font-sans text-2xl font-semibold tracking-[-0.02em] text-ink tabular-nums wrap-break-word">
+        {parsed.formatted}
       </p>
     );
   }
 
   if (parsed.kind === "date") {
     return (
-      <p className="text-sm text-ink">
-        Result:{" "}
-        <span className="font-mono text-sm font-semibold tabular-nums">
-          {parsed.formatted}
-        </span>
+      <p className="font-sans text-xl font-semibold tracking-[-0.015em] text-ink tabular-nums">
+        {parsed.formatted}
+      </p>
+    );
+  }
+
+  if (parsed.kind === "boolean") {
+    return (
+      <p className="font-sans text-xl font-semibold text-ink">
+        {parsed.formatted}
       </p>
     );
   }
 
   return <p className="text-sm leading-relaxed text-ink">{parsed.formatted}</p>;
+}
+
+function getCopyableAnswerText(response: ProofResponse): string {
+  const parsed = parseAnswer(
+    response.answer,
+    inferAnswerTypeHint(response),
+    response.winning_proof,
+  );
+  if (parsed.kind === "null") return "";
+  if (parsed.kind === "list") return parsed.items.join("\n");
+  if (parsed.kind === "table") {
+    const header = parsed.columns.join("\t");
+    const body = parsed.rows
+      .map((r) =>
+        r
+          .map((v) => (v === null || v === undefined ? "" : String(v)))
+          .join("\t"),
+      )
+      .join("\n");
+    return header ? `${header}\n${body}` : body;
+  }
+  return parsed.formatted;
+}
+
+function TurnCopyButton({ response }: { response: ProofResponse }) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    const text = getCopyableAnswerText(response);
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  if (!getCopyableAnswerText(response)) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() => void handleCopy()}
+      aria-label={copied ? "Copied answer" : "Copy answer"}
+      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {copied ? (
+        <>
+          <Check className="size-3 text-verified" aria-hidden="true" />
+          <span>Copied</span>
+        </>
+      ) : (
+        <>
+          <Copy className="size-3" strokeWidth={1.7} aria-hidden="true" />
+          <span>Copy</span>
+        </>
+      )}
+    </button>
+  );
 }
 
 function AssistantTimeline({
@@ -268,6 +334,7 @@ function AssistantTimeline({
   turn: ChatTurn;
   defaultDate?: string;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const resp = turn.response;
   const st = turn.streamState;
 
@@ -422,19 +489,78 @@ function AssistantTimeline({
 
   if (steps.length === 0) return null;
 
+  const pillTone =
+    resp.status === "answered"
+      ? "border-verified-border/80 bg-verified-bg/65 text-verified"
+      : resp.status === "abstain"
+        ? "border-warning-border/80 bg-warning-bg/70 text-warning"
+        : resp.status === "unanswerable"
+          ? "border-info-border/80 bg-info-bg/70 text-info"
+          : "border-danger-border/80 bg-danger-bg/70 text-danger";
+
+  const PillIcon =
+    resp.status === "answered"
+      ? CheckCircle2
+      : resp.status === "abstain"
+        ? Scale
+        : resp.status === "unanswerable"
+          ? HelpCircle
+          : AlertTriangle;
+
+  const pillLabel =
+    resp.status === "answered"
+      ? `Verified${consensus.timelineFragment ? ` · ${consensus.timelineFragment}` : ""} · ${formatDurationMs(resp.elapsed_ms)}`
+      : resp.status === "abstain"
+        ? `${consensus.bannerTitle || "No consensus"} · ${formatDurationMs(resp.elapsed_ms)}`
+        : resp.status === "unanswerable"
+          ? `Insufficient data · ${formatDurationMs(resp.elapsed_ms)}`
+          : `Query failed · ${formatDurationMs(resp.elapsed_ms)}`;
+
   return (
-    <ul className="space-y-1 border-l border-subtle-border pl-3 text-[11px] leading-snug text-ink-muted">
-      {steps.map((step) => (
-        <li key={step} className="flex items-start gap-1.5">
-          <Check
-            className="mt-0.5 size-3 shrink-0 text-verified/80"
-            strokeWidth={2}
-            aria-hidden="true"
-          />
-          <span className="tabular-nums">{step}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-2">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((prev) => !prev)}
+        className={`inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular-nums transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${pillTone}`}
+      >
+        <PillIcon
+          className="size-3 shrink-0"
+          strokeWidth={1.9}
+          aria-hidden="true"
+        />
+        <span className="truncate">{pillLabel}</span>
+        <ChevronDown
+          className={`size-3 shrink-0 opacity-75 transition-transform duration-150 ${
+            expanded ? "rotate-180" : ""
+          }`}
+          aria-hidden="true"
+        />
+      </button>
+
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.ul
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.18, ease: EDITORIAL_EASE }}
+            className="space-y-1 overflow-hidden border-l border-subtle-border pl-3 text-[11px] leading-snug text-ink-muted"
+          >
+            {steps.map((step) => (
+              <li key={step} className="flex items-start gap-1.5">
+                <Check
+                  className="mt-0.5 size-3 shrink-0 text-verified/80"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+                <span className="tabular-nums">{step}</span>
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -1423,47 +1549,96 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                   />
                 )}
 
-                {resp && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedTurnId(turn.id);
-                      setProofPaneOpen(true);
-                      if (resp.status === "abstain")
-                        setInspectorTab("consensus");
-                      else setInspectorTab("proof");
-                      setMobilePane("inspector");
-                    }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border bg-surface px-3.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      isSelected && proofPaneOpen
-                        ? "border-verified/65 bg-verified-bg/25"
-                        : "border-hairline hover:border-brand-accent/40"
-                    }`}
-                  >
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                      <FileCode2
-                        className="size-4 shrink-0 text-verified"
-                        strokeWidth={1.7}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate text-xs font-medium text-ink">
-                        {formatArtifactLabel(
-                          parseAnswer(
-                            resp.answer,
-                            inferAnswerTypeHint(resp),
-                            resp.winning_proof,
-                          ),
+                {resp &&
+                  (() => {
+                    const parsedResp = parseAnswer(
+                      resp.answer,
+                      inferAnswerTypeHint(resp),
+                      resp.winning_proof,
+                    );
+                    const proofLabel =
+                      resp.status === "abstain"
+                        ? "Compare SQL runs"
+                        : parsedResp.kind === "table"
+                          ? `SQL Proof · ${formatNumber(parsedResp.rowCount)} ${parsedResp.rowCount === 1 ? "row" : "rows"}`
+                          : parsedResp.kind === "list"
+                            ? `SQL Proof · ${formatNumber(parsedResp.totalItems)} ${parsedResp.totalItems === 1 ? "item" : "items"}`
+                            : "SQL Proof";
+                    const hasSql = Boolean(resp.winning_proof?.sql?.trim());
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTurnId(turn.id);
+                            setProofPaneOpen(true);
+                            if (resp.status === "abstain")
+                              setInspectorTab("consensus");
+                            else setInspectorTab("proof");
+                            setMobilePane("inspector");
+                          }}
+                          className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            isSelected && proofPaneOpen
+                              ? "border-verified/60 bg-verified-bg/45 text-ink"
+                              : "border-hairline bg-surface text-ink-muted hover:border-brand-accent/45 hover:text-ink"
+                          }`}
+                        >
+                          <FileCode2
+                            className="size-3.5 shrink-0 text-verified"
+                            strokeWidth={1.7}
+                            aria-hidden="true"
+                          />
+                          <span>{proofLabel}</span>
+                        </button>
+
+                        <TurnCopyButton response={resp} />
+
+                        {hasSql && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenInPlayground(
+                                resp.winning_proof?.sql ?? "",
+                              )
+                            }
+                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <Terminal
+                              className="size-3"
+                              strokeWidth={1.7}
+                              aria-hidden="true"
+                            />
+                            <span>Open in SQL</span>
+                          </button>
                         )}
-                      </span>
-                      <ResponseStatusBadge status={resp.status} />
-                    </div>
-                    <ChevronRight
-                      className="size-4 shrink-0 text-ink-muted"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  </button>
-                )}
+
+                        {resp.applied_rules.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTurnId(turn.id);
+                              setProofPaneOpen(true);
+                              setInspectorTab("consensus");
+                              setMobilePane("inspector");
+                            }}
+                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-info transition-colors hover:bg-info-bg/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <FileText
+                              className="size-3"
+                              strokeWidth={1.7}
+                              aria-hidden="true"
+                            />
+                            <span className="tabular-nums">
+                              {formatNumber(resp.applied_rules.length)}{" "}
+                              {resp.applied_rules.length === 1
+                                ? "rule"
+                                : "rules"}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                 {resp && resp.status === "abstain" && (
                   <p className="text-xs leading-relaxed text-warning">
@@ -1523,7 +1698,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           }}
           onKeyDown={handleComposerKeyDown}
           rows={2}
-          placeholder="Ask a follow-up in English or Vietnamese (Enter to send, Shift+Enter newline)…"
+          placeholder="Ask a follow-up in English or Vietnamese…"
           className="w-full resize-none bg-transparent px-4 pt-3 pb-1 text-sm leading-relaxed text-ink placeholder:text-ink-subtle focus:outline-none disabled:opacity-60"
           disabled={asking}
         />
@@ -1707,18 +1882,25 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                     </TooltipContent>
                   </Tooltip>
                 ) : (
-                  <button
-                    type="submit"
-                    aria-label="Send question"
-                    disabled={!question.trim()}
-                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-cta text-cta-fg transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <CornerDownLeft
-                      className="size-3.5"
-                      strokeWidth={1.9}
-                      aria-hidden="true"
-                    />
-                  </button>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <button
+                          type="submit"
+                          aria-label="Send question"
+                          disabled={!question.trim()}
+                          className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-cta text-cta-fg transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      }
+                    >
+                      <CornerDownLeft
+                        className="size-3.5"
+                        strokeWidth={1.9}
+                        aria-hidden="true"
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent side="top">Send · Enter</TooltipContent>
+                  </Tooltip>
                 )}
               </div>
             </>
@@ -1731,13 +1913,6 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           {dictateError}
         </p>
       )}
-
-      <p className="mt-1.5 text-center text-[11px] text-ink-subtle">
-        {adapter.mode === "browser"
-          ? "Read-only DuckDB-Wasm"
-          : "Read-only DuckDB 2.0"}{" "}
-        · Every answer backed by SQL proof.
-      </p>
     </motion.div>
   );
 

@@ -250,12 +250,15 @@ test.describe("Browser Wasm Local-First Engine", () => {
       page.getByText(/Guard 2 Blocked · HTTP 400/i).first(),
     ).toBeVisible();
 
-    // Pause Hub-and-Spoke flow diagram animation
+    // Pause Hub-and-Spoke flow diagram animation (button toggles label without conflicting aria-pressed)
     const pauseBtn = page.getByRole("button", { name: /Pause animation/i });
     await pauseBtn.click();
+    const playBtn = page.getByRole("button", { name: /Play animation/i });
+    await expect(playBtn).toBeVisible();
+    await playBtn.click();
     await expect(
-      page.getByRole("button", { name: /Play animation/i }),
-    ).toHaveAttribute("aria-pressed", "true");
+      page.getByRole("button", { name: /Pause animation/i }),
+    ).toBeVisible();
 
     // Verify Scene 2 pill-rail scrollspy lock: clicking Architecture stays active without bouncing
     const archNavBtn = page
@@ -266,15 +269,40 @@ test.describe("Browser Wasm Local-First Engine", () => {
     await page.waitForTimeout(350);
     await expect(archNavBtn).toHaveAttribute("aria-current", "location");
 
-    // Return via Back to Q&A and exercise Cmd/Ctrl+K Command Palette
+    // Return via Back to Q&A and exercise Cmd/Ctrl+K Command Palette -> Settings (2-col, footerless)
     await page.getByRole("button", { name: /Back to Q&A/i }).click();
     await page.keyboard.press("ControlOrMeta+k");
     const cmdInput = page.getByRole("textbox", { name: /Search commands/i });
     await expect(cmdInput).toBeVisible();
     await cmdInput.fill("Open Settings");
     await page.keyboard.press("Enter");
+    const settingsDialog = page.getByRole("dialog");
+    await expect(settingsDialog.getByText("Settings").first()).toBeVisible();
     await expect(
-      page.getByRole("dialog").getByText("Settings").first(),
+      settingsDialog.getByRole("tab", { name: /^General$/i }),
+    ).toBeVisible();
+    await expect(
+      settingsDialog.getByRole("tab", { name: /^Engine & AI$/i }),
+    ).toBeVisible();
+    await expect(
+      settingsDialog.getByRole("tab", { name: /^System$/i }),
+    ).toBeVisible();
+    await expect(
+      settingsDialog.getByRole("button", { name: /^Done$/i }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // Verify standalone Local Profile dialog opens separately from Settings
+    await page
+      .getByRole("button", { name: /Open local profile/i })
+      .first()
+      .click();
+    const profileDialog = page.getByRole("dialog");
+    await expect(
+      profileDialog.getByText(/Display profile/i).first(),
+    ).toBeVisible();
+    await expect(
+      profileDialog.getByText(/Local-only · no cloud sign-in/i),
     ).toBeVisible();
   });
 });

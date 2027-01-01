@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import {
   type RefObject,
   type UIEvent,
@@ -18,7 +18,6 @@ import {
   type IntroSectionId,
 } from "@/components/home/intro/intro-header";
 import { IntroHeroStage } from "@/components/home/intro/intro-hero-stage";
-import { staggerContainer } from "@/lib/motion";
 
 export function HomeIntroScene({
   introOpen,
@@ -150,19 +149,14 @@ export function HomeIntroScene({
         onScroll={handleContainerScroll}
         className="chat-scrollbar relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-canvas"
       >
-        <motion.div
-          variants={staggerContainer}
-          initial="hidden"
-          animate={introOpen ? "visible" : "hidden"}
-          className="relative z-10"
-        >
+        <div className="relative z-10">
           <IntroHeroStage
             introHeadingRef={introHeadingRef}
             hasWorkspaces={hasWorkspaces}
             onBackToChat={onBackToChat}
             onTryDemo={onTryDemo}
           />
-          <IntroFlowDiagram />
+          <IntroFlowDiagram introOpen={introOpen} />
           <IntroBenchmarks introOpen={introOpen} />
           <IntroArchitectureBento />
           <IntroClosingCta
@@ -170,7 +164,7 @@ export function HomeIntroScene({
             onBackToChat={onBackToChat}
             onTryDemo={onTryDemo}
           />
-        </motion.div>
+        </div>
       </div>
     </section>
   );

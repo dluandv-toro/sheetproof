@@ -38,10 +38,13 @@ const BOTTOM_LEFT_CONTOURS = [
  */
 export function HomeAmbientBackdrop({
   containerRef,
+  paused = false,
 }: {
   containerRef: RefObject<HTMLElement | null>;
+  paused?: boolean;
 }) {
   const reduced = useReducedMotion();
+  const inactive = Boolean(reduced) || paused;
 
   const rawX = useMotionValue(0);
   const rawY = useMotionValue(0);
@@ -55,7 +58,7 @@ export function HomeAmbientBackdrop({
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || reduced) {
+    if (!el || inactive) {
       rawX.set(0);
       rawY.set(0);
       return;
@@ -89,7 +92,7 @@ export function HomeAmbientBackdrop({
       el.removeEventListener("pointermove", onPointerMove);
       el.removeEventListener("pointerleave", onPointerLeave);
     };
-  }, [containerRef, rawX, rawY, reduced]);
+  }, [containerRef, inactive, rawX, rawY]);
 
   return (
     <div
@@ -106,7 +109,7 @@ export function HomeAmbientBackdrop({
           fill="none"
           className="h-auto w-full text-brand-accent/12 dark:text-brand-accent/10"
           animate={
-            reduced
+            inactive
               ? undefined
               : {
                   x: [0, 6, -4, 0],
@@ -115,7 +118,7 @@ export function HomeAmbientBackdrop({
                 }
           }
           transition={
-            reduced
+            inactive
               ? undefined
               : {
                   duration: 20,
@@ -163,7 +166,7 @@ export function HomeAmbientBackdrop({
           fill="none"
           className="h-auto w-full text-brand-accent/12 dark:text-brand-accent/10"
           animate={
-            reduced
+            inactive
               ? undefined
               : {
                   x: [0, -5, 6, 0],
@@ -172,7 +175,7 @@ export function HomeAmbientBackdrop({
                 }
           }
           transition={
-            reduced
+            inactive
               ? undefined
               : {
                   duration: 24,

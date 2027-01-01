@@ -10,11 +10,10 @@ import {
   Pause,
   Play,
 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { motion, useInView, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import { SheetProofLogo } from "@/components/layout/sheetproof-logo";
 import { DuckDbIcon } from "@/components/shared/brand-icons";
-import { fadeUpItem } from "@/lib/motion";
 
 const INPUT_SOURCES = [
   {
@@ -83,20 +82,26 @@ const OUT_BEAM_PATHS = [
 ];
 
 /** Notion-inspired Hub-and-Spoke diagram with explicit Pause control for motion accessibility. */
-export function IntroFlowDiagram() {
+export function IntroFlowDiagram({
+  introOpen = true,
+}: {
+  introOpen?: boolean;
+}) {
   const reduced = useReducedMotion();
+  const sectionRef = useRef<HTMLElement>(null);
+  const inView = useInView(sectionRef, { amount: 0.15 });
   const [paused, setPaused] = useState(Boolean(reduced));
 
   useEffect(() => {
     if (reduced) setPaused(true);
   }, [reduced]);
 
-  const animateBeams = !paused && !reduced;
+  const animateBeams = introOpen && inView && !paused && !reduced;
 
   return (
-    <motion.section
+    <section
+      ref={sectionRef}
       id="intro-pipeline"
-      variants={fadeUpItem}
       className="mx-auto max-w-5xl scroll-mt-20 space-y-10 px-6 py-16 sm:px-10 sm:py-20"
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -112,7 +117,6 @@ export function IntroFlowDiagram() {
 
         <button
           type="button"
-          aria-pressed={paused}
           aria-label={paused ? "Play animation" : "Pause animation"}
           onClick={() => setPaused((p) => !p)}
           className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1.5 text-[11.5px] font-medium text-ink-muted transition-colors hover:border-border-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -280,6 +284,6 @@ export function IntroFlowDiagram() {
           </div>
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }

@@ -7,7 +7,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { WorkspaceHome } from "@/components/home/workspace-home";
 import { WorkspaceShell } from "@/components/layout/workspace-shell";
 import type { InferenceMode } from "@/lib/types";
@@ -43,7 +43,7 @@ function RouteLoadingFallback() {
 }
 
 function RootLayout() {
-  const { activeWorkspaceId, viewportLocked } = useRouterState({
+  const { activeWorkspaceId, viewportLocked, pageTitle } = useRouterState({
     select: (state) => {
       const leaf = state.matches[state.matches.length - 1];
       const rawId =
@@ -52,12 +52,24 @@ function RootLayout() {
       const decodedId = rawId ? decodeURIComponent(rawId) : undefined;
       const routeId = leaf?.routeId;
       const isAudit = routeId === "/workspaces/$workspaceId";
+      const pageTitle = !decodedId
+        ? "SheetProof — Verifiable Spreadsheet Intelligence"
+        : routeId === "/workspaces/$workspaceId/ask"
+          ? `${decodedId} · Ask — SheetProof`
+          : routeId === "/workspaces/$workspaceId/sql"
+            ? `${decodedId} · SQL — SheetProof`
+            : `${decodedId} · Data — SheetProof`;
       return {
         activeWorkspaceId: decodedId,
         viewportLocked: !isAudit,
+        pageTitle,
       };
     },
   });
+
+  useEffect(() => {
+    document.title = pageTitle;
+  }, [pageTitle]);
 
   return (
     <WorkspaceShell
@@ -94,9 +106,18 @@ const rootRoute = createRootRoute({
   notFoundComponent: NotFoundView,
 });
 
+export interface HomeSearchParams {
+  intro?: string;
+}
+
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
+  validateSearch: (search: Record<string, unknown>): HomeSearchParams => {
+    const out: HomeSearchParams = {};
+    if (search.intro === "1") out.intro = "1";
+    return out;
+  },
   component: WorkspaceHome,
 });
 

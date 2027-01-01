@@ -259,6 +259,7 @@ export function EvidenceTable({
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id}>
                     <th
+                      scope="col"
                       aria-label="Row index"
                       className="w-10 border-b border-subtle-border bg-surface-subtle px-2 py-2.5 text-center font-mono text-[11px] font-normal text-ink-subtle"
                     />
@@ -276,6 +277,7 @@ export function EvidenceTable({
                       return (
                         <th
                           key={header.id}
+                          scope="col"
                           aria-sort={ariaSort}
                           className={`border-b border-subtle-border px-3.5 py-2.5 text-[11px] font-medium tracking-wide text-ink-muted whitespace-nowrap ${
                             isNum ? "text-right" : "text-left"

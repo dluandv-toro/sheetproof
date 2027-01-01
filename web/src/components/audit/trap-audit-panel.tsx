@@ -19,21 +19,21 @@ const SEVERITY_ORDER: TrapSeverity[] = ["high", "warning", "info"];
 
 const GROUP_META: Record<
   TrapSeverity,
-  { label: string; barClass: string; textClass: string }
+  { label: string; dotClass: string; textClass: string }
 > = {
   high: {
     label: "Action required",
-    barClass: "bg-danger",
+    dotClass: "bg-danger",
     textClass: "text-danger",
   },
   warning: {
     label: "Attention",
-    barClass: "bg-warning",
+    dotClass: "bg-warning",
     textClass: "text-warning",
   },
   info: {
     label: "Info",
-    barClass: "bg-info",
+    dotClass: "bg-info",
     textClass: "text-info",
   },
 };
@@ -75,22 +75,40 @@ function StatusFingerprintsTable({
       <table className="w-full border-separate border-spacing-0 text-xs">
         <thead className="sticky top-0 z-10 bg-surface-subtle">
           <tr>
-            <th className="border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
+            <th
+              scope="col"
+              className="border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap"
+            >
               Status label
             </th>
-            <th className="border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap">
+            <th
+              scope="col"
+              className="border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap"
+            >
               Rows
             </th>
-            <th className="border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap">
+            <th
+              scope="col"
+              className="border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap"
+            >
               Orders
             </th>
-            <th className="border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap">
+            <th
+              scope="col"
+              className="border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap"
+            >
               Negative %
             </th>
-            <th className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
+            <th
+              scope="col"
+              className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap"
+            >
               Date span
             </th>
-            <th className="border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
+            <th
+              scope="col"
+              className="border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap"
+            >
               Classification
             </th>
           </tr>
@@ -108,7 +126,7 @@ function StatusFingerprintsTable({
                 key={rowKey}
                 className={
                   isAmbiguous
-                    ? "bg-warning-bg/60 hover:bg-warning-bg"
+                    ? "bg-warning-bg/35 hover:bg-warning-bg/60"
                     : "hover:bg-recessed/30"
                 }
               >
@@ -176,21 +194,34 @@ function ExcludedRowsTable({
       <table className="w-full border-separate border-spacing-0 text-xs">
         <thead className="sticky top-0 z-10 bg-surface-subtle">
           <tr>
-            <th className="border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
+            <th
+              scope="col"
+              className="border-b border-subtle-border px-4 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap"
+            >
               Source file
             </th>
-            <th className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
+            <th
+              scope="col"
+              className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap"
+            >
               Sheet
             </th>
-            <th className="border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap">
+            <th
+              scope="col"
+              className="border-b border-subtle-border px-3 py-2 text-right text-[11px] font-medium text-ink-muted whitespace-nowrap"
+            >
               Row
             </th>
-            <th className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap">
+            <th
+              scope="col"
+              className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap"
+            >
               Reason
             </th>
             {extraCols.map((col) => (
               <th
                 key={col}
+                scope="col"
                 className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium text-ink-muted whitespace-nowrap"
               >
                 {col}
@@ -299,6 +330,7 @@ function GenericSampleTable({
               return (
                 <th
                   key={col}
+                  scope="col"
                   className={`border-b border-subtle-border px-3 py-2 text-[11px] font-medium text-ink-muted whitespace-nowrap ${
                     isNum ? "text-right" : "text-left"
                   }`}
@@ -359,18 +391,21 @@ function TrapRow({
     !isExcluded && trap.severity === "high",
   );
 
+  const severityDot = GROUP_META[trap.severity]?.dotClass ?? "bg-info";
+
   return (
     <article className="bg-surface">
-      <div className="px-4 py-3 transition-colors hover:bg-recessed/25">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="px-4 py-3 transition-colors hover:bg-recessed/20">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span
+              className={`size-1.5 shrink-0 rounded-full ${severityDot}`}
+              aria-hidden="true"
+            />
             <h3 className="text-sm font-medium text-ink">{copy.title}</h3>
-            <code className="rounded bg-recessed/75 px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
-              {trap.code}
-            </code>
             {trap.table && (
               <span className="truncate font-mono text-[11px] text-ink-muted">
-                · {trap.table}
+                {trap.table}
                 {trap.column ? `.${trap.column}` : ""}
               </span>
             )}
@@ -396,8 +431,11 @@ function TrapRow({
           </div>
         </div>
 
-        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-          {copy.detail}
+        <p className="mt-1 pl-3.5 text-xs leading-relaxed text-ink-muted">
+          {copy.detail}{" "}
+          <code className="ml-1 font-mono text-[10.5px] text-ink-subtle">
+            {trap.code}
+          </code>
         </p>
       </div>
 
@@ -493,23 +531,29 @@ function GroupedTrapRow({
     });
   }
 
+  const groupDot = GROUP_META[items[0]?.severity ?? "warning"].dotClass;
+
   return (
     <div className="bg-surface">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-recessed/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-recessed/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span
+            className={`size-1.5 shrink-0 rounded-full ${groupDot}`}
+            aria-hidden="true"
+          />
           <span className="text-sm font-medium text-ink">{title}</span>
-          <code className="rounded bg-recessed/75 px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
-            {code}
-          </code>
           <span className="font-mono text-[11px] text-ink-muted tabular-nums">
             · {formatNumber(items.length)}{" "}
             {items.length === 1 ? "table" : "tables"}
           </span>
+          <code className="font-mono text-[10.5px] text-ink-subtle">
+            {code}
+          </code>
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5 text-ink-muted">
@@ -547,13 +591,22 @@ function GroupedTrapRow({
                   <table className="w-full border-separate border-spacing-0 text-xs">
                     <thead className="bg-surface-subtle">
                       <tr>
-                        <th className="border-b border-subtle-border px-4 py-2 text-left text-[10px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
+                        <th
+                          scope="col"
+                          className="border-b border-subtle-border px-4 py-2 text-left text-[10px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap"
+                        >
                           Source table
                         </th>
-                        <th className="border-b border-subtle-border px-3 py-2 text-right text-[10px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
+                        <th
+                          scope="col"
+                          className="border-b border-subtle-border px-3 py-2 text-right text-[10px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap"
+                        >
                           Excluded
                         </th>
-                        <th className="border-b border-subtle-border px-4 py-2 text-right text-[10px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
+                        <th
+                          scope="col"
+                          className="border-b border-subtle-border px-4 py-2 text-right text-[10px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap"
+                        >
                           Sample
                         </th>
                       </tr>
@@ -805,39 +858,44 @@ export function TrapAuditPanel({
     key: "all" | TrapSeverity;
     label: string;
     count: number;
+    dotClass?: string;
     activeClass: string;
   }> = [
     {
       key: "all",
       label: "All",
       count: counts.all,
-      activeClass: "border-cta bg-cta font-medium text-cta-fg",
+      activeClass: "border-hairline bg-recessed font-medium text-ink",
     },
     {
       key: "high",
       label: "Action required",
       count: counts.high,
+      dotClass: "bg-danger",
       activeClass:
-        "border-danger-border bg-danger-bg/75 font-medium text-danger",
+        "border-danger-border/80 bg-danger-bg/65 font-medium text-danger",
     },
     {
       key: "warning",
       label: "Attention",
       count: counts.warning,
+      dotClass: "bg-warning",
       activeClass:
-        "border-warning-border bg-warning-bg/75 font-medium text-warning",
+        "border-warning-border/80 bg-warning-bg/65 font-medium text-warning",
     },
     {
       key: "info",
       label: "Info",
       count: counts.info,
-      activeClass: "border-info-border bg-info-bg/75 font-medium text-info",
+      dotClass: "bg-info",
+      activeClass: "border-info-border/80 bg-info-bg/65 font-medium text-info",
     },
   ];
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-hairline bg-surface px-3.5 py-2.5 shadow-(--shadow-card)">
+      {/* Unboxed flat toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {filterItems.map((item) => {
             const active = filter === item.key;
@@ -847,20 +905,20 @@ export function TrapAuditPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(item.key)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
                     ? item.activeClass
-                    : "border-transparent bg-recessed/55 text-ink-muted hover:bg-recessed hover:text-ink"
+                    : "border-transparent text-ink-muted hover:bg-recessed/70 hover:text-ink"
                 }`}
               >
+                {item.dotClass && (
+                  <span
+                    className={`size-1.5 shrink-0 rounded-full ${item.dotClass}`}
+                    aria-hidden="true"
+                  />
+                )}
                 <span>{item.label}</span>
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    active && item.key === "all"
-                      ? "text-cta-fg/80"
-                      : "text-ink-muted"
-                  }`}
-                >
+                <span className="font-mono text-[11px] text-ink-muted tabular-nums">
                   {formatNumber(item.count)}
                 </span>
               </button>
@@ -880,13 +938,13 @@ export function TrapAuditPanel({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter traps, tables, columns…"
             aria-label="Filter traps, tables, or columns"
-            className="h-8 w-full rounded-lg border border-transparent bg-recessed/75 pr-2.5 pl-8 text-xs text-ink placeholder:text-ink-subtle transition-colors focus:border-hairline focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
+            className="h-8 w-full rounded-lg border border-hairline bg-surface-subtle pr-2.5 pl-8 text-xs text-ink placeholder:text-ink-subtle transition-colors focus:border-brand-accent/60 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
           />
         </div>
       </div>
 
       {grouped.length === 0 ? (
-        <div className="rounded-lg border border-hairline bg-surface px-4 py-8 text-center text-xs text-ink-muted">
+        <div className="rounded-xl border border-hairline bg-surface px-4 py-8 text-center text-xs text-ink-muted">
           {queryLower ? (
             <>
               No warnings match{" "}
@@ -900,17 +958,11 @@ export function TrapAuditPanel({
         <div className="space-y-5">
           {grouped.map((group) => {
             const meta = GROUP_META[group.severity];
-            const leftEdgeClass =
-              group.severity === "high"
-                ? "before:bg-danger"
-                : group.severity === "warning"
-                  ? "before:bg-warning"
-                  : "before:bg-info";
             return (
               <section key={group.severity} className="space-y-2">
                 <div className="flex items-center gap-2 px-0.5 text-xs font-medium text-ink">
                   <span
-                    className={`h-3.5 w-0.5 shrink-0 rounded-full ${meta.barClass}`}
+                    className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
                     aria-hidden="true"
                   />
                   <span>{meta.label}</span>
@@ -919,9 +971,7 @@ export function TrapAuditPanel({
                   </span>
                 </div>
 
-                <div
-                  className={`relative divide-y divide-subtle-border overflow-hidden rounded-2xl border border-hairline bg-surface shadow-(--shadow-card) before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:z-10 before:w-0.5 ${leftEdgeClass}`}
-                >
+                <div className="divide-y divide-subtle-border overflow-hidden rounded-xl border border-hairline bg-surface">
                   {(() => {
                     const seen = new Map<string, number>();
                     return group.entries.map((entry) => {

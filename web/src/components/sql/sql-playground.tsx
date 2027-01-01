@@ -10,6 +10,7 @@ import {
   FileCode2,
   Loader2,
   Lock,
+  Play,
   ShieldAlert,
   Table2,
   X,
@@ -32,6 +33,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api";
 import { computeColumnQuickStats, detectResultChart } from "@/lib/chart-detect";
 import {
@@ -39,6 +45,7 @@ import {
   formatGuard2Detail,
   formatNumber,
 } from "@/lib/format";
+import { formatModShortcut, useIsApplePlatform } from "@/lib/shortcuts";
 import type { SqlPlaygroundResult } from "@/lib/types";
 
 const SqlEditor = lazy(() =>
@@ -83,6 +90,8 @@ export function SqlPlayground({
   fullWidthLayout?: boolean;
 }) {
   const adapter = useExecutionAdapter();
+  const isApple = useIsApplePlatform();
+  const runShortcut = formatModShortcut("Enter", isApple);
   const isBrowserMode = adapter.mode === "browser";
   const containerRef = useRef<HTMLDivElement>(null);
   const [running, setRunning] = useState(false);
@@ -211,7 +220,9 @@ export function SqlPlayground({
 
       {/* Draggable horizontal resize divider in full-viewport SQL view */}
       {fullWidthLayout && (
-        <hr
+        // biome-ignore lint/a11y/useSemanticElements: interactive focusable ARIA window splitter (cannot use void <hr>)
+        <div
+          role="separator"
           aria-orientation="horizontal"
           aria-label="Resize SQL editor and results panes"
           aria-valuemin={MIN_EDITOR_PCT}
@@ -232,7 +243,7 @@ export function SqlPlayground({
               setEditorHeightPct(DEFAULT_EDITOR_PCT);
             }
           }}
-          className="relative m-0 h-1.5 w-full shrink-0 cursor-row-resize border-0 bg-border-subtle transition-colors after:absolute after:top-1/2 after:left-1/2 after:h-0.5 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:bg-hairline after:transition-colors hover:bg-brand-accent/35 hover:after:bg-brand-accent focus-visible:bg-brand-accent/45 focus-visible:outline-none"
+          className="relative m-0 h-1.5 w-full shrink-0 cursor-row-resize bg-border-subtle transition-colors after:absolute after:top-1/2 after:left-1/2 after:h-0.5 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:bg-hairline after:transition-colors hover:bg-brand-accent/35 hover:after:bg-brand-accent focus-visible:bg-brand-accent/45 focus-visible:outline-none"
         />
       )}
 
@@ -365,25 +376,37 @@ export function SqlPlayground({
             Read-only
           </span>
 
-          <button
-            type="button"
-            disabled={running || !sqlValue.trim()}
-            onClick={() => void handleRun()}
-            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-cta px-3.5 text-xs font-medium text-cta-fg whitespace-nowrap transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {running ? (
-              <>
-                <Loader2
-                  className="size-3.5 animate-spin"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  disabled={running || !sqlValue.trim()}
+                  onClick={() => void handleRun()}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-cta px-3.5 text-xs font-medium text-cta-fg whitespace-nowrap transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
-                Running…
-              </>
-            ) : (
-              <span>Run Ctrl/⌘↵</span>
-            )}
-          </button>
+              }
+            >
+              {running ? (
+                <>
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <span>Running…</span>
+                </>
+              ) : (
+                <>
+                  <Play className="size-3 fill-current" aria-hidden="true" />
+                  <span>Run</span>
+                </>
+              )}
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              Run query · {runShortcut}
+            </TooltipContent>
+          </Tooltip>
         </div>
       </div>
 
@@ -407,12 +430,9 @@ export function SqlPlayground({
               fullWidthLayout ? "h-full overflow-y-auto" : ""
             }`}
           >
-            Press{" "}
-            <span className="rounded-full border border-hairline bg-recessed/70 px-2 py-0.5 font-mono text-[11px] text-ink">
-              Run Ctrl/⌘↵
-            </span>{" "}
-            to execute read-only SQL against{" "}
-            {isBrowserMode ? "DuckDB-Wasm" : "DuckDB 2.0"}.
+            Click <span className="font-medium text-ink">Run</span> to execute
+            read-only SQL against {isBrowserMode ? "DuckDB-Wasm" : "DuckDB 2.0"}
+            .
           </p>
         )}
 

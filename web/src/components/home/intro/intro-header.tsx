@@ -35,8 +35,8 @@ export function IntroHeader({
     <header
       className={`relative z-20 shrink-0 border-b transition-colors duration-200 ${
         scrolled
-          ? "border-subtle-border bg-canvas/85 backdrop-blur-xl"
-          : "border-transparent bg-canvas/70 backdrop-blur-md"
+          ? "border-subtle-border bg-canvas/88 backdrop-blur-md"
+          : "border-transparent bg-canvas/95"
       }`}
     >
       <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-4 px-6 sm:px-10">
