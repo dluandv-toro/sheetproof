@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Code2, Copy, FileText, Lock } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,48 @@ function extractNodeText(node: ReactNode): string {
     return props?.children ? extractNodeText(props.children) : "";
   }
   return "";
+}
+
+function CodeBlockWithCopy({ children }: { children: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    const raw = extractNodeText(children).replace(/\n$/, "");
+    if (!raw) return;
+    try {
+      await navigator.clipboard.writeText(raw);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className="group/pre relative my-4">
+      <button
+        type="button"
+        onClick={() => void handleCopy()}
+        aria-label={copied ? "Copied code block" : "Copy code block"}
+        className="absolute top-2.5 right-2.5 inline-flex cursor-pointer items-center gap-1 rounded-md border border-subtle-border bg-surface/90 px-2 py-1 text-[10.5px] font-medium text-ink-muted opacity-0 backdrop-blur-sm transition-opacity hover:border-hairline hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/pre:opacity-100"
+      >
+        {copied ? (
+          <>
+            <Check className="size-3 text-verified" aria-hidden="true" />
+            <span>Copied</span>
+          </>
+        ) : (
+          <>
+            <Copy className="size-3" aria-hidden="true" />
+            <span>Copy</span>
+          </>
+        )}
+      </button>
+      <pre className="overflow-x-auto rounded-lg border border-hairline bg-code p-4 pr-16 font-mono text-xs leading-relaxed text-ink [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-inherit">
+        {children}
+      </pre>
+    </div>
+  );
 }
 
 export function MarkdownDocument({ content }: { content: string }) {
@@ -98,9 +140,7 @@ export function MarkdownDocument({ content }: { content: string }) {
             );
           },
           pre: ({ children }) => (
-            <pre className="my-4 overflow-x-auto rounded-lg border border-hairline bg-code p-4 font-mono text-xs leading-relaxed text-ink [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-inherit">
-              {children}
-            </pre>
+            <CodeBlockWithCopy>{children}</CodeBlockWithCopy>
           ),
           code: ({ children }) => (
             <code className="rounded-sm border border-subtle-border bg-code px-1.5 py-0.5 font-mono text-[12.5px] text-ink">
@@ -179,6 +219,31 @@ export function RulebookViewer({
     [activeContent],
   );
   const showToc = viewMode === "formatted" && headings.length >= 2;
+
+  useEffect(() => {
+    if (!showToc || typeof IntersectionObserver === "undefined") return;
+    const elements = headings
+      .map((h) => document.getElementById(h.id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]?.target.id) {
+          setActiveHeadingId(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-80px 0px -70% 0px", threshold: 0 },
+    );
+
+    for (const el of elements) {
+      observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [headings, showToc]);
 
   async function handleCopyContent() {
     if (!activeContent) return;

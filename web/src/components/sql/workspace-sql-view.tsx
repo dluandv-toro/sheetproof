@@ -530,6 +530,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
               schema={sqlSchema}
               templates={sqlTemplates}
               insertRequest={insertRequest}
+              onInsertColumn={handleInsertColumn}
               editorMinHeight="220px"
               fullWidthLayout
             />

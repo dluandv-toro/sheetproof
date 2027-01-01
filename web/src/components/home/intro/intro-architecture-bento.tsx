@@ -2,6 +2,11 @@
 
 import { Lock, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
+import {
+  DuckDbIcon,
+  PythonIcon,
+  WebAssemblyIcon,
+} from "@/components/shared/brand-icons";
 import { fadeUpItem } from "@/lib/motion";
 
 /** Linear-style 2-column Bento architecture comparison with cropped UI/API previews. */
@@ -30,9 +35,15 @@ export function IntroArchitectureBento() {
         <article className="flex flex-col justify-between gap-5 overflow-hidden rounded-2xl border border-hairline bg-surface p-6 shadow-(--shadow-card)">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-semibold text-ink">
-                Browser Wasm Mode
-              </h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-semibold text-ink">
+                  Browser Wasm Mode
+                </h3>
+                <span className="inline-flex items-center gap-1 text-ink-muted">
+                  <DuckDbIcon className="size-3.5" />
+                  <WebAssemblyIcon className="size-3.5" />
+                </span>
+              </div>
               <span className="rounded-full bg-verified-bg px-2.5 py-0.5 text-[10.5px] font-medium text-verified">
                 $0 static hosting
               </span>
@@ -74,7 +85,15 @@ export function IntroArchitectureBento() {
         <article className="flex flex-col justify-between gap-5 overflow-hidden rounded-2xl border border-hairline bg-surface p-6 shadow-(--shadow-card)">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-semibold text-ink">Server Mode</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-semibold text-ink">
+                  Server Mode
+                </h3>
+                <span className="inline-flex items-center gap-1 text-ink-muted">
+                  <DuckDbIcon className="size-3.5" />
+                  <PythonIcon className="size-3.5" />
+                </span>
+              </div>
               <span className="rounded-full bg-recessed px-2.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
                 Self-hosted
               </span>

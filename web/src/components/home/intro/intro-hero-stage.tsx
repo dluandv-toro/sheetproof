@@ -16,6 +16,8 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { type RefObject, useRef, useState } from "react";
 import { useExecutionAdapter } from "@/adapters/context";
+import { GitHubMarkIcon } from "@/components/shared/brand-icons";
+import { SqlHighlight } from "@/components/shared/sql-highlight";
 import { EDITORIAL_EASE, EDITORIAL_SPRING, fadeUpItem } from "@/lib/motion";
 
 export type ShowcaseTab = "ask" | "traps" | "sql";
@@ -107,54 +109,6 @@ function CornerTick({ className }: { className: string }) {
         />
       </svg>
     </span>
-  );
-}
-
-/** Minimal zero-dependency SQL preview styled with v5.1 CodeMirror tokens. */
-function HighlightedSqlSnippet({ sql }: { sql: string }) {
-  const tokenRe =
-    /(\b(?:SELECT|FROM|WHERE|GROUP BY|ORDER BY|AS|AND|OR|DROP|TABLE|COUNT|DESC|LIMIT)\b|'(?:[^']|'')*'|"(?:[^"]|"")*"|\b\d+\b)/g;
-  const lineEntries: Array<{ key: string; text: string }> = [];
-  let charOffset = 0;
-  for (const line of sql.split("\n")) {
-    lineEntries.push({ key: `ln-${charOffset}-${line}`, text: line });
-    charOffset += line.length + 1;
-  }
-  return (
-    <pre className="overflow-x-auto font-mono text-[11.5px] leading-relaxed text-ink">
-      {lineEntries.map((lineEntry) => {
-        const parts = lineEntry.text.split(tokenRe);
-        let pos = 0;
-        return (
-          <div key={lineEntry.key}>
-            {parts.map((part) => {
-              const start = pos;
-              pos += part.length;
-              if (!part) return null;
-              let color = "text-ink";
-              if (
-                /^(SELECT|FROM|WHERE|GROUP BY|ORDER BY|AS|AND|OR|DROP|TABLE|DESC|LIMIT)$/.test(
-                  part,
-                )
-              ) {
-                color = "font-medium text-[var(--cm-keyword)]";
-              } else if (part === "COUNT") {
-                color = "text-[var(--cm-fn)]";
-              } else if (part.startsWith("'") || part.startsWith('"')) {
-                color = "text-[var(--cm-string)]";
-              } else if (/^\d+$/.test(part)) {
-                color = "text-[var(--cm-number)]";
-              }
-              return (
-                <span key={`${lineEntry.key}:${start}`} className={color}>
-                  {part}
-                </span>
-              );
-            })}
-          </div>
-        );
-      })}
-    </pre>
   );
 }
 
@@ -290,6 +244,7 @@ export function IntroHeroStage({
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-5 py-2.5 text-xs font-medium text-ink transition-colors hover:border-border-strong hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
+              <GitHubMarkIcon className="size-3.5" />
               View on GitHub
               <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </a>
@@ -466,7 +421,7 @@ export function IntroHeroStage({
                   {/* Right: SQL Proof + Mini Evidence Table */}
                   <div className="min-w-0 space-y-3 lg:col-span-6">
                     <div className="rounded-xl border border-hairline bg-code p-3.5">
-                      <HighlightedSqlSnippet
+                      <SqlHighlight
                         sql={`SELECT strftime("Ngày", '%Y-%m') AS month,\n       COUNT(*) AS orders,\n       SUM("Thành tiền") AS revenue\nFROM "sales"\nWHERE replace(strip_accents(lower("Trạng thái")), 'đ', 'd')\n      IN ('hoan thanh', 'da xong')\nGROUP BY 1 ORDER BY 1 LIMIT 3;`}
                       />
                     </div>
@@ -656,7 +611,7 @@ export function IntroHeroStage({
                   </div>
 
                   <div className="rounded-xl border border-hairline bg-code p-4">
-                    <HighlightedSqlSnippet sql={sandbox.sql} />
+                    <SqlHighlight sql={sandbox.sql} />
                   </div>
 
                   {sandbox.blocked ? (

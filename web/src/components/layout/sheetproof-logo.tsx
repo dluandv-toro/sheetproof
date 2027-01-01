@@ -1,3 +1,4 @@
+/** Geometric 2×2 Ledger-Grid + bold Emerald Proof checkmark emblem. */
 export function SheetProofLogo({
   className = "size-4 shrink-0",
 }: {
@@ -10,33 +11,37 @@ export function SheetProofLogo({
       aria-hidden="true"
       className={className}
     >
+      {/* Top-left header cell tint */}
+      <rect
+        x="3.75"
+        y="3.75"
+        width="6.5"
+        height="5.5"
+        rx="1.25"
+        className="fill-ink/15"
+      />
+      {/* Ledger frame broken cleanly at bottom-right for the proof seal */}
       <path
-        d="M5.5 4.25h11a2 2 0 0 1 2 2v5.1"
+        d="M11 20.25H6.5a3 3 0 0 1-3-3V6.5a3 3 0 0 1 3-3h10.75a3 3 0 0 1 3 3v4.75"
         stroke="currentColor"
-        strokeWidth="1.85"
+        strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"
         className="text-ink"
       />
+      {/* 2×2 internal ledger dividers */}
       <path
-        d="M11.25 19.75H5.5a2 2 0 0 1-2-2V6.25a2 2 0 0 1 2-2"
+        d="M3.75 9.5h16.25M10.5 3.75V20"
         stroke="currentColor"
-        strokeWidth="1.85"
+        strokeWidth="1.5"
         strokeLinecap="round"
-        strokeLinejoin="round"
-        className="text-ink"
+        className="text-ink/85"
       />
+      {/* Bold emerald proof checkmark intersecting bottom-right cell */}
       <path
-        d="M7 9.25h8M7 13h5.25"
+        d="m13.1 16.55 2.45 2.5 5.15-5.35"
         stroke="currentColor"
-        strokeWidth="1.65"
-        strokeLinecap="round"
-        className="text-ink"
-      />
-      <path
-        d="m13.25 16.5 2.25 2.25 4.75-5"
-        stroke="currentColor"
-        strokeWidth="2.1"
+        strokeWidth="2.35"
         strokeLinecap="round"
         strokeLinejoin="round"
         className="text-verified"

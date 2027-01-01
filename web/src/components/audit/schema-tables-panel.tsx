@@ -3,14 +3,17 @@
 import {
   AlertTriangle,
   ArchiveX,
+  ArrowUpRight,
   Calendar,
   ChevronDown,
+  Hash,
   LayoutGrid,
   Minus,
   Plus,
   Rows3,
   Search,
   Table2,
+  Type,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -24,7 +27,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { formatNumber } from "@/lib/format";
-import { EXCLUDED_REASON_EN } from "@/lib/traps";
+import { EXCLUDED_REASON_EN, quoteSqlIdent } from "@/lib/traps";
 import type { ColumnProfileTuple, WorkspaceMeta } from "@/lib/types";
 
 const UNION_SOURCE_RE = /^UNION of \d+ tables?:\s*(.+)$/i;
@@ -38,6 +41,39 @@ function parseUnionSources(source: string): string[] | null {
     .map((s) => s.trim())
     .filter(Boolean);
   return parts.length >= 2 ? parts : null;
+}
+
+function ColumnKindIcon({ dtype }: { dtype: string }) {
+  const upper = dtype.toUpperCase();
+  if (
+    /DOUBLE|FLOAT|DECIMAL|NUMERIC|INT|BIGINT|HUGEINT|SMALLINT|TINYINT/.test(
+      upper,
+    )
+  ) {
+    return (
+      <Hash
+        className="size-3 shrink-0 text-ink-subtle"
+        strokeWidth={1.7}
+        aria-hidden="true"
+      />
+    );
+  }
+  if (/TIMESTAMP|DATE|TIME|INTERVAL/.test(upper)) {
+    return (
+      <Calendar
+        className="size-3 shrink-0 text-ink-subtle"
+        strokeWidth={1.7}
+        aria-hidden="true"
+      />
+    );
+  }
+  return (
+    <Type
+      className="size-3 shrink-0 text-ink-subtle"
+      strokeWidth={1.7}
+      aria-hidden="true"
+    />
+  );
 }
 
 function DtypeBadge({ dtype }: { dtype: string }) {
@@ -108,7 +144,10 @@ function ColumnRowsTable({
                   muted ? "text-ink-muted" : "font-medium text-ink"
                 }`}
               >
-                {colName}
+                <span className="inline-flex items-center gap-1.5">
+                  <ColumnKindIcon dtype={dtype} />
+                  <span>{colName}</span>
+                </span>
               </td>
               <td className="border-b border-subtle-border px-2.5 py-2 whitespace-nowrap">
                 <DtypeBadge dtype={dtype} />
@@ -150,7 +189,13 @@ function ColumnRowsTable({
   );
 }
 
-export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
+export function SchemaTablesPanel({
+  meta,
+  onInspectSql,
+}: {
+  meta: WorkspaceMeta;
+  onInspectSql?: (sql: string) => void;
+}) {
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"main" | "excluded">("main");
   const [layout, setLayout] = useState<"grid" | "list">("grid");
@@ -361,15 +406,34 @@ export function SchemaTablesPanel({ meta }: { meta: WorkspaceMeta }) {
                         </h3>
                       </div>
 
-                      <span className="shrink-0 rounded-md bg-recessed/75 px-2 py-0.5 font-mono text-[10px] text-ink-muted tabular-nums whitespace-nowrap">
-                        {formatNumber(tbl.rows)}{" "}
-                        {tbl.rows === 1 ? "row" : "rows"} ·{" "}
-                        {formatNumber(userCols.length)}{" "}
-                        {userCols.length === 1 ? "col" : "cols"}
-                        {systemCols.length > 0
-                          ? ` (+${formatNumber(systemCols.length)} sys)`
-                          : ""}
-                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="rounded-md bg-recessed/75 px-2 py-0.5 font-mono text-[10px] text-ink-muted tabular-nums whitespace-nowrap">
+                          {formatNumber(tbl.rows)}{" "}
+                          {tbl.rows === 1 ? "row" : "rows"} ·{" "}
+                          {formatNumber(userCols.length)}{" "}
+                          {userCols.length === 1 ? "col" : "cols"}
+                          {systemCols.length > 0
+                            ? ` (+${formatNumber(systemCols.length)} sys)`
+                            : ""}
+                        </span>
+                        {onInspectSql && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onInspectSql(
+                                `SELECT *\nFROM ${quoteSqlIdent(tbl.name)}\nLIMIT 20;`,
+                              )
+                            }
+                            className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-brand-accent whitespace-nowrap transition-colors hover:bg-warm-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <span>Query</span>
+                            <ArrowUpRight
+                              className="size-3"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {unionSources ? (

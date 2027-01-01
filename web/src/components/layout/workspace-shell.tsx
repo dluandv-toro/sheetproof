@@ -581,7 +581,12 @@ function SidebarList({
             <Tooltip>
               <TooltipTrigger
                 render={
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    aria-label="Open Settings (Local profile)"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-recessed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
                     <div
                       aria-hidden="true"
                       className="flex size-7 shrink-0 items-center justify-center rounded-full border border-brand-accent/30 bg-brand-accent/12 text-[10.5px] font-semibold text-brand-accent"
@@ -596,13 +601,13 @@ function SidebarList({
                         {isBrowserMode ? "Browser Wasm" : "Server · Local"}
                       </p>
                     </div>
-                  </div>
+                  </button>
                 }
               />
               <TooltipContent side="top" sideOffset={8}>
                 {isBrowserMode
-                  ? "Local browser profile · DuckDB-Wasm (no sign-in required)"
-                  : "Local server profile · FastAPI + DuckDB 2.0"}
+                  ? "Local browser profile · DuckDB-Wasm (click for Settings)"
+                  : "Local server profile · FastAPI + DuckDB 2.0 (click for Settings)"}
               </TooltipContent>
             </Tooltip>
 

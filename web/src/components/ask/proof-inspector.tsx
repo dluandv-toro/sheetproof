@@ -16,8 +16,9 @@ import {
   Terminal,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { EvidenceTable } from "@/components/shared/evidence-table";
+import { SqlHighlight } from "@/components/shared/sql-highlight";
 import {
   ResponseStatusBadge,
   SeverityBadge,
@@ -158,36 +159,9 @@ function AnswerHero({ response }: { response: ProofResponse }) {
   );
 }
 
-/** Inline line-numbered SQL with clean wrapping. */
+/** Inline line-numbered SQL with `--cm-*` syntax highlighting and clean wrapping. */
 function InlineSqlLines({ sql }: { sql: string }) {
-  const seen = new Map<string, number>();
-  const lines = sql.split("\n").map((text, pos) => {
-    const count = (seen.get(text) ?? 0) + 1;
-    seen.set(text, count);
-    return {
-      key: count === 1 ? `ln:${text}` : `ln:${text}#${count}`,
-      num: pos + 1,
-      text,
-    };
-  });
-  return (
-    <div className="bg-surface py-3 font-mono text-[12.5px] leading-[1.65] text-ink">
-      <table className="w-full table-fixed border-collapse">
-        <tbody>
-          {lines.map((line) => (
-            <tr key={line.key}>
-              <td className="w-10 select-none pr-3 pl-3 text-right align-top font-mono text-[11px] text-ink-subtle tabular-nums">
-                {line.num}
-              </td>
-              <td className="pr-4 whitespace-pre-wrap wrap-break-word font-mono text-ink">
-                {line.text || " "}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <SqlHighlight sql={sql} showLineNumbers />;
 }
 
 const MAX_LINEAGE_COLUMNS = 10;
@@ -471,6 +445,7 @@ export function ProofInspector({
   activeTab,
   onTabChange,
   onOpenInPlayground,
+  instanceId,
 }: {
   workspace: WorkspaceDetail;
   selectedResponse: ProofResponse | null;
@@ -478,7 +453,10 @@ export function ProofInspector({
   activeTab: string;
   onTabChange: (tab: string) => void;
   onOpenInPlayground: (sql: string) => void;
+  instanceId?: string;
 }) {
+  const fallbackId = useId();
+  const resolvedId = instanceId ?? fallbackId;
   const hasStatusFpTrap = workspace.traps.some(
     (t) => t.code === "STATUS_FINGERPRINTS",
   );
@@ -516,31 +494,20 @@ export function ProofInspector({
       }}
       className="flex h-full min-h-0 flex-col gap-0"
     >
-      {/* Header + shared layoutId underline tabs */}
-      <div className="shrink-0 border-b border-hairline bg-surface px-5 pt-2.5">
-        <div className="mb-1.5 flex min-w-0 items-center gap-2">
-          <span className="truncate text-xs font-semibold text-ink">
-            Audit Proof
-          </span>
-          {turnNumber !== null && (
-            <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-              Turn #{turnNumber}
-            </span>
-          )}
-        </div>
-
+      {/* Single-row h-11 header matching SQL Playground toolbar height */}
+      <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface px-4">
         <TabsList
           variant="line"
-          className="h-auto w-full max-w-full justify-start gap-6 rounded-none bg-transparent p-0"
+          className="max-w-full self-stretch justify-start gap-5 rounded-none bg-transparent p-0 group-data-horizontal/tabs:h-full"
         >
           <TabsTrigger
             value="proof"
-            className="relative flex-none cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:hidden"
+            className="relative flex h-full flex-none cursor-pointer items-center rounded-none border-0 px-0 py-0 text-xs font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:hidden"
           >
             <span>SQL Proof</span>
             {activeTab === "proof" && (
               <motion.span
-                layoutId="proof-tab-underline"
+                layoutId={`proof-tab-underline-${resolvedId}`}
                 transition={EDITORIAL_SPRING}
                 aria-hidden="true"
                 className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
@@ -549,12 +516,18 @@ export function ProofInspector({
           </TabsTrigger>
           <TabsTrigger
             value="consensus"
-            className="relative flex-none cursor-pointer rounded-none px-0 pt-0.5 pb-2.5 text-sm font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:hidden"
+            className="relative flex h-full flex-none cursor-pointer items-center gap-1.5 rounded-none border-0 px-0 py-0 text-xs font-medium text-ink-muted whitespace-nowrap data-active:text-ink after:hidden"
           >
             <span>Consensus &amp; Rules</span>
+            {consensus && consensus.totalSamples > 0 && (
+              <span className="rounded bg-recessed px-1.5 py-0.5 font-mono text-[10px] leading-none text-ink-muted tabular-nums">
+                {formatNumber(consensus.validVotes)}/
+                {formatNumber(consensus.totalSamples)}
+              </span>
+            )}
             {activeTab === "consensus" && (
               <motion.span
-                layoutId="proof-tab-underline"
+                layoutId={`proof-tab-underline-${resolvedId}`}
                 transition={EDITORIAL_SPRING}
                 aria-hidden="true"
                 className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
@@ -562,6 +535,26 @@ export function ProofInspector({
             )}
           </TabsTrigger>
         </TabsList>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {selectedResponse && (
+            <span
+              aria-hidden="true"
+              className={`size-2 rounded-full ${
+                selectedResponse.status === "answered"
+                  ? "bg-verified"
+                  : selectedResponse.status === "abstain"
+                    ? "bg-warning"
+                    : "bg-ink-subtle"
+              }`}
+            />
+          )}
+          {turnNumber !== null && (
+            <span className="font-mono text-[11px] text-ink-muted tabular-nums whitespace-nowrap">
+              Turn #{turnNumber}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Independent scrollable tab body */}

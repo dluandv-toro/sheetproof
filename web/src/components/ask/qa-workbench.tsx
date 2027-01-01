@@ -9,7 +9,6 @@ import {
   Check,
   ChevronRight,
   CornerDownLeft,
-  Database,
   FileCode2,
   Loader2,
   MessageSquareText,
@@ -42,6 +41,7 @@ import { useWorkspaceShell } from "@/components/layout/workspace-shell";
 import { WorkspaceTopbar } from "@/components/layout/workspace-topbar";
 import { PanelToggleIcon } from "@/components/shared/panel-toggle-icon";
 import { ResponseStatusBadge } from "@/components/shared/status-badge";
+import { WorkspaceSwitcherDropdown } from "@/components/shared/workspace-switcher";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Popover,
@@ -1553,33 +1553,10 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                   <TooltipContent side="top">New workspace</TooltipContent>
                 </Tooltip>
 
-                <div className="flex min-w-0 items-center gap-1 text-xs text-ink-muted">
-                  <Database
-                    className="size-3.5 shrink-0 text-verified"
-                    strokeWidth={1.6}
-                    aria-hidden="true"
-                  />
-                  <label
-                    htmlFor={`${baseId}-${idSuffix}-ws`}
-                    className="sr-only"
-                  >
-                    Select workspace
-                  </label>
-                  <select
-                    id={`${baseId}-${idSuffix}-ws`}
-                    value={ws.workspace_id}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      if (nextId && nextId !== ws.workspace_id) {
-                        void navigate({
-                          to: "/workspaces/$workspaceId/ask",
-                          params: { workspaceId: nextId },
-                        });
-                      }
-                    }}
-                    className="max-w-32.5 cursor-pointer truncate bg-transparent pr-0.5 font-mono text-xs font-medium text-ink focus:outline-none"
-                  >
-                    {(workspaces.length > 0
+                <WorkspaceSwitcherDropdown
+                  triggerId={`${baseId}-${idSuffix}-ws`}
+                  workspaces={
+                    workspaces.length > 0
                       ? workspaces
                       : [
                           {
@@ -1587,13 +1564,20 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                             display_name: ws.display_name,
                           },
                         ]
-                    ).map((item) => (
-                      <option key={item.workspace_id} value={item.workspace_id}>
-                        {item.display_name?.trim() || item.workspace_id}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                  }
+                  value={ws.workspace_id}
+                  compact
+                  side="top"
+                  onChange={(nextId) => {
+                    if (nextId && nextId !== ws.workspace_id) {
+                      void navigate({
+                        to: "/workspaces/$workspaceId/ask",
+                        params: { workspaceId: nextId },
+                      });
+                    }
+                  }}
+                  onNewWorkspace={() => openUpload()}
+                />
 
                 <Popover>
                   <Tooltip>
@@ -1740,7 +1724,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                     type="submit"
                     aria-label="Send question"
                     disabled={!question.trim()}
-                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-cta text-cta-fg transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <CornerDownLeft
                       className="size-3.5"
@@ -1770,8 +1754,9 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
     </motion.div>
   );
 
-  const inspectorPane = (
+  const renderInspectorPane = (instanceId: "desktop" | "mobile") => (
     <ProofInspector
+      instanceId={instanceId}
       workspace={ws}
       selectedResponse={selectedTurn?.response ?? null}
       turnNumber={selectedTurnIndex >= 0 ? selectedTurnIndex + 1 : null}
@@ -1889,7 +1874,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             transition={EDITORIAL_FAST}
             className="flex min-h-0 min-w-85 flex-1 flex-col bg-surface-subtle"
           >
-            {inspectorPane}
+            {renderInspectorPane("desktop")}
           </motion.aside>
         )}
       </div>
@@ -1939,7 +1924,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             value="inspector"
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            {inspectorPane}
+            {mobilePane === "inspector" ? renderInspectorPane("mobile") : null}
           </TabsContent>
         </Tabs>
       </div>

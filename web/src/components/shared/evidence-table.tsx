@@ -82,6 +82,7 @@ export function EvidenceTable({
   ariaLabel,
   missingFilterValues,
   flush = false,
+  fillHeight = false,
 }: {
   columns: string[];
   rows: unknown[][];
@@ -90,6 +91,7 @@ export function EvidenceTable({
   ariaLabel: string;
   missingFilterValues?: MissingFilterValue[];
   flush?: boolean;
+  fillHeight?: boolean;
 }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [copiedTsv, setCopiedTsv] = useState(false);
@@ -140,7 +142,17 @@ export function EvidenceTable({
         id: `c_${idx}`,
         accessorFn: (row) => row[`c_${idx}`],
         header: () => colName,
-        cell: (ctx) => formatCellValue(ctx.getValue()),
+        cell: (ctx) => {
+          const val = ctx.getValue();
+          if (val === null || val === undefined) {
+            return (
+              <span className="font-mono text-[11px] italic text-ink-subtle">
+                NULL
+              </span>
+            );
+          }
+          return formatCellValue(val);
+        },
         sortingFn: colTypes[idx] === "number" ? "basic" : "alphanumeric",
       })),
     [colTypes, columns],
@@ -181,9 +193,11 @@ export function EvidenceTable({
   return (
     <div
       className={
-        flush
-          ? "overflow-hidden bg-surface"
-          : "overflow-hidden rounded-lg border border-hairline bg-surface"
+        fillHeight
+          ? "flex h-full min-h-0 flex-col overflow-hidden bg-surface"
+          : flush
+            ? "overflow-hidden bg-surface"
+            : "overflow-hidden rounded-lg border border-hairline bg-surface"
       }
     >
       {hasMissingFilters && (
@@ -236,7 +250,9 @@ export function EvidenceTable({
             // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for wide/tall tables
             tabIndex={0}
             aria-label={ariaLabel}
-            className="scroll-shadow-y max-h-95 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className={`scroll-shadow-y overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+              fillHeight ? "min-h-0 flex-1" : "max-h-95"
+            }`}
           >
             <table className="w-full border-separate border-spacing-0 text-sm">
               <thead className="sticky top-0 z-10 bg-surface-subtle">
@@ -347,7 +363,7 @@ export function EvidenceTable({
             </table>
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle-border bg-surface-subtle px-3 py-1.5 text-[11px] text-ink-muted tabular-nums">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-subtle-border bg-surface-subtle px-3 py-1.5 text-[11px] text-ink-muted tabular-nums">
             <div className="flex items-center gap-2">
               {elapsedMs !== undefined && (
                 <span className="font-mono">{formatDurationMs(elapsedMs)}</span>

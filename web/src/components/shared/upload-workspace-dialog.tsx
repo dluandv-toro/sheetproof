@@ -511,8 +511,8 @@ export function UploadWorkspaceDialog({
   return (
     <Dialog open={open} onOpenChange={handleCancelOrClose}>
       <DialogContent className="max-h-[90vh] min-w-0 gap-0 overflow-hidden border-hairline p-0 sm:max-w-lg">
-        <DialogHeader className="border-b border-subtle-border px-5 py-4">
-          <DialogTitle className="font-serif text-xl font-medium text-ink">
+        <DialogHeader className="border-b border-subtle-border px-5 py-3.5">
+          <DialogTitle className="font-serif text-lg font-medium tracking-[-0.015em] text-ink">
             Create workspace
           </DialogTitle>
           <DialogDescription className="text-xs text-ink-muted">
@@ -1009,7 +1009,7 @@ export function UploadWorkspaceDialog({
                 type="submit"
                 size="sm"
                 disabled={submitting}
-                className="h-8 cursor-pointer gap-1.5 rounded-full bg-primary px-4 text-xs text-primary-foreground hover:bg-primary/90"
+                className="h-8 cursor-pointer gap-1.5 rounded-full bg-cta px-4 text-xs text-cta-fg hover:bg-cta/90"
               >
                 {submitting ? (
                   <>

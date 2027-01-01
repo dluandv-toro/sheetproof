@@ -113,10 +113,36 @@ test.describe("Browser Wasm Local-First Engine", () => {
     await page.getByRole("button", { name: /^Chart$/i }).click();
     await expect(page.locator(".recharts-surface").first()).toBeVisible();
     await page.getByRole("button", { name: /^Columns$/i }).click();
-    await expect(
-      page.getByRole("complementary", { name: /Column quick statistics/i }),
-    ).toBeVisible();
+    const columnsDrawer = page.getByRole("complementary", {
+      name: /Column quick statistics/i,
+    });
+    await expect(columnsDrawer).toBeVisible();
     await page.getByRole("button", { name: /^Results$/i }).click();
+    // Verify SQL results table footer and Columns drawer stay bounded inside viewport (no void / overflow)
+    const layoutMetrics = await page.evaluate(() => {
+      const aside = document.querySelector(
+        'aside[aria-label="Column quick statistics"]',
+      );
+      const tableRegion = document.querySelector(
+        'section[aria-label="SQL Playground query results"]',
+      );
+      if (!aside || !tableRegion) return null;
+      const asideRect = aside.getBoundingClientRect();
+      const tableRect = tableRegion.getBoundingClientRect();
+      return {
+        viewportH: window.innerHeight,
+        asideBottom: asideRect.bottom,
+        tableHeight: tableRect.height,
+        asideHeight: asideRect.height,
+      };
+    });
+    expect(layoutMetrics).not.toBeNull();
+    if (layoutMetrics) {
+      expect(layoutMetrics.asideBottom).toBeLessThanOrEqual(
+        layoutMetrics.viewportH + 2,
+      );
+      expect(layoutMetrics.tableHeight).toBeGreaterThan(80);
+    }
 
     // 5. Verify Guard 2 blocks local file scans
     await replaceEditorSql("SELECT * FROM '/etc/hosts'");
@@ -131,6 +157,16 @@ test.describe("Browser Wasm Local-First Engine", () => {
     await expect(
       page.getByRole("cell", { name: /3,370|3370/ }).first(),
     ).toBeVisible();
+
+    // 7. Verify custom L3 Workspace Switcher dropdown on Home (no native <select>)
+    await page.getByRole("link", { name: /^Home$/i }).click();
+    await page.waitForURL("**/");
+    const wsSwitcher = page.locator("button#home-ws-select");
+    await expect(wsSwitcher).toBeVisible();
+    await expect(page.locator("select#home-ws-select")).toHaveCount(0);
+    await wsSwitcher.click();
+    await expect(page.getByRole("menuitem").first()).toBeVisible();
+    await page.keyboard.press("Escape");
 
     expect(
       externalDuckDbExtensionRequests,
@@ -220,6 +256,15 @@ test.describe("Browser Wasm Local-First Engine", () => {
     await expect(
       page.getByRole("button", { name: /Play animation/i }),
     ).toHaveAttribute("aria-pressed", "true");
+
+    // Verify Scene 2 pill-rail scrollspy lock: clicking Architecture stays active without bouncing
+    const archNavBtn = page
+      .getByRole("navigation", { name: /Overview sections/i })
+      .getByRole("button", { name: /^Architecture$/i });
+    await archNavBtn.click();
+    await expect(archNavBtn).toHaveAttribute("aria-current", "location");
+    await page.waitForTimeout(350);
+    await expect(archNavBtn).toHaveAttribute("aria-current", "location");
 
     // Return via Back to Q&A and exercise Cmd/Ctrl+K Command Palette
     await page.getByRole("button", { name: /Back to Q&A/i }).click();

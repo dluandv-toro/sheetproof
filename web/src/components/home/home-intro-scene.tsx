@@ -1,7 +1,13 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { type RefObject, type UIEvent, useState } from "react";
+import {
+  type RefObject,
+  type UIEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { IntroArchitectureBento } from "@/components/home/intro/intro-architecture-bento";
 import { IntroBenchmarks } from "@/components/home/intro/intro-benchmarks";
 import { IntroClosingCta } from "@/components/home/intro/intro-closing-cta";
@@ -35,14 +41,55 @@ export function HomeIntroScene({
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] =
     useState<IntroSectionId>("intro-showcase");
+  const scrollLockRef = useRef<{
+    target: IntroSectionId;
+    timer: number | null;
+    hardUntil: number;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollLockRef.current?.timer) {
+        window.clearTimeout(scrollLockRef.current.timer);
+      }
+    };
+  }, []);
+
+  function clearScrollLock() {
+    if (scrollLockRef.current?.timer) {
+      window.clearTimeout(scrollLockRef.current.timer);
+    }
+    scrollLockRef.current = null;
+  }
 
   function handleJumpToSection(id: IntroSectionId) {
     const el = document.getElementById(id);
-    if (!el) return;
+    const scroller = introSceneRef.current;
+    if (!el || !scroller) return;
+
+    clearScrollLock();
     setActiveSection(id);
-    el.scrollIntoView({
+
+    const timer = window.setTimeout(
+      () => {
+        clearScrollLock();
+      },
+      reduced ? 40 : 180,
+    );
+    scrollLockRef.current = {
+      target: id,
+      timer,
+      hardUntil: Date.now() + (reduced ? 120 : 900),
+    };
+
+    const targetTop = Math.max(
+      0,
+      scroller.scrollTop +
+        (el.getBoundingClientRect().top - scroller.getBoundingClientRect().top),
+    );
+    scroller.scrollTo({
+      top: targetTop,
       behavior: reduced ? "auto" : "smooth",
-      block: "start",
     });
   }
 
@@ -51,8 +98,28 @@ export function HomeIntroScene({
     const scroller = e.currentTarget;
     setScrolled(scroller.scrollTop > 16);
 
+    const lock = scrollLockRef.current;
+    if (lock) {
+      if (Date.now() < lock.hardUntil) {
+        if (lock.timer) window.clearTimeout(lock.timer);
+        lock.timer = window.setTimeout(() => {
+          clearScrollLock();
+        }, 150);
+        return;
+      }
+      clearScrollLock();
+    }
+
+    if (
+      scroller.scrollTop + scroller.clientHeight >=
+      scroller.scrollHeight - 24
+    ) {
+      setActiveSection(INTRO_NAV_ITEMS[INTRO_NAV_ITEMS.length - 1].id);
+      return;
+    }
+
     const scrollerTop = scroller.getBoundingClientRect().top;
-    const threshold = 160;
+    const threshold = 140;
     let current: IntroSectionId = INTRO_NAV_ITEMS[0].id;
     for (const item of INTRO_NAV_ITEMS) {
       const el = document.getElementById(item.id);

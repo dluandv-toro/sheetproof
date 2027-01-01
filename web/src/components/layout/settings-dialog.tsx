@@ -10,6 +10,11 @@ import {
 } from "@/adapters/browser/byok-config";
 import { useExecutionMode } from "@/adapters/context";
 import type { ExecutionMode } from "@/adapters/types";
+import {
+  DuckDbIcon,
+  GeminiMarkIcon,
+  PythonIcon,
+} from "@/components/shared/brand-icons";
 import { InfoHint } from "@/components/shared/info-hint";
 import {
   Dialog,
@@ -156,12 +161,16 @@ export function SettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md border-hairline p-0 sm:max-w-md dark:ring-1 dark:ring-white/6">
         <DialogHeader className="border-b border-subtle-border px-5 py-3.5">
-          <DialogTitle className="font-serif text-lg font-normal tracking-[-0.015em] text-ink">
+          <DialogTitle className="font-serif text-lg font-medium tracking-[-0.015em] text-ink">
             Settings
           </DialogTitle>
         </DialogHeader>
 
-        <div className="max-h-[78vh] divide-y divide-subtle-border overflow-y-auto px-5 pb-2">
+        <div className="max-h-[78vh] divide-y divide-subtle-border overflow-y-auto px-5 pb-3">
+          <p className="pt-3 pb-1 font-mono text-[10px] font-medium tracking-wider text-ink-subtle uppercase">
+            Preferences
+          </p>
+
           {/* Appearance */}
           <div className="flex items-center justify-between gap-4 py-3">
             <span className="text-xs font-medium text-ink">Appearance</span>
@@ -227,6 +236,10 @@ export function SettingsDialog({
             </fieldset>
           </div>
 
+          <p className="pt-3 pb-1 font-mono text-[10px] font-medium tracking-wider text-ink-subtle uppercase">
+            Engine &amp; Credentials
+          </p>
+
           {/* Execution engine switcher */}
           <div className="flex items-center justify-between gap-4 py-3">
             <div className="flex items-center gap-1.5">
@@ -248,13 +261,18 @@ export function SettingsDialog({
                     type="button"
                     aria-pressed={active}
                     onClick={() => void handleSelectEngine(m)}
-                    className={`inline-flex cursor-pointer items-center justify-center rounded-full px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-full px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       active
                         ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
                         : "text-ink-muted hover:text-ink"
                     }`}
                   >
-                    {m === "server" ? "Server" : "Browser Wasm"}
+                    {m === "server" ? (
+                      <PythonIcon className="size-3 shrink-0" />
+                    ) : (
+                      <DuckDbIcon className="size-3 shrink-0" />
+                    )}
+                    <span>{m === "server" ? "Server" : "Browser Wasm"}</span>
                   </button>
                 );
               })}
@@ -282,13 +300,16 @@ export function SettingsDialog({
                         type="button"
                         aria-pressed={active}
                         onClick={() => handleSelectPreset(p)}
-                        className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors ${
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors ${
                           active
                             ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
                             : "text-ink-muted hover:text-ink"
                         }`}
                       >
-                        {BYOK_PRESETS[p].label}
+                        {p === "gemini" && (
+                          <GeminiMarkIcon className="size-2.5 shrink-0" />
+                        )}
+                        <span>{BYOK_PRESETS[p].label}</span>
                       </button>
                     );
                   })}
@@ -305,7 +326,7 @@ export function SettingsDialog({
                   }}
                   placeholder="https://api.openai.com/v1"
                   aria-label="Custom OpenAI-compatible base URL"
-                  className="h-8 rounded-lg border-transparent bg-recessed/75 font-mono text-xs focus:border-hairline focus:bg-surface"
+                  className="h-8 rounded-lg border-subtle-border bg-recessed/65 font-mono text-xs focus:border-hairline focus:bg-surface"
                 />
               )}
 
@@ -318,7 +339,7 @@ export function SettingsDialog({
                 }}
                 placeholder="Model name"
                 aria-label="BYOK model name"
-                className="h-8 bg-surface-subtle font-mono text-xs"
+                className="h-8 rounded-lg border-subtle-border bg-recessed/65 font-mono text-xs focus:border-hairline focus:bg-surface"
               />
 
               <div className="flex items-center gap-1.5">
@@ -332,7 +353,7 @@ export function SettingsDialog({
                     }}
                     placeholder="Paste your API key (optional)"
                     aria-label="BYOK API key"
-                    className="h-8 bg-surface-subtle pr-8 font-mono text-xs"
+                    className="h-8 rounded-lg border-subtle-border bg-recessed/65 pr-8 font-mono text-xs focus:border-hairline focus:bg-surface"
                   />
                   <button
                     type="button"
@@ -366,6 +387,10 @@ export function SettingsDialog({
               </div>
             </div>
           )}
+
+          <p className="pt-3 pb-1 font-mono text-[10px] font-medium tracking-wider text-ink-subtle uppercase">
+            Runtime
+          </p>
 
           {/* Runtime status */}
           <div className="flex items-center justify-between gap-4 py-3">
@@ -418,8 +443,9 @@ export function SettingsDialog({
                 }
               />
             </div>
-            <span className="text-xs font-medium text-verified">
-              {sqlEngineLabel}
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-verified">
+              <DuckDbIcon className="size-3.5 shrink-0" />
+              <span>{sqlEngineLabel}</span>
             </span>
           </div>
 

@@ -1,7 +1,10 @@
 "use client";
 
 import { ArrowUp, Moon, Sun } from "lucide-react";
+import { motion } from "motion/react";
 import { SheetProofLogo } from "@/components/layout/sheetproof-logo";
+import { GitHubMarkIcon } from "@/components/shared/brand-icons";
+import { EDITORIAL_SPRING } from "@/lib/motion";
 import { useThemePreference } from "@/lib/theme";
 
 export const INTRO_NAV_ITEMS = [
@@ -13,7 +16,7 @@ export const INTRO_NAV_ITEMS = [
 
 export type IntroSectionId = (typeof INTRO_NAV_ITEMS)[number]["id"];
 
-/** Notion + Linear calm sticky header with scroll-triggered border and scrollspy. */
+/** Fixed-height sticky header with centered pill rail matching WorkspaceTopbar's control language. */
 export function IntroHeader({
   scrolled,
   activeSection,
@@ -46,7 +49,7 @@ export function IntroHeader({
 
         <nav
           aria-label="Overview sections"
-          className="hidden h-full items-center gap-6 md:flex"
+          className="hidden items-center rounded-full border border-subtle-border bg-recessed/75 p-0.5 md:inline-flex"
         >
           {INTRO_NAV_ITEMS.map((item) => {
             const active = activeSection === item.id;
@@ -56,25 +59,38 @@ export function IntroHeader({
                 type="button"
                 aria-current={active ? "location" : undefined}
                 onClick={() => onJumpToSection(item.id)}
-                className={`relative flex h-full cursor-pointer items-center text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`relative cursor-pointer rounded-full px-3.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
                     ? "font-medium text-ink"
                     : "text-ink-muted hover:text-ink"
                 }`}
               >
-                <span>{item.label}</span>
                 {active && (
-                  <span
+                  <motion.span
+                    layoutId="intro-nav-pill"
+                    transition={EDITORIAL_SPRING}
                     aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-[1.5px] bg-brand-accent"
+                    className="absolute inset-0 rounded-full bg-surface shadow-(--shadow-pill)"
                   />
                 )}
+                <span className="relative z-10">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <a
+            href="https://github.com/dluandv-toro/sheetproof"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="View on GitHub"
+            title="View on GitHub"
+            className="inline-flex size-8 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <GitHubMarkIcon className="size-4" />
+          </a>
+
           <button
             type="button"
             onClick={() => setPreference(isDark ? "light" : "dark")}
@@ -92,7 +108,7 @@ export function IntroHeader({
           <button
             type="button"
             onClick={onBackToChat}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs font-medium text-ink whitespace-nowrap transition-colors hover:border-border-strong hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="ml-0.5 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-cta px-3.5 py-1.5 text-xs font-medium text-cta-fg whitespace-nowrap transition-colors hover:bg-cta/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArrowUp className="size-3.5" aria-hidden="true" />
             <span>Back to Q&amp;A</span>

@@ -383,7 +383,10 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
               </TabsContent>
 
               <TabsContent value="schema">
-                <SchemaTablesPanel meta={ws.meta} />
+                <SchemaTablesPanel
+                  meta={ws.meta}
+                  onInspectSql={handleInspectSql}
+                />
               </TabsContent>
             </Tabs>
           </>
@@ -397,8 +400,8 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
         }}
       >
         <DialogContent className="gap-0 overflow-hidden border-hairline p-0 sm:max-w-md">
-          <DialogHeader className="border-b border-subtle-border px-5 py-4">
-            <DialogTitle className="font-serif text-lg font-medium text-ink">
+          <DialogHeader className="border-b border-subtle-border px-5 py-3.5">
+            <DialogTitle className="font-serif text-lg font-medium tracking-[-0.015em] text-ink">
               Optimize semantic layer
             </DialogTitle>
             <DialogDescription className="text-xs text-ink-muted">
@@ -461,7 +464,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-hairline bg-surface-subtle px-5 py-3">
+          <div className="flex items-center justify-end gap-2 border-t border-subtle-border bg-surface-subtle px-5 py-3">
             <Button
               type="button"
               variant="outline"
@@ -481,7 +484,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
                 !health?.llm_configured
               }
               onClick={() => void handleBuildSemantic()}
-              className="cursor-pointer rounded-full bg-primary text-xs text-primary-foreground hover:bg-primary/90"
+              className="cursor-pointer rounded-full bg-cta text-xs text-cta-fg hover:bg-cta/90"
             >
               {buildingSemantic ? (
                 <>

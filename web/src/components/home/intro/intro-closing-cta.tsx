@@ -3,6 +3,7 @@
 import { ArrowUp, ArrowUpRight, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
 import { useExecutionAdapter } from "@/adapters/context";
+import { GitHubMarkIcon } from "@/components/shared/brand-icons";
 import { fadeUpItem } from "@/lib/motion";
 
 /** Minimal Notion + Linear editorial closing CTA. */
@@ -69,6 +70,7 @@ export function IntroClosingCta({
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-5 py-2.5 text-xs font-medium text-ink transition-colors hover:border-border-strong hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
+            <GitHubMarkIcon className="size-3.5" />
             GitHub
             <ArrowUpRight className="size-3.5" aria-hidden="true" />
           </a>

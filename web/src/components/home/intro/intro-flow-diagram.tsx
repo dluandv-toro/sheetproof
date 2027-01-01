@@ -9,11 +9,11 @@ import {
   FileText,
   Pause,
   Play,
-  Table2,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { SheetProofLogo } from "@/components/layout/sheetproof-logo";
+import { DuckDbIcon } from "@/components/shared/brand-icons";
 import { fadeUpItem } from "@/lib/motion";
 
 const INPUT_SOURCES = [
@@ -47,7 +47,7 @@ const OUTPUT_BENTO = [
   {
     title: "Clean DuckDB tables",
     meta: "Normalized types & UTF-8",
-    Icon: Table2,
+    Icon: DuckDbIcon,
     tone: "bg-verified-bg text-verified",
   },
   {

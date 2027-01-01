@@ -7,7 +7,6 @@ import {
   ArrowRight,
   BarChart3,
   CornerDownLeft,
-  Database,
   Layers,
   Loader2,
   Plus,
@@ -43,6 +42,7 @@ import {
 } from "@/components/ask/dictate-button";
 import { HomeAmbientBackdrop } from "@/components/home/home-ambient-backdrop";
 import { useWorkspaceShell } from "@/components/layout/workspace-shell";
+import { WorkspaceSwitcherDropdown } from "@/components/shared/workspace-switcher";
 
 const loadHomeIntroScene = () =>
   import("@/components/home/home-intro-scene").then((m) => ({
@@ -682,29 +682,14 @@ export function WorkspaceHome() {
 
                         {workspaces.length > 0 && (
                           <div className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
-                            <Database
-                              className="size-3.5 shrink-0 text-verified"
-                              strokeWidth={1.6}
-                              aria-hidden="true"
-                            />
-                            <label htmlFor="home-ws-select" className="sr-only">
-                              Select workspace
-                            </label>
-                            <select
-                              id="home-ws-select"
+                            <WorkspaceSwitcherDropdown
+                              triggerId="home-ws-select"
+                              workspaces={workspaces}
                               value={activeWsId}
-                              onChange={(e) => setSelectedWs(e.target.value)}
-                              className="max-w-40 cursor-pointer truncate bg-transparent pr-1 font-mono text-xs font-medium text-ink focus:outline-none"
-                            >
-                              {workspaces.map((ws) => (
-                                <option
-                                  key={ws.workspace_id}
-                                  value={ws.workspace_id}
-                                >
-                                  {ws.display_name?.trim() || ws.workspace_id}
-                                </option>
-                              ))}
-                            </select>
+                              side="top"
+                              onChange={setSelectedWs}
+                              onNewWorkspace={() => openUpload()}
+                            />
                             {activeWsSummary &&
                               activeWsSummary.trap_count > 0 && (
                                 <span className="hidden rounded bg-recessed px-1.5 py-0.5 font-mono text-[10px] text-ink-muted tabular-nums sm:inline">
