@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   Loader2,
@@ -39,10 +40,12 @@ import { ApiError } from "@/lib/api";
 import { formatDurationMs, formatNumber } from "@/lib/format";
 import { EDITORIAL_SPRING } from "@/lib/motion";
 import { queryKeys, useWorkspaceDetailQuery } from "@/lib/queries";
+import { savePlaygroundSqlHandoff } from "@/lib/sql-handoff";
 
 export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
   const adapter = useExecutionAdapter();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { requestDelete, health, refreshAll } = useWorkspaceShell();
   const wsQuery = useWorkspaceDetailQuery(workspaceId);
   const ws = wsQuery.data ?? null;
@@ -118,6 +121,17 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
       setBuildingSemantic(false);
     }
   }
+
+  const handleInspectSql = useCallback(
+    (sql: string) => {
+      savePlaygroundSqlHandoff(workspaceId, sql);
+      void navigate({
+        to: "/workspaces/$workspaceId/sql",
+        params: { workspaceId },
+      });
+    },
+    [navigate, workspaceId],
+  );
 
   const actionsMenu = (
     <DropdownMenu>
@@ -354,7 +368,10 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
               </TabsList>
 
               <TabsContent value="traps">
-                <TrapAuditPanel traps={ws.traps} />
+                <TrapAuditPanel
+                  traps={ws.traps}
+                  onInspectSql={handleInspectSql}
+                />
               </TabsContent>
 
               <TabsContent value="rulebook">
@@ -379,7 +396,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
           if (!buildingSemantic) setSemanticOpen(next);
         }}
       >
-        <DialogContent className="gap-0 overflow-hidden border-hairline bg-surface p-0 sm:max-w-md">
+        <DialogContent className="gap-0 overflow-hidden border-hairline p-0 sm:max-w-md">
           <DialogHeader className="border-b border-subtle-border px-5 py-4">
             <DialogTitle className="font-serif text-lg font-medium text-ink">
               Optimize semantic layer

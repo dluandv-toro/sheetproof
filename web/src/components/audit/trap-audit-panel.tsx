@@ -1,12 +1,13 @@
 "use client";
 
-import { CheckCircle2, ChevronDown } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, ChevronDown } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useMemo, useState } from "react";
 import { StatusClassificationBadge } from "@/components/shared/status-badge";
 import { formatCellValue, formatDateSpan, formatNumber } from "@/lib/format";
 import { EDITORIAL_EASE } from "@/lib/motion";
 import {
+  buildTrapInspectSql,
   EXCLUDED_REASON_EN,
   formatTrapCopy,
   GROUP_TITLE_EN,
@@ -339,13 +340,20 @@ function GenericSampleTable({
 }
 
 /** Flat editorial trap row with AnimatePresence disclosure (inner table cells remain completely static). */
-function TrapRow({ trap }: { trap: TrapWarning }) {
+function TrapRow({
+  trap,
+  onInspectSql,
+}: {
+  trap: TrapWarning;
+  onInspectSql?: (sql: string) => void;
+}) {
   const isStatusFp = trap.code === "STATUS_FINGERPRINTS";
   const isExcluded =
     trap.code === "EXCLUDED_SUMMARY_ROWS" ||
     trap.code === "DUPLICATE_EXPORT_ROWS";
   const hasSamples = trap.sample_rows && trap.sample_rows.length > 0;
   const copy = formatTrapCopy(trap);
+  const inspectSql = onInspectSql ? buildTrapInspectSql(trap) : null;
 
   const [samplesOpen, setSamplesOpen] = useState(
     !isExcluded && trap.severity === "high",
@@ -368,12 +376,24 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
             )}
           </div>
 
-          {trap.affected_rows > 0 && (
-            <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">
-              {formatNumber(trap.affected_rows)}{" "}
-              {trap.affected_rows === 1 ? "row" : "rows"}
-            </span>
-          )}
+          <div className="flex shrink-0 items-center gap-3">
+            {trap.affected_rows > 0 && (
+              <span className="font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">
+                {formatNumber(trap.affected_rows)}{" "}
+                {trap.affected_rows === 1 ? "row" : "rows"}
+              </span>
+            )}
+            {inspectSql && onInspectSql && (
+              <button
+                type="button"
+                onClick={() => onInspectSql(inspectSql)}
+                className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-brand-accent whitespace-nowrap transition-colors hover:bg-warm-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span>Inspect SQL</span>
+                <ArrowUpRight className="size-3" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
         <p className="mt-1 text-xs leading-relaxed text-ink-muted">
@@ -442,9 +462,11 @@ function TrapRow({ trap }: { trap: TrapWarning }) {
 function GroupedTrapRow({
   code,
   items,
+  onInspectSql,
 }: {
   code: string;
   items: TrapWarning[];
+  onInspectSql?: (sql: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -539,6 +561,9 @@ function GroupedTrapRow({
                         const rowKey = `${trap.table ?? "table"}-${idx}`;
                         const hasSamples = trap.sample_rows.length > 0;
                         const rowExpanded = expandedRows.has(rowKey);
+                        const inspectSql = onInspectSql
+                          ? buildTrapInspectSql(trap)
+                          : null;
                         return (
                           <Fragment key={rowKey}>
                             <tr className="hover:bg-recessed/25">
@@ -550,30 +575,45 @@ function GroupedTrapRow({
                                 {trap.affected_rows === 1 ? "row" : "rows"}
                               </td>
                               <td className="border-b border-subtle-border px-4 py-2 text-right whitespace-nowrap">
-                                {hasSamples ? (
-                                  <button
-                                    type="button"
-                                    aria-expanded={rowExpanded}
-                                    onClick={() => toggleSampleRow(rowKey)}
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                  >
-                                    <span>
-                                      View{" "}
-                                      {formatNumber(trap.sample_rows.length)}{" "}
-                                      {trap.sample_rows.length === 1
-                                        ? "row"
-                                        : "rows"}
-                                    </span>
-                                    <ChevronDown
-                                      className={`size-3 shrink-0 transition-transform duration-150 ${
-                                        rowExpanded ? "rotate-180" : ""
-                                      }`}
-                                      aria-hidden="true"
-                                    />
-                                  </button>
-                                ) : (
-                                  <span className="text-ink-muted">—</span>
-                                )}
+                                <div className="inline-flex items-center justify-end gap-2">
+                                  {inspectSql && onInspectSql && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onInspectSql(inspectSql)}
+                                      className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-brand-accent transition-colors hover:bg-warm-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                      <span>Inspect SQL</span>
+                                      <ArrowUpRight
+                                        className="size-3"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  )}
+                                  {hasSamples ? (
+                                    <button
+                                      type="button"
+                                      aria-expanded={rowExpanded}
+                                      onClick={() => toggleSampleRow(rowKey)}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-ink-muted transition-colors hover:bg-recessed/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                      <span>
+                                        View{" "}
+                                        {formatNumber(trap.sample_rows.length)}{" "}
+                                        {trap.sample_rows.length === 1
+                                          ? "row"
+                                          : "rows"}
+                                      </span>
+                                      <ChevronDown
+                                        className={`size-3 shrink-0 transition-transform duration-150 ${
+                                          rowExpanded ? "rotate-180" : ""
+                                        }`}
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  ) : (
+                                    <span className="text-ink-muted">—</span>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                             {rowExpanded && hasSamples && (
@@ -618,7 +658,13 @@ function GroupedTrapRow({
                     const count = (seen.get(base) ?? 0) + 1;
                     seen.set(base, count);
                     const key = count === 1 ? base : `${base}#${count}`;
-                    return <TrapRow key={key} trap={trap} />;
+                    return (
+                      <TrapRow
+                        key={key}
+                        trap={trap}
+                        onInspectSql={onInspectSql}
+                      />
+                    );
                   });
                 })()}
               </div>
@@ -630,7 +676,13 @@ function GroupedTrapRow({
   );
 }
 
-export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
+export function TrapAuditPanel({
+  traps,
+  onInspectSql,
+}: {
+  traps: TrapWarning[];
+  onInspectSql?: (sql: string) => void;
+}) {
   const [filter, setFilter] = useState<"all" | TrapSeverity>("all");
 
   const counts = useMemo(() => {
@@ -831,6 +883,7 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
                             key={`group-${group.severity}-${entry.code}`}
                             code={entry.code}
                             items={entry.items}
+                            onInspectSql={onInspectSql}
                           />
                         );
                       }
@@ -838,7 +891,13 @@ export function TrapAuditPanel({ traps }: { traps: TrapWarning[] }) {
                       const count = (seen.get(base) ?? 0) + 1;
                       seen.set(base, count);
                       const key = count === 1 ? base : `${base}#${count}`;
-                      return <TrapRow key={key} trap={entry.trap} />;
+                      return (
+                        <TrapRow
+                          key={key}
+                          trap={entry.trap}
+                          onInspectSql={onInspectSql}
+                        />
+                      );
                     });
                   })()}
                 </div>

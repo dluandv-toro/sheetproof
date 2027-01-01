@@ -81,7 +81,7 @@ export function RenameWorkspaceDialog({
         }
       }}
     >
-      <DialogContent className="border-hairline bg-surface p-5 sm:max-w-md">
+      <DialogContent className="border-hairline p-5 sm:max-w-md">
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 font-serif text-lg font-medium text-ink">

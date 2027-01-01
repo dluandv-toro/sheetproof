@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildTrapInspectSql,
   EXCLUDED_REASON_EN,
   formatTrapCopy,
   GROUP_TITLE_EN,
+  quoteSqlIdent,
   SAMPLE_HEADER_EN,
 } from "./traps.ts";
 import type { TrapWarning } from "./types.ts";
@@ -121,6 +123,47 @@ describe("formatTrapCopy (all 21 TrapWarning codes)", () => {
     assert.equal(
       GROUP_TITLE_EN.EXCLUDED_SUMMARY_ROWS,
       "Summary & footer rows excluded",
+    );
+  });
+});
+
+describe("buildTrapInspectSql", () => {
+  it("double-quotes Vietnamese identifiers and embedded double-quotes", () => {
+    assert.equal(quoteSqlIdent('Trạng "thái"'), '"Trạng ""thái"""');
+    const sql = buildTrapInspectSql(
+      makeTrap("STATUS_FINGERPRINTS", {
+        table: "bán hàng 2026",
+        column: 'Trạng "thái"',
+      }),
+    );
+    assert.equal(
+      sql,
+      'SELECT "Trạng ""thái""", COUNT(*) AS rows\nFROM "bán hàng 2026"\nGROUP BY 1\nORDER BY 2 DESC;',
+    );
+  });
+
+  it("handles __excluded idempotency for duplicate/summary traps and unit price spread", () => {
+    assert.equal(
+      buildTrapInspectSql(
+        makeTrap("DUPLICATE_EXPORT_ROWS", { table: "sales_orders" }),
+      ),
+      'SELECT *\nFROM "sales_orders__excluded"\nLIMIT 50;',
+    );
+    assert.equal(
+      buildTrapInspectSql(
+        makeTrap("EXCLUDED_SUMMARY_ROWS", { table: "sales_orders__excluded" }),
+      ),
+      'SELECT *\nFROM "sales_orders__excluded"\nLIMIT 50;',
+    );
+    assert.equal(
+      buildTrapInspectSql(
+        makeTrap("MIXED_UNIT_PRICE_SPREAD", { table: "sobanhang_all" }),
+      ),
+      'SELECT *\nFROM "sobanhang_all"\nLIMIT 50;',
+    );
+    assert.equal(
+      buildTrapInspectSql(makeTrap("ANSWER_ZERO_VALUE", { table: "sales" })),
+      null,
     );
   });
 });

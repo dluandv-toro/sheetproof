@@ -71,6 +71,34 @@ function excludedTarget(trap: TrapWarning): string {
     : `${trap.table}__excluded`;
 }
 
+/** Double-quote a DuckDB identifier safely (escapes embedded quotes and preserves Vietnamese/spaces). */
+export function quoteSqlIdent(name: string): string {
+  return `"${String(name).replaceAll('"', '""')}"`;
+}
+
+/** Build a safe read-only DuckDB query for inspecting a specific TrapWarning in SQL Playground. */
+export function buildTrapInspectSql(trap: TrapWarning): string | null {
+  const table = trap.table?.trim();
+  if (!table) return null;
+
+  switch (trap.code) {
+    case "STATUS_FINGERPRINTS": {
+      const col = trap.column?.trim();
+      if (!col) return null;
+      return `SELECT ${quoteSqlIdent(col)}, COUNT(*) AS rows\nFROM ${quoteSqlIdent(table)}\nGROUP BY 1\nORDER BY 2 DESC;`;
+    }
+    case "EXCLUDED_SUMMARY_ROWS":
+    case "DUPLICATE_EXPORT_ROWS": {
+      const excl = table.endsWith("__excluded") ? table : `${table}__excluded`;
+      return `SELECT *\nFROM ${quoteSqlIdent(excl)}\nLIMIT 50;`;
+    }
+    case "MIXED_UNIT_PRICE_SPREAD":
+      return `SELECT *\nFROM ${quoteSqlIdent(table)}\nLIMIT 50;`;
+    default:
+      return null;
+  }
+}
+
 /** Map all 20 backend TrapWarning codes to clean English title/detail strings without editing src/traps.py. */
 export function formatTrapCopy(trap: TrapWarning): {
   title: string;
