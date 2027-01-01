@@ -1364,7 +1364,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
         </div>
       </div>
     ) : (
-      <div className="space-y-6 pb-2">
+      <div className="space-y-6 pb-6">
         {turns.map((turn) => {
           const isSelected = turn.id === selectedTurnId;
           const resp = turn.response;
@@ -1433,7 +1433,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                       else setInspectorTab("proof");
                       setMobilePane("inspector");
                     }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border bg-surface px-3.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border bg-surface px-3.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       isSelected && proofPaneOpen
                         ? "border-verified/65 bg-verified-bg/25"
                         : "border-hairline hover:border-brand-accent/40"

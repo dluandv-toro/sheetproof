@@ -219,6 +219,7 @@ export function RulebookViewer({
     [activeContent],
   );
   const showToc = viewMode === "formatted" && headings.length >= 2;
+  const effectiveActiveHeadingId = activeHeadingId ?? headings[0]?.id ?? null;
 
   useEffect(() => {
     if (!showToc || typeof IntersectionObserver === "undefined") return;
@@ -313,8 +314,8 @@ export function RulebookViewer({
 
   return (
     <div className="space-y-3">
-      {/* Flat editorial toolbar matching Data Traps & Schema */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-1 text-xs">
+      {/* Unified rounded-2xl toolbar matching Data Traps & Schema */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-hairline bg-surface px-3.5 py-2.5 text-xs shadow-(--shadow-card)">
         <div className="flex flex-wrap items-center gap-2.5">
           {hasRulebook && hasReadme && (
             <div className="inline-flex items-center rounded-lg border border-hairline bg-recessed p-0.5">
@@ -472,7 +473,7 @@ export function RulebookViewer({
               </p>
               <ul className="space-y-1 border-l border-subtle-border">
                 {headings.map((h) => {
-                  const isActive = activeHeadingId === h.id;
+                  const isActive = effectiveActiveHeadingId === h.id;
                   return (
                     <li key={h.id}>
                       <a

@@ -49,6 +49,22 @@ const KEYWORDS = new Set([
   "BETWEEN",
   "LIKE",
   "ILIKE",
+  "TIMESTAMP",
+  "DATE",
+  "TIME",
+  "INTERVAL",
+  "TRUE",
+  "FALSE",
+  "EXISTS",
+  "USING",
+  "OVER",
+  "PARTITION",
+  "QUALIFY",
+  "FILTER",
+  "EXTRACT",
+  "NULLS",
+  "FIRST",
+  "LAST",
 ]);
 
 const FUNCTIONS = new Set([

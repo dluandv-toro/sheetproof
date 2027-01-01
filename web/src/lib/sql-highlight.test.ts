@@ -39,4 +39,21 @@ describe("tokenizeSqlLine", () => {
       .join("");
     assert.equal(reconstructed, sample);
   });
+
+  it("highlights DuckDB date, boolean, and window keywords", () => {
+    const tokens = tokenizeSqlLine(
+      `WHERE dt >= TIMESTAMP '2026-05-01' AND flag = FALSE QUALIFY ROW_NUMBER() OVER (PARTITION BY id) = 1`,
+    );
+    const kws = tokens.filter((t) => t.kind === "keyword").map((t) => t.text);
+    assert.deepEqual(kws, [
+      "WHERE",
+      "TIMESTAMP",
+      "AND",
+      "FALSE",
+      "QUALIFY",
+      "OVER",
+      "PARTITION",
+      "BY",
+    ]);
+  });
 });

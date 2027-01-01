@@ -262,7 +262,7 @@ function UnifiedProofCell({
   if (!proof) return null;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-hairline bg-surface">
+    <div className="overflow-hidden rounded-xl border border-hairline bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle-border px-3.5 py-2">
         <span className="text-xs font-medium text-ink">SQL Proof</span>
 
@@ -388,7 +388,7 @@ function AlternativeProofCard({
       : null;
 
   return (
-    <article className="overflow-hidden rounded-lg border border-hairline bg-surface">
+    <article className="overflow-hidden rounded-xl border border-hairline bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle-border px-3.5 py-2 text-xs">
         <span className="font-medium text-ink">
           Run #{proof.sample_index ?? index}
@@ -776,7 +776,7 @@ export function ProofInspector({
                     No valid votes recorded.
                   </p>
                 ) : (
-                  <div className="divide-y divide-subtle-border overflow-hidden rounded-lg border border-hairline bg-surface">
+                  <div className="divide-y divide-subtle-border overflow-hidden rounded-xl border border-hairline bg-surface">
                     {selectedResponse.vote_groups.map((grp, idx) => {
                       const isPrimary =
                         selectedResponse.status === "answered" && idx === 0;

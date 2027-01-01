@@ -232,6 +232,7 @@ export function ResultChart({
                     radius={[5, 5, 0, 0]}
                     maxBarSize={42}
                     isAnimationActive={!reduced}
+                    animationDuration={280}
                   />
                 );
               })}
@@ -281,6 +282,7 @@ export function ResultChart({
                     activeDot={{ r: 5, fill: stroke, strokeWidth: 0 }}
                     connectNulls
                     isAnimationActive={!reduced}
+                    animationDuration={280}
                   />
                 );
               })}
