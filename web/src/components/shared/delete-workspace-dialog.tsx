@@ -29,6 +29,7 @@ export function DeleteWorkspaceDialog({
   onDeleted: (workspaceId: string) => void;
 }) {
   const adapter = useExecutionAdapter();
+  const isBrowserMode = adapter.mode === "browser";
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trimmedDisplay = displayName?.trim() || "";
@@ -63,7 +64,7 @@ export function DeleteWorkspaceDialog({
         }
       }}
     >
-      <DialogContent className="border-hairline bg-surface p-5 sm:max-w-md">
+      <DialogContent className="border-hairline p-5 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-serif text-lg font-medium text-ink">
             <AlertTriangle
@@ -87,11 +88,21 @@ export function DeleteWorkspaceDialog({
                 {workspaceId ?? ""}
               </span>
             )}{" "}
-            along with its{" "}
-            <code className="font-mono text-xs text-ink">shop.duckdb</code>,{" "}
-            <code className="font-mono text-xs text-ink">meta.json</code>,{" "}
-            <code className="font-mono text-xs text-ink">traps.json</code>, and{" "}
-            <code className="font-mono text-xs text-ink">rulebook.md</code>.
+            {isBrowserMode ? (
+              <>
+                along with its local DuckDB-Wasm database, trap audit metadata,
+                rulebook, and chat threads stored in this browser.
+              </>
+            ) : (
+              <>
+                along with its{" "}
+                <code className="font-mono text-xs text-ink">shop.duckdb</code>,{" "}
+                <code className="font-mono text-xs text-ink">meta.json</code>,{" "}
+                <code className="font-mono text-xs text-ink">traps.json</code>,
+                and{" "}
+                <code className="font-mono text-xs text-ink">rulebook.md</code>.
+              </>
+            )}{" "}
             This action cannot be undone.
           </DialogDescription>
         </DialogHeader>

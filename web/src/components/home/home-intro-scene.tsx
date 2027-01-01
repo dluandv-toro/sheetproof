@@ -458,33 +458,42 @@ export function HomeIntroScene({
   onBackToChat: () => void;
 }) {
   const reduced = useReducedMotion();
-  const { preference, setPreference } = useThemePreference();
+  const { resolvedTheme, setPreference } = useThemePreference();
   const [benchmarkView, setBenchmarkView] = useState<BenchmarkView>("outcomes");
-  const [systemDark, setSystemDark] = useState(false);
+  const [activeSection, setActiveSection] = useState<
+    (typeof QUICK_NAV)[number]["id"]
+  >(QUICK_NAV[0].id);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    setSystemDark(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
-
-  const isDark =
-    preference === "dark" || (preference === "system" && systemDark);
+  const isDark = resolvedTheme === "dark";
 
   function handleToggleTheme() {
     setPreference(isDark ? "light" : "dark");
   }
 
-  function jumpToSection(id: string) {
+  function jumpToSection(id: (typeof QUICK_NAV)[number]["id"]) {
     const el = document.getElementById(id);
     if (!el) return;
+    setActiveSection(id);
     el.scrollIntoView({
       behavior: reduced ? "auto" : "smooth",
       block: "start",
     });
+  }
+
+  function handleContainerScroll(e: UIEvent<HTMLDivElement>) {
+    onScroll(e);
+    const scroller = e.currentTarget;
+    const scrollerTop = scroller.getBoundingClientRect().top;
+    const threshold = 140;
+    let current: (typeof QUICK_NAV)[number]["id"] = QUICK_NAV[0].id;
+    for (const item of QUICK_NAV) {
+      const el = document.getElementById(item.id);
+      if (!el) continue;
+      if (el.getBoundingClientRect().top - scrollerTop <= threshold) {
+        current = item.id;
+      }
+    }
+    setActiveSection(current);
   }
 
   const s = BENCHMARK_80_SUMMARY;
@@ -499,61 +508,79 @@ export function HomeIntroScene({
       inert={!introOpen || undefined}
       className="relative flex h-full w-full flex-col overflow-hidden bg-canvas"
     >
-      {/* Crisp sticky editorial header */}
-      <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-hairline bg-canvas/90 px-4 backdrop-blur-md sm:px-8">
-        <div className="flex min-w-0 items-center gap-2">
-          <SheetProofLogo className="size-4.5 shrink-0" />
-          <span className="truncate font-serif text-[17px] font-medium tracking-[-0.015em] text-ink">
-            SheetProof
-          </span>
-        </div>
+      {/* Crisp sticky editorial header aligned with page container */}
+      <header className="relative z-20 shrink-0 border-b border-subtle-border bg-canvas/85 backdrop-blur-md">
+        <div className="mx-auto flex h-13 w-full max-w-5xl items-center justify-between gap-4 px-6 sm:px-10">
+          <div className="flex min-w-0 items-center gap-2">
+            <SheetProofLogo className="size-4.5 shrink-0" />
+            <span className="truncate font-serif text-[17px] font-medium tracking-[-0.015em] text-ink">
+              SheetProof
+            </span>
+          </div>
 
-        <nav
-          aria-label="Overview sections"
-          className="hidden items-center gap-6 md:flex"
-        >
-          {QUICK_NAV.map((item) => (
+          <nav
+            aria-label="Overview sections"
+            className="hidden h-full items-center gap-6 md:flex"
+          >
+            {QUICK_NAV.map((item) => {
+              const active = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={active ? "location" : undefined}
+                  onClick={() => jumpToSection(item.id)}
+                  className={`relative flex h-full cursor-pointer items-center text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    active
+                      ? "font-medium text-ink"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-[1.5px] bg-brand-accent"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-2">
             <button
-              key={item.id}
               type="button"
-              onClick={() => jumpToSection(item.id)}
-              className="cursor-pointer text-[13px] text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={handleToggleTheme}
+              aria-label={
+                isDark ? "Switch to light mode" : "Switch to dark mode"
+              }
+              title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {item.label}
+              {isDark ? (
+                <Sun className="size-4" strokeWidth={1.7} aria-hidden="true" />
+              ) : (
+                <Moon className="size-4" strokeWidth={1.7} aria-hidden="true" />
+              )}
             </button>
-          ))}
-        </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={handleToggleTheme}
-            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface text-ink-muted transition-colors hover:border-border-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {isDark ? (
-              <Sun className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-            ) : (
-              <Moon className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onBackToChat}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-cta px-4 py-1.5 text-xs font-medium text-cta-fg whitespace-nowrap transition-colors hover:bg-cta/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowUp className="size-3.5" aria-hidden="true" />
-            <span>Back to Q&amp;A</span>
-          </button>
+            <button
+              type="button"
+              onClick={onBackToChat}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs font-medium text-ink whitespace-nowrap transition-colors hover:border-border-strong hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowUp className="size-3.5" aria-hidden="true" />
+              <span>Back to Q&amp;A</span>
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Full-viewport scroll container */}
       <div
         ref={introSceneRef}
-        onScroll={onScroll}
+        onScroll={handleContainerScroll}
         className="chat-scrollbar relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-canvas"
       >
         <motion.div
@@ -606,20 +633,20 @@ export function HomeIntroScene({
                 </div>
               </div>
 
-              {/* Signature Mist Sage showcase frame with floating Proof Card */}
-              <div className="relative overflow-hidden rounded-3xl border border-brand-accent-border/60 bg-warm-tint p-5 sm:p-6 lg:col-span-5">
+              {/* Single-frame Proof Summary Card with subtle contour wash */}
+              <div className="relative overflow-hidden rounded-2xl border border-hairline bg-surface p-5 shadow-(--shadow-composer) sm:p-6 lg:col-span-5">
                 <svg
                   viewBox="0 0 480 280"
                   fill="none"
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full text-brand-accent/18"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-44 w-full text-brand-accent/14"
                 >
                   {FRAME_CONTOURS.map((d) => (
                     <path key={d} d={d} stroke="currentColor" strokeWidth="1" />
                   ))}
                 </svg>
 
-                <div className="relative rounded-2xl border border-hairline/90 bg-surface p-5 shadow-(--shadow-composer) sm:p-6">
+                <div className="relative">
                   <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
                     <span className="font-medium text-ink">
                       {s.total}-question suite
@@ -1026,8 +1053,8 @@ export function HomeIntroScene({
                   </section>
                 ) : (
                   <>
-                    {/* Scannable CreditLens-style analytic rows */}
-                    <div className="space-y-1.5">
+                    {/* Tight scannable analytic rows */}
+                    <div className="space-y-1">
                       {BENCHMARK_80_BY_TYPE.map((row) => {
                         const seg = computeOutcomeSegments(row);
                         const isWeak = row.wrong > 0;
@@ -1035,19 +1062,19 @@ export function HomeIntroScene({
                         return (
                           <div
                             key={row.type}
-                            className={`grid grid-cols-[100px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 sm:grid-cols-[128px_minmax(0,1fr)_148px] sm:gap-5 ${
+                            className={`grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-3 sm:grid-cols-[116px_minmax(0,1fr)_148px] sm:gap-4 ${
                               isWeak
-                                ? "bg-danger-bg/55 py-2.5"
+                                ? "bg-danger-bg/55 py-2"
                                 : hasAbstain
-                                  ? "bg-warning-bg/60 py-2.5"
-                                  : "py-2"
+                                  ? "bg-warning-bg/60 py-2"
+                                  : "py-1.5"
                             }`}
                           >
                             <div className="min-w-0">
                               <p className="truncate font-mono text-xs font-medium text-ink">
                                 {row.type}
                               </p>
-                              <p className="hidden text-[11px] text-ink-muted sm:block">
+                              <p className="hidden text-[10.5px] text-ink-muted sm:block">
                                 {row.total} questions
                               </p>
                             </div>
@@ -1055,7 +1082,7 @@ export function HomeIntroScene({
                             <div className="flex w-full items-center">
                               {benchmarkView === "outcomes" ? (
                                 <div
-                                  className="flex h-2.5 w-full overflow-hidden rounded-full bg-recessed"
+                                  className="flex h-2 w-full overflow-hidden rounded-full bg-recessed"
                                   role="img"
                                   aria-label={`${row.type}: ${row.correct} correct, ${row.abstained} abstained, ${row.wrong} wrong out of ${row.total}`}
                                 >
@@ -1109,7 +1136,7 @@ export function HomeIntroScene({
                                 </div>
                               ) : (
                                 <div
-                                  className="relative h-2.5 w-full overflow-hidden rounded-full bg-recessed"
+                                  className="relative h-2 w-full overflow-hidden rounded-full bg-recessed"
                                   role="img"
                                   aria-label={`${row.type}: ${row.exactMatchPct}% exact match, ${row.answeredPrecisionPct}% answered precision`}
                                 >
@@ -1233,8 +1260,8 @@ export function HomeIntroScene({
           </motion.section>
 
           {/* Band 3 — Architecture, Guardrails, Closing Banner & Footer (bg-canvas) */}
-          <div className="mx-auto max-w-5xl space-y-20 px-6 py-16 sm:px-10 sm:py-20 lg:space-y-24 lg:py-24">
-            {/* Chapter 3 — Dual-Engine Comparison Table */}
+          <div className="mx-auto max-w-5xl space-y-16 px-6 py-16 sm:px-10 sm:py-20 lg:space-y-20 lg:py-20">
+            {/* Chapter 3 — Compact 2-Column Dual-Engine Comparison */}
             <motion.section
               id="intro-architecture"
               variants={fadeUpItem}
@@ -1247,64 +1274,69 @@ export function HomeIntroScene({
                 </h2>
               </div>
 
-              <section
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region per responsive-table guidance
-                tabIndex={0}
-                aria-labelledby="intro-dual-engine-caption"
-                className="overflow-x-auto border-y border-hairline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <table className="w-full min-w-150 border-collapse text-[12.5px]">
-                  <caption id="intro-dual-engine-caption" className="sr-only">
-                    Comparison between Server Mode and Browser Wasm Mode
-                  </caption>
-                  <thead className="border-b border-hairline text-[11px] font-medium tracking-wide text-ink-muted uppercase">
-                    <tr>
-                      <th scope="col" className="w-44 py-3.5 pr-4 text-left">
-                        Capability
-                      </th>
-                      <th scope="col" className="px-4 py-3.5 text-left">
-                        Server Mode (FastAPI + DuckDB 2.0)
-                      </th>
-                      <th scope="col" className="py-3.5 pl-4 text-left">
-                        Browser Wasm Mode (DuckDB-Wasm + OPFS)
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-subtle-border">
-                    {DUAL_ENGINE_COMPARISON.map((row) => {
-                      const isCost = row.dimension === "Hosting cost";
-                      return (
-                        <tr
-                          key={row.dimension}
-                          className="transition-colors hover:bg-recessed/35"
-                        >
-                          <th
-                            scope="row"
-                            className="sticky left-0 bg-canvas py-3.5 pr-4 text-left font-medium text-ink align-top sm:static sm:bg-transparent"
-                          >
-                            {row.dimension}
-                          </th>
-                          <td className="px-4 py-3.5 leading-relaxed text-ink/90 align-top">
-                            {row.server}
-                          </td>
-                          <td className="py-3.5 pl-4 leading-relaxed text-ink/90 align-top">
-                            {isCost ? (
-                              <>
-                                <strong className="font-semibold text-verified">
-                                  $0 static hosting
-                                </strong>{" "}
-                                (Vercel / CDN)
-                              </>
-                            ) : (
-                              row.browserWasm
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </section>
+              <div className="grid gap-8 md:grid-cols-2 lg:gap-12">
+                <div className="border-t border-verified/45 pt-5">
+                  <div className="mb-4 flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-ink">
+                        Browser Wasm Mode
+                      </h3>
+                      <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+                        DuckDB-Wasm + OPFS
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-verified-bg px-2.5 py-0.5 text-[10.5px] font-medium text-verified">
+                      $0 static
+                    </span>
+                  </div>
+                  <dl className="divide-y divide-subtle-border text-xs">
+                    {DUAL_ENGINE_COMPARISON.map((row) => (
+                      <div
+                        key={`wasm-${row.dimension}`}
+                        className="grid grid-cols-[112px_minmax(0,1fr)] gap-3 py-2.5"
+                      >
+                        <dt className="font-medium text-ink-muted">
+                          {row.dimension}
+                        </dt>
+                        <dd className="leading-relaxed text-ink">
+                          {row.browserWasm}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+
+                <div className="border-t border-hairline pt-5">
+                  <div className="mb-4 flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-ink">
+                        Server Mode
+                      </h3>
+                      <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+                        FastAPI + DuckDB 2.0
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-recessed px-2.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
+                      Self-hosted
+                    </span>
+                  </div>
+                  <dl className="divide-y divide-subtle-border text-xs">
+                    {DUAL_ENGINE_COMPARISON.map((row) => (
+                      <div
+                        key={`srv-${row.dimension}`}
+                        className="grid grid-cols-[112px_minmax(0,1fr)] gap-3 py-2.5"
+                      >
+                        <dt className="font-medium text-ink-muted">
+                          {row.dimension}
+                        </dt>
+                        <dd className="leading-relaxed text-ink">
+                          {row.server}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              </div>
             </motion.section>
 
             {/* Chapter 4 — Safety guardrails */}
@@ -1367,10 +1399,10 @@ export function HomeIntroScene({
               </div>
             </motion.section>
 
-            {/* Signature Mist Sage closing banner */}
+            {/* Calm editorial closing card */}
             <motion.div
               variants={fadeUpItem}
-              className="flex flex-col items-start justify-between gap-6 rounded-3xl border border-brand-accent-border/60 bg-warm-tint p-7 sm:flex-row sm:items-center sm:p-10"
+              className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-hairline bg-surface-subtle p-7 sm:flex-row sm:items-center sm:p-9"
             >
               <div className="space-y-1.5">
                 <p className="text-[11px] font-medium tracking-[0.06em] text-brand-accent uppercase">

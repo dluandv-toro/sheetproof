@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  ArrowLeftRight,
   CalendarDays,
   Check,
   ChevronDown,
@@ -45,6 +46,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError, UploadAbortedError } from "@/lib/api";
 import { EDITORIAL_EASE } from "@/lib/motion";
 import type { WorkspaceDetail } from "@/lib/types";
+import {
+  classifyUploadFileRole,
+  getUploadFileExt,
+  toMarkdownFilename,
+  type UploadFileRole,
+} from "@/lib/upload-files";
 import { computePerFileProgress } from "@/lib/upload-progress";
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -63,10 +70,8 @@ const SERVER_ONLY_BROWSER_EXTS = new Set([
   ".sqlite",
   ".sqlite3",
 ]);
-const TABULAR_EXTS = new Set([...SERVER_TABULAR_EXTS, ...BROWSER_TABULAR_EXTS]);
-const SUPPORTED_EXTS = new Set([...TABULAR_EXTS, ".md", ".txt"]);
 
-type FileRole = "data" | "rulebook" | "calendar" | "readme";
+type FileRole = UploadFileRole;
 
 const ROLE_META: Record<FileRole, { label: string; dotClass: string }> = {
   data: {
@@ -93,21 +98,10 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function getExt(name: string): string {
-  const idx = name.lastIndexOf(".");
-  return idx >= 0 ? name.slice(idx).toLowerCase() : "";
-}
+const getExt = getUploadFileExt;
 
 function classifyFileRole(file: File): FileRole | null {
-  const lower = file.name.toLowerCase();
-  const ext = getExt(lower);
-  if (!SUPPORTED_EXTS.has(ext)) return null;
-  if (ext === ".csv" && lower.startsWith("calendar")) return "calendar";
-  if (ext === ".txt" || (ext === ".md" && lower.includes("rulebook"))) {
-    return "rulebook";
-  }
-  if (ext === ".md") return "readme";
-  return "data";
+  return classifyUploadFileRole(file.name);
 }
 
 function slugifyWorkspaceId(fileName: string): string {
@@ -132,11 +126,15 @@ function fileKey(file: File): string {
 export function UploadWorkspaceDialog({
   open,
   onOpenChange,
+  initialFiles,
+  onInitialFilesConsumed,
   llmConfigured,
   onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initialFiles?: File[];
+  onInitialFilesConsumed?: () => void;
   llmConfigured: boolean;
   onCreated: (ws: WorkspaceDetail) => void;
 }) {
@@ -152,6 +150,8 @@ export function UploadWorkspaceDialog({
   const [calendarFile, setCalendarFile] = useState<File | null>(null);
   const [showRulebookPaste, setShowRulebookPaste] = useState(false);
   const [rulebookText, setRulebookText] = useState("");
+  const [showNotesPaste, setShowNotesPaste] = useState(false);
+  const [notesText, setNotesText] = useState("");
   const [dropNotices, setDropNotices] = useState<string[]>([]);
 
   const [workspaceId, setWorkspaceId] = useState("");
@@ -319,6 +319,33 @@ export function UploadWorkspaceDialog({
     }
   }
 
+  // Auto-ingest files dropped onto the Scene 1 composer when dialog opens.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ingestIncomingFiles intentionally runs once per incoming drop batch.
+  useEffect(() => {
+    if (!open || !initialFiles || initialFiles.length === 0) return;
+    ingestIncomingFiles(initialFiles);
+    onInitialFilesConsumed?.();
+  }, [open, initialFiles]);
+
+  function toggleDocRole(entry: { role: FileRole; file: File; index: number }) {
+    if (submitting) return;
+    if (entry.role === "readme") {
+      const prevRulebook = rulebookFile;
+      setReadmeFiles((prev) => {
+        const next = prev.filter((_, i) => i !== entry.index);
+        if (prevRulebook) next.push(prevRulebook);
+        return next;
+      });
+      setRulebookFile(entry.file);
+      setShowRulebookPaste(false);
+    } else if (entry.role === "rulebook") {
+      setRulebookFile(null);
+      setReadmeFiles((prev) => [...prev, entry.file]);
+    }
+    setDropNotices([]);
+    setServerError(null);
+  }
+
   function removeEntry(role: FileRole, index: number) {
     if (role === "data") {
       setDataFiles((prev) => prev.filter((_, i) => i !== index));
@@ -348,6 +375,8 @@ export function UploadWorkspaceDialog({
     setCalendarFile(null);
     setShowRulebookPaste(false);
     setRulebookText("");
+    setShowNotesPaste(false);
+    setNotesText("");
     setDropNotices([]);
     setWorkspaceId("");
     setWsIdManuallyEdited(false);
@@ -402,7 +431,23 @@ export function UploadWorkspaceDialog({
       fd.append("calendar_file", calendarFile);
     }
     for (const f of readmeFiles) {
-      fd.append("files", f);
+      if (!isBrowserMode && getExt(f.name) === ".txt") {
+        const text = await f.text();
+        fd.append(
+          "files",
+          new File([text], toMarkdownFilename(f.name), {
+            type: "text/markdown",
+          }),
+        );
+      } else {
+        fd.append("files", f);
+      }
+    }
+    if (notesText.trim()) {
+      fd.append(
+        "files",
+        new File([notesText], "README.md", { type: "text/markdown" }),
+      );
     }
     if (wsIdTrimmed) {
       fd.append("workspace_id", wsIdTrimmed);
@@ -465,14 +510,14 @@ export function UploadWorkspaceDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleCancelOrClose}>
-      <DialogContent className="max-h-[90vh] min-w-0 gap-0 overflow-hidden border-hairline bg-surface p-0 sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] min-w-0 gap-0 overflow-hidden border-hairline p-0 sm:max-w-lg">
         <DialogHeader className="border-b border-subtle-border px-5 py-4">
           <DialogTitle className="font-serif text-xl font-medium text-ink">
             Create workspace
           </DialogTitle>
           <DialogDescription className="text-xs text-ink-muted">
-            Drop sales spreadsheets, rulebooks, or holiday calendars together —
-            roles are detected automatically.
+            Drop sales spreadsheets, rulebooks, README notes, or holiday
+            calendars together — roles are detected automatically.
           </DialogDescription>
         </DialogHeader>
 
@@ -525,8 +570,8 @@ export function UploadWorkspaceDialog({
                 </span>
                 <span className="text-[11px] text-ink-muted">
                   {isBrowserMode
-                    ? ".xlsx (≤15 MB) · .csv · .parquet · rulebook.md · calendar.csv — use Server mode for .sqlite or large workbooks"
-                    : ".xlsx · .csv · .sqlite / .db · rulebook.md · calendar.csv (max 50 MB)"}
+                    ? ".xlsx (≤15 MB) · .csv · .parquet · rulebook.md · README.md · calendar.csv"
+                    : ".xlsx · .csv · .sqlite / .db · rulebook.md · README.md · calendar.csv (max 50 MB)"}
                 </span>
               </button>
 
@@ -587,13 +632,36 @@ export function UploadWorkspaceDialog({
                             <span className="truncate font-mono text-ink">
                               {entry.file.name}
                             </span>
-                            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-muted">
-                              <span
-                                className={`size-1.5 rounded-full ${meta.dotClass}`}
-                                aria-hidden="true"
-                              />
-                              {meta.label}
-                            </span>
+                            {entry.role === "readme" ||
+                            entry.role === "rulebook" ? (
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                title="Click to switch between Notes (README) and Rulebook"
+                                onClick={() => toggleDocRole(entry)}
+                                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-subtle-border bg-recessed/60 px-1.5 py-0.5 text-[10.5px] text-ink-muted transition-colors hover:border-hairline hover:bg-recessed hover:text-ink disabled:cursor-default disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <span
+                                  className={`size-1.5 rounded-full ${meta.dotClass}`}
+                                  aria-hidden="true"
+                                />
+                                <span>{meta.label}</span>
+                                {!submitting && (
+                                  <ArrowLeftRight
+                                    className="size-2.5 opacity-60"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                            ) : (
+                              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-muted">
+                                <span
+                                  className={`size-1.5 rounded-full ${meta.dotClass}`}
+                                  aria-hidden="true"
+                                />
+                                {meta.label}
+                              </span>
+                            )}
                           </div>
                           <div className="flex shrink-0 items-center gap-2 text-ink-muted tabular-nums">
                             <span>{formatBytes(entry.file.size)}</span>
@@ -662,43 +730,74 @@ export function UploadWorkspaceDialog({
                 </p>
               )}
 
-              {!rulebookFile ? (
-                <div className="pt-0.5">
+              <div className="space-y-2 pt-0.5">
+                <div className="flex flex-wrap items-center gap-4">
+                  {!rulebookFile ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowRulebookPaste((prev) => !prev)}
+                      className="inline-flex cursor-pointer items-center gap-1 text-xs text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {showRulebookPaste ? (
+                        <>
+                          <X className="size-3" aria-hidden="true" />
+                          <span>Hide rulebook editor</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="size-3" aria-hidden="true" />
+                          <span>Paste rulebook text</span>
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <p className="text-[11px] text-ink-muted">
+                      Rulebook attached ({rulebookFile.name}) — switch role or
+                      remove to paste.
+                    </p>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => setShowRulebookPaste((prev) => !prev)}
+                    onClick={() => setShowNotesPaste((prev) => !prev)}
                     className="inline-flex cursor-pointer items-center gap-1 text-xs text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    {showRulebookPaste ? (
+                    {showNotesPaste ? (
                       <>
                         <X className="size-3" aria-hidden="true" />
-                        <span>Hide rulebook editor</span>
+                        <span>Hide notes editor</span>
                       </>
                     ) : (
                       <>
                         <Plus className="size-3" aria-hidden="true" />
-                        <span>Paste rulebook text</span>
+                        <span>Add notes (README)</span>
                       </>
                     )}
                   </button>
-
-                  {showRulebookPaste && (
-                    <Textarea
-                      id={`${baseId}-rb-text`}
-                      value={rulebookText}
-                      onChange={(e) => setRulebookText(e.target.value)}
-                      rows={3}
-                      placeholder="# Business Rules&#10;- Only count Completed orders in net revenue."
-                      className="mt-2 bg-surface font-mono text-xs"
-                    />
-                  )}
                 </div>
-              ) : (
-                <p className="text-[11px] text-ink-muted">
-                  Rulebook attached ({rulebookFile.name}) — remove it to paste
-                  text instead.
-                </p>
-              )}
+
+                {!rulebookFile && showRulebookPaste && (
+                  <Textarea
+                    id={`${baseId}-rb-text`}
+                    value={rulebookText}
+                    onChange={(e) => setRulebookText(e.target.value)}
+                    rows={3}
+                    placeholder="# Business Rules&#10;- Only count Completed orders in net revenue."
+                    className="bg-surface font-mono text-xs"
+                  />
+                )}
+
+                {showNotesPaste && (
+                  <Textarea
+                    id={`${baseId}-notes-text`}
+                    value={notesText}
+                    onChange={(e) => setNotesText(e.target.value)}
+                    rows={3}
+                    placeholder="# Workspace Notes (README.md)&#10;- Describe data export dates, sheet quirks, or store context."
+                    className="bg-surface font-mono text-xs"
+                  />
+                )}
+              </div>
             </div>
 
             {/* Workspace ID */}

@@ -6,7 +6,6 @@ import {
   Database,
   Home,
   Menu,
-  PanelLeftClose,
   PanelLeftOpen,
   Plus,
   RefreshCw,
@@ -26,6 +25,7 @@ import { SettingsDialog } from "@/components/layout/settings-dialog";
 import { SheetProofLogo } from "@/components/layout/sheetproof-logo";
 import { SidebarWorkspaceItem } from "@/components/layout/sidebar-workspace-item";
 import { DeleteWorkspaceDialog } from "@/components/shared/delete-workspace-dialog";
+import { PanelToggleIcon } from "@/components/shared/panel-toggle-icon";
 import { RenameWorkspaceDialog } from "@/components/shared/rename-workspace-dialog";
 import { UploadWorkspaceDialog } from "@/components/shared/upload-workspace-dialog";
 import { Button } from "@/components/ui/button";
@@ -81,7 +81,7 @@ interface WorkspaceShellContextValue {
   deletedConversationEvent: DeletedConversationEvent | null;
   setSidebarHidden: (hidden: boolean) => void;
   toggleSidebar: () => void;
-  openUpload: () => void;
+  openUpload: (initialFiles?: File[]) => void;
   openSettings: () => void;
   requestDelete: (workspaceId: string) => void;
   notifyHistoryCleared: (workspaceId: string) => void;
@@ -222,18 +222,14 @@ function SidebarList({
                       type="button"
                       aria-label="Collapse sidebar"
                       onClick={onToggleCollapse}
-                      className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="group/panel inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                   }
                 >
-                  <PanelLeftClose
-                    className="size-4"
-                    strokeWidth={1.65}
-                    aria-hidden="true"
-                  />
+                  <PanelToggleIcon side="left" open={true} />
                 </TooltipTrigger>
                 <TooltipContent side="right" sideOffset={10}>
-                  Collapse sidebar
+                  Collapse sidebar · ⌘/Ctrl+B
                 </TooltipContent>
               </Tooltip>
             )}
@@ -522,7 +518,7 @@ function SidebarList({
                 render={
                   <div
                     role="img"
-                    aria-label="Luan Dang · Local Demo"
+                    aria-label={`Luan Dang · ${isBrowserMode ? "Browser Wasm" : "Server · Local"}`}
                     className="flex size-7 shrink-0 items-center justify-center rounded-full border border-brand-accent/30 bg-brand-accent/12 text-[10.5px] font-semibold text-brand-accent"
                   >
                     LD
@@ -530,7 +526,7 @@ function SidebarList({
                 }
               />
               <TooltipContent side="right" sideOffset={10}>
-                Luan Dang · Local Demo
+                Luan Dang · {isBrowserMode ? "Browser Wasm" : "Server · Local"}
               </TooltipContent>
             </Tooltip>
           </>
@@ -551,14 +547,16 @@ function SidebarList({
                         Luan Dang
                       </p>
                       <p className="truncate text-[10px] text-ink-muted">
-                        Local Demo
+                        {isBrowserMode ? "Browser Wasm" : "Server · Local"}
                       </p>
                     </div>
                   </div>
                 }
               />
               <TooltipContent side="top" sideOffset={8}>
-                Local display profile (no authentication required)
+                {isBrowserMode
+                  ? "Local browser profile · DuckDB-Wasm (no sign-in required)"
+                  : "Local server profile · FastAPI + DuckDB 2.0"}
               </TooltipContent>
             </Tooltip>
 
@@ -636,6 +634,7 @@ export function WorkspaceShell({
     : null;
 
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [pendingUploadFiles, setPendingUploadFiles] = useState<File[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<WorkspaceSummary | null>(
     null,
@@ -696,6 +695,40 @@ export function WorkspaceShell({
       }
       return next;
     });
+  }, []);
+
+  // Global Cmd/Ctrl+B shortcut to toggle left sidebar (ignored inside editors/dialogs).
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      if (e.key.toLowerCase() !== "b") return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) {
+        if (
+          active.tagName === "INPUT" ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "SELECT" ||
+          active.isContentEditable ||
+          active.closest(".cm-editor")
+        ) {
+          return;
+        }
+      }
+      e.preventDefault();
+      toggleSidebar();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [toggleSidebar]);
+
+  const openUpload = useCallback((initialFiles?: File[]) => {
+    if (initialFiles && initialFiles.length > 0) {
+      setPendingUploadFiles(initialFiles);
+    } else {
+      setPendingUploadFiles([]);
+    }
+    setUploadOpen(true);
   }, []);
 
   const refreshAll = useCallback(async () => {
@@ -846,7 +879,7 @@ export function WorkspaceShell({
     deletedConversationEvent,
     setSidebarHidden,
     toggleSidebar,
-    openUpload: () => setUploadOpen(true),
+    openUpload,
     openSettings: () => setSettingsOpen(true),
     requestDelete: (id) => setDeleteTarget(id),
     notifyHistoryCleared,
@@ -1071,7 +1104,12 @@ export function WorkspaceShell({
 
         <UploadWorkspaceDialog
           open={uploadOpen}
-          onOpenChange={setUploadOpen}
+          onOpenChange={(nextOpen) => {
+            setUploadOpen(nextOpen);
+            if (!nextOpen) setPendingUploadFiles([]);
+          }}
+          initialFiles={pendingUploadFiles}
+          onInitialFilesConsumed={() => setPendingUploadFiles([])}
           llmConfigured={Boolean(health?.llm_configured)}
           onCreated={(ws) => void handleCreated(ws)}
         />

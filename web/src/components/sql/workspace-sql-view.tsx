@@ -7,15 +7,17 @@ import {
   Calendar,
   ChevronRight,
   Loader2,
-  PanelLeftClose,
-  PanelLeftOpen,
   Search,
   Table2,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceTopbar } from "@/components/layout/workspace-topbar";
-import { SqlPlayground } from "@/components/sql/sql-playground";
+import { PanelToggleIcon } from "@/components/shared/panel-toggle-icon";
+import {
+  SqlPlayground,
+  type SqlTemplate,
+} from "@/components/sql/sql-playground";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Tooltip,
@@ -147,6 +149,51 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
     );
   }, [excludedTables, filterLower]);
 
+  const sqlTemplates = useMemo<SqlTemplate[]>(() => {
+    if (!ws) return [];
+    const list: SqlTemplate[] = [];
+    const main = ws.meta.tables ?? [];
+    if (main.length > 0) {
+      const count = Math.min(main.length, 12);
+      const unionCounts = main
+        .slice(0, 12)
+        .map(
+          (t) =>
+            `SELECT '${t.name.replaceAll("'", "''")}' AS table_name, COUNT(*) AS rows FROM ${quoteIdent(t.name)}`,
+        )
+        .join("\nUNION ALL\n");
+      list.push({
+        label: "Table row counts",
+        description: `Count rows across ${count} main ${count === 1 ? "table" : "tables"}`,
+        sql: `${unionCounts}\nORDER BY rows DESC;`,
+      });
+    }
+    const statusTarget = main.find((t) =>
+      (t.columns ?? []).some(([c]) => /tr[ạa]ng\s*th[áa]i|status/i.test(c)),
+    );
+    if (statusTarget) {
+      const statusCol = (statusTarget.columns ?? []).find(([c]) =>
+        /tr[ạa]ng\s*th[áa]i|status/i.test(c),
+      )?.[0];
+      if (statusCol) {
+        list.push({
+          label: "Accent-stripped status breakdown",
+          description: `${statusTarget.name}.${statusCol}`,
+          sql: `SELECT\n  replace(strip_accents(lower(${quoteIdent(statusCol)})), 'đ', 'd') AS normalized_status,\n  COUNT(*) AS rows\nFROM ${quoteIdent(statusTarget.name)}\nGROUP BY 1\nORDER BY 2 DESC;`,
+        });
+      }
+    }
+    const firstExcluded = Object.keys(ws.meta.excluded_tables ?? {})[0];
+    if (firstExcluded) {
+      list.push({
+        label: "Inspect excluded rows",
+        description: firstExcluded,
+        sql: `SELECT *\nFROM ${quoteIdent(firstExcluded)}\nLIMIT 50;`,
+      });
+    }
+    return list;
+  }, [ws]);
+
   const totalRows = useMemo(
     () => (ws?.meta.tables ?? []).reduce((sum, t) => sum + (t.rows ?? 0), 0),
     [ws],
@@ -178,21 +225,9 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
         aria-pressed={mobileSchemaOpen}
         aria-label="Open schema sidebar"
         onClick={() => setMobileSchemaOpen((prev) => !prev)}
-        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-ink-muted transition-colors hover:bg-recessed/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group/panel inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-ink-muted transition-colors hover:bg-recessed/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {mobileSchemaOpen ? (
-          <PanelLeftClose
-            className="size-4"
-            strokeWidth={1.65}
-            aria-hidden="true"
-          />
-        ) : (
-          <PanelLeftOpen
-            className="size-4"
-            strokeWidth={1.65}
-            aria-hidden="true"
-          />
-        )}
+        <PanelToggleIcon side="left" open={mobileSchemaOpen} />
         <span className="hidden sm:inline">Schema</span>
       </button>
     </div>
@@ -220,15 +255,11 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                   aria-label="Collapse schema sidebar"
                   aria-pressed={schemaOpen}
                   onClick={() => setSchemaOpen(false)}
-                  className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group/panel inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               }
             >
-              <PanelLeftClose
-                className="size-4"
-                strokeWidth={1.65}
-                aria-hidden="true"
-              />
+              <PanelToggleIcon side="left" open={true} />
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={8}>
               Collapse schema
@@ -462,15 +493,11 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
                       aria-label="Show schema sidebar"
                       aria-pressed={schemaOpen}
                       onClick={() => setSchemaOpen(true)}
-                      className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="group/panel inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                   }
                 >
-                  <PanelLeftOpen
-                    className="size-4"
-                    strokeWidth={1.65}
-                    aria-hidden="true"
-                  />
+                  <PanelToggleIcon side="left" open={false} />
                 </TooltipTrigger>
                 <TooltipContent side="right" sideOffset={8}>
                   Show schema
@@ -501,6 +528,7 @@ export function WorkspaceSqlView({ workspaceId }: { workspaceId: string }) {
               sqlValue={sql}
               onSqlChange={setSql}
               schema={sqlSchema}
+              templates={sqlTemplates}
               insertRequest={insertRequest}
               editorMinHeight="220px"
               fullWidthLayout

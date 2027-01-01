@@ -82,10 +82,18 @@ test.describe("Browser Wasm Local-First Engine", () => {
     });
     expect(opfsDbSize).toBeGreaterThan(0);
 
-    // 3. Navigate to SQL Playground
-    await page.goto("/workspaces/demo_retail/sql");
+    // 3. Click "Inspect SQL" on STATUS_FINGERPRINTS and confirm handoff to SQL Playground
+    const statusTrapArticle = page
+      .locator("article")
+      .filter({ hasText: "STATUS_FINGERPRINTS" })
+      .first();
+    await statusTrapArticle
+      .getByRole("button", { name: /Inspect SQL/i })
+      .click();
+    await page.waitForURL("**/workspaces/demo_retail/sql**");
     const editor = page.locator(".cm-content");
     await expect(editor).toBeVisible();
+    await expect(editor).toContainText("GROUP BY 1");
 
     const runBtn = page.getByRole("button", { name: /Run/i });
     const replaceEditorSql = async (sql: string) => {
@@ -128,5 +136,51 @@ test.describe("Browser Wasm Local-First Engine", () => {
       pageErrors,
       `Unexpected page errors: ${pageErrors.join(" | ")}`,
     ).toEqual([]);
+  });
+
+  test("synchronizes theme preference immediately between Scene 2 toggle and Scene 1 Settings", async ({
+    page,
+  }) => {
+    await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/css",
+        body: "",
+      }),
+    );
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem("sheetproof:engine-mode", "browser");
+    });
+
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: /See how SheetProof verifies/i })
+      .click();
+
+    const scene2DarkBtn = page.getByRole("button", {
+      name: /Switch to dark mode/i,
+    });
+    await expect(scene2DarkBtn).toBeVisible();
+    await scene2DarkBtn.click();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+
+    await page.getByRole("button", { name: /Back to Q&A/i }).click();
+    await page.getByRole("button", { name: /^Settings$/i }).click();
+    await expect(page.getByRole("button", { name: /^Dark$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Reverse round-trip: Settings -> Light -> Scene 2 button says "Switch to dark mode"
+    await page.getByRole("button", { name: /^Light$/i }).click();
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: /See how SheetProof verifies/i })
+      .click();
+    await expect(
+      page.getByRole("button", { name: /Switch to dark mode/i }),
+    ).toBeVisible();
   });
 });

@@ -13,8 +13,6 @@ import {
   FileCode2,
   Loader2,
   MessageSquareText,
-  PanelRightClose,
-  PanelRightOpen,
   Plus,
   Scale,
   Square,
@@ -42,6 +40,7 @@ import {
 import { ProofInspector } from "@/components/ask/proof-inspector";
 import { useWorkspaceShell } from "@/components/layout/workspace-shell";
 import { WorkspaceTopbar } from "@/components/layout/workspace-topbar";
+import { PanelToggleIcon } from "@/components/shared/panel-toggle-icon";
 import { ResponseStatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -1266,7 +1265,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
               aria-pressed={proofPaneOpen}
               aria-label={proofPaneOpen ? "Hide Proof Pane" : "Show Proof Pane"}
               onClick={() => setProofPaneOpen((prev) => !prev)}
-              className={`hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`group/panel hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 proofPaneOpen
                   ? "bg-recessed text-ink"
                   : "text-ink-muted hover:bg-recessed/70 hover:text-ink"
@@ -1274,19 +1273,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
             />
           }
         >
-          {proofPaneOpen ? (
-            <PanelRightClose
-              className="size-4"
-              strokeWidth={1.65}
-              aria-hidden="true"
-            />
-          ) : (
-            <PanelRightOpen
-              className="size-4"
-              strokeWidth={1.65}
-              aria-hidden="true"
-            />
-          )}
+          <PanelToggleIcon side="right" open={proofPaneOpen} />
         </TooltipTrigger>
         <TooltipContent side="bottom">
           {proofPaneOpen ? "Hide proof pane" : "Show proof pane"}
@@ -1552,7 +1539,7 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                       <button
                         type="button"
                         aria-label="New workspace"
-                        onClick={openUpload}
+                        onClick={() => openUpload()}
                         className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                     }
@@ -1775,7 +1762,10 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
       )}
 
       <p className="mt-1.5 text-center text-[11px] text-ink-subtle">
-        Read-only DuckDB 2.0 · Every answer backed by SQL proof.
+        {adapter.mode === "browser"
+          ? "Read-only DuckDB-Wasm"
+          : "Read-only DuckDB 2.0"}{" "}
+        · Every answer backed by SQL proof.
       </p>
     </motion.div>
   );

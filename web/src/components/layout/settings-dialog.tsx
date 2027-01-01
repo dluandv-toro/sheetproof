@@ -154,7 +154,7 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md border-hairline bg-surface p-0 sm:max-w-md dark:ring-1 dark:ring-white/6">
+      <DialogContent className="max-w-md border-hairline p-0 sm:max-w-md dark:ring-1 dark:ring-white/6">
         <DialogHeader className="border-b border-subtle-border px-5 py-3.5">
           <DialogTitle className="font-serif text-lg font-normal tracking-[-0.015em] text-ink">
             Settings
@@ -350,7 +350,7 @@ export function SettingsDialog({
                 <button
                   type="button"
                   onClick={handleSaveByok}
-                  className="h-8 shrink-0 cursor-pointer rounded-md bg-verified px-3 text-xs font-medium text-verified-fg transition-colors hover:bg-verified/90"
+                  className="h-8 shrink-0 cursor-pointer rounded-md bg-cta px-3 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90"
                 >
                   {savedToast ? "Saved" : "Save"}
                 </button>

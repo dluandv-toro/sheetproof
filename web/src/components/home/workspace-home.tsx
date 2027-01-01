@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowDown,
+  ArrowRight,
   BarChart3,
   CornerDownLeft,
   Database,
@@ -13,9 +14,11 @@ import {
   ShoppingBag,
   Sparkles,
   TrendingUp,
+  Upload,
 } from "lucide-react";
 import { motion } from "motion/react";
 import {
+  type DragEvent,
   type FormEvent,
   type KeyboardEvent,
   type TouchEvent,
@@ -179,6 +182,7 @@ export function WorkspaceHome() {
   const [dictateError, setDictateError] = useState<string | null>(null);
   const [mode, setMode] = useState<InferenceMode>("fast");
   const [selectedWs, setSelectedWs] = useState("");
+  const [isComposerDragging, setIsComposerDragging] = useState(false);
 
   useEffect(() => {
     if (!userChangedModeRef.current) {
@@ -521,6 +525,24 @@ export function WorkspaceHome() {
     navigateToAsk(question);
   }
 
+  function handleComposerDragOver(e: DragEvent<HTMLFormElement>) {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    setIsComposerDragging(true);
+  }
+
+  function handleComposerDragLeave(e: DragEvent<HTMLFormElement>) {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsComposerDragging(false);
+  }
+
+  function handleComposerDrop(e: DragEvent<HTMLFormElement>) {
+    if (!e.dataTransfer.files?.length) return;
+    e.preventDefault();
+    setIsComposerDragging(false);
+    openUpload(Array.from(e.dataTransfer.files));
+  }
+
   const introOpen = activeScene === "intro";
 
   return (
@@ -570,7 +592,14 @@ export function WorkspaceHome() {
               <motion.form
                 variants={fadeUpItem}
                 onSubmit={handleFormSubmit}
-                className="rounded-2xl border border-hairline bg-surface shadow-(--shadow-composer) transition-colors focus-within:border-ink/25"
+                onDragOver={handleComposerDragOver}
+                onDragLeave={handleComposerDragLeave}
+                onDrop={handleComposerDrop}
+                className={`rounded-2xl border bg-surface shadow-(--shadow-composer) transition-colors focus-within:border-ink/25 ${
+                  isComposerDragging
+                    ? "border-brand-accent/70 bg-warm-tint/35"
+                    : "border-hairline"
+                }`}
               >
                 <label htmlFor="home-ask-input" className="sr-only">
                   Ask a question
@@ -607,7 +636,7 @@ export function WorkspaceHome() {
                               <button
                                 type="button"
                                 aria-label="New workspace"
-                                onClick={openUpload}
+                                onClick={() => openUpload()}
                                 className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-subtle-border text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               />
                             }
@@ -696,7 +725,7 @@ export function WorkspaceHome() {
                         <button
                           type="submit"
                           aria-label="Send question"
-                          disabled={workspaces.length > 0 && !question.trim()}
+                          disabled={workspaces.length === 0 || !question.trim()}
                           className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-cta text-cta-fg transition-colors hover:bg-cta/90 disabled:cursor-not-allowed disabled:bg-recessed disabled:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <CornerDownLeft
@@ -720,86 +749,150 @@ export function WorkspaceHome() {
                 </p>
               )}
 
-              {/* 4 compact schema-grounded suggestion cards */}
+              {/* Starter cards (empty state) or 4 compact schema-grounded suggestion cards */}
               <motion.div variants={fadeUpItem} className="min-h-28 space-y-3">
                 {!loadingWorkspaces && workspaces.length === 0 ? (
-                  <div className="rounded-2xl border border-brand-accent-border/65 bg-warm-tint p-5 text-center sm:p-6">
-                    <p className="text-xs font-medium text-brand-accent">
-                      {adapter.mode === "browser"
-                        ? "Instant local sandbox"
-                        : "Get started"}
-                    </p>
-                    <p className="mt-1 text-sm text-ink">
-                      {adapter.mode === "browser"
-                        ? "Explore a pre-built retail ledger in DuckDB-Wasm — zero uploads or server required."
-                        : "Upload your Excel or CSV sales ledger to run deterministic data-trap audits."}
-                    </p>
-                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-                      {adapter.mode === "browser" && (
+                  adapter.mode === "browser" ? (
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <button
                           type="button"
                           disabled={loadingDemo}
                           onClick={() => void handleLoadDemo()}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-cta px-5 py-2 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="group flex min-h-24 cursor-pointer flex-col justify-between gap-3 rounded-xl border border-hairline bg-surface p-4 text-left shadow-(--shadow-card) transition-colors hover:border-border-strong hover:bg-surface-subtle disabled:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          {loadingDemo ? (
-                            <Loader2
-                              className="size-3.5 animate-spin"
+                          <div className="flex w-full items-center justify-between">
+                            <span className="inline-flex size-7 items-center justify-center rounded-lg bg-verified-bg text-verified">
+                              {loadingDemo ? (
+                                <Loader2
+                                  className="size-3.5 animate-spin"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Sparkles
+                                  className="size-3.5"
+                                  strokeWidth={1.8}
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </span>
+                            <ArrowRight
+                              className="size-3.5 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
+                              strokeWidth={1.75}
                               aria-hidden="true"
                             />
-                          ) : (
-                            <Sparkles className="size-3.5" aria-hidden="true" />
+                          </div>
+                          <div className="space-y-0.5">
+                            <p className="text-xs font-medium text-ink">
+                              {loadingDemo
+                                ? "Loading demo ledger…"
+                                : "Load Demo Retail Ledger"}
+                            </p>
+                            <p className="text-[11px] leading-snug text-ink-muted">
+                              3,370 rows · 4 built-in data traps · DuckDB-Wasm
+                            </p>
+                          </div>
+                          {loadingDemo && (
+                            <output
+                              aria-live="polite"
+                              className="block w-full space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[10.5px] leading-none">
+                                <span className="truncate text-ink-muted">
+                                  {
+                                    DUCKDB_DEMO_STAGE_LABELS[
+                                      demoStage ?? "engine"
+                                    ]
+                                  }
+                                </span>
+                                <span className="shrink-0 font-mono text-ink-muted tabular-nums">
+                                  {Math.floor(demoElapsedSec / 60)}:
+                                  {String(demoElapsedSec % 60).padStart(2, "0")}
+                                </span>
+                              </div>
+                              <div className="h-0.5 w-full overflow-hidden rounded-full bg-hairline/70">
+                                <progress
+                                  aria-label={
+                                    DUCKDB_DEMO_STAGE_LABELS[
+                                      demoStage ?? "engine"
+                                    ]
+                                  }
+                                  className="sp-upload-progress sp-upload-progress-indeterminate block w-full"
+                                />
+                              </div>
+                            </output>
                           )}
-                          {loadingDemo
-                            ? "Loading demo ledger…"
-                            : "Load Demo Retail Ledger"}
                         </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openUpload()}
+                          className="group flex min-h-24 cursor-pointer flex-col justify-between gap-3 rounded-xl border border-hairline bg-surface p-4 text-left shadow-(--shadow-card) transition-colors hover:border-border-strong hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <div className="flex w-full items-center justify-between">
+                            <span className="inline-flex size-7 items-center justify-center rounded-lg bg-recessed text-ink-muted">
+                              <Upload
+                                className="size-3.5"
+                                strokeWidth={1.8}
+                                aria-hidden="true"
+                              />
+                            </span>
+                            <ArrowRight
+                              className="size-3.5 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                          </div>
+                          <div className="space-y-0.5">
+                            <p className="text-xs font-medium text-ink">
+                              Upload your spreadsheets
+                            </p>
+                            <p className="text-[11px] leading-snug text-ink-muted">
+                              .xlsx, .csv, .parquet, rulebook.md &amp; README.md
+                            </p>
+                          </div>
+                        </button>
+                      </div>
+
+                      {demoError && (
+                        <p
+                          role="alert"
+                          className="text-center text-xs text-danger"
+                        >
+                          {demoError}
+                        </p>
                       )}
-                      <button
-                        type="button"
-                        onClick={openUpload}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                          adapter.mode === "browser"
-                            ? "border border-hairline bg-surface text-ink hover:border-border-strong hover:bg-surface-subtle"
-                            : "bg-cta text-cta-fg hover:bg-cta/90"
-                        }`}
-                      >
-                        <Plus className="size-3.5" aria-hidden="true" />
-                        {adapter.mode === "browser"
-                          ? "Upload .xlsx / .csv"
-                          : "Upload your first Excel/CSV"}
-                      </button>
                     </div>
-                    {loadingDemo && (
-                      <output
-                        aria-live="polite"
-                        className="mx-auto mt-3 block w-full max-w-sm space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-3 text-[11px] leading-none">
-                          <span className="truncate text-ink-muted">
-                            {DUCKDB_DEMO_STAGE_LABELS[demoStage ?? "engine"]}
-                          </span>
-                          <span className="shrink-0 font-mono text-ink-muted tabular-nums">
-                            {Math.floor(demoElapsedSec / 60)}:
-                            {String(demoElapsedSec % 60).padStart(2, "0")}
-                          </span>
-                        </div>
-                        <div className="h-0.5 w-full overflow-hidden rounded-full bg-hairline/70">
-                          <progress
-                            aria-label={
-                              DUCKDB_DEMO_STAGE_LABELS[demoStage ?? "engine"]
-                            }
-                            className="sp-upload-progress sp-upload-progress-indeterminate block w-full"
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => openUpload()}
+                      className="group mx-auto flex w-full max-w-md cursor-pointer items-center justify-between gap-3 rounded-xl border border-hairline bg-surface p-4 text-left shadow-(--shadow-card) transition-colors hover:border-border-strong hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-recessed text-ink-muted">
+                          <Upload
+                            className="size-4"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
                           />
+                        </span>
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-xs font-medium text-ink">
+                            Upload your first workspace
+                          </p>
+                          <p className="truncate text-[11px] text-ink-muted">
+                            .xlsx, .csv, .sqlite, rulebook.md &amp; README.md
+                          </p>
                         </div>
-                      </output>
-                    )}
-                    {demoError && (
-                      <p role="alert" className="mt-2 text-xs text-danger">
-                        {demoError}
-                      </p>
-                    )}
-                  </div>
+                      </div>
+                      <ArrowRight
+                        className="size-3.5 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  )
                 ) : loadingCards && cards.length === 0 ? (
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {["s1", "s2", "s3", "s4"].map((id) => (
