@@ -74,28 +74,11 @@ function ColumnKindIcon({ dtype }: { dtype: string }) {
   );
 }
 
-/** Restrained monochrome type indicator: quiet semantic dot + mono dtype (zero colorful pill soup). */
+/** Clean monochrome SQL type label (no dots that clash with severity semantics). */
 function DtypeIndicator({ dtype }: { dtype: string }) {
-  const upper = dtype.toUpperCase();
-  let dotClass = "bg-ink-subtle/70";
-  if (
-    /DOUBLE|FLOAT|DECIMAL|NUMERIC|INT|BIGINT|HUGEINT|SMALLINT|TINYINT/.test(
-      upper,
-    )
-  ) {
-    dotClass = "bg-warning/80";
-  } else if (/TIMESTAMP|DATE|TIME|INTERVAL/.test(upper)) {
-    dotClass = "bg-brand-accent/80";
-  } else if (/VARCHAR|CHAR|TEXT|STRING|BOOL/.test(upper)) {
-    dotClass = "bg-verified/80";
-  }
   return (
-    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-muted whitespace-nowrap">
-      <span
-        className={`size-1.5 shrink-0 rounded-full ${dotClass}`}
-        aria-hidden="true"
-      />
-      <span>{dtype}</span>
+    <span className="font-mono text-[11px] text-ink-muted whitespace-nowrap">
+      {dtype}
     </span>
   );
 }
@@ -193,33 +176,17 @@ function ColumnRowsTable({
                     )}
                   </div>
                 </td>
-                <td className="max-w-md border-b border-subtle-border px-4 py-2.5 text-[11px] text-ink-muted">
-                  {Array.isArray(samples) && samples.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-1">
-                      {(() => {
-                        const seen = new Map<string, number>();
-                        return samples.slice(0, 4).map((val) => {
-                          const text = String(val);
-                          const count = (seen.get(text) ?? 0) + 1;
-                          seen.set(text, count);
-                          const chipKey =
-                            count === 1
-                              ? `${colName}:${text}`
-                              : `${colName}:${text}#${count}`;
-                          return (
-                            <span
-                              key={chipKey}
-                              className="max-w-52 truncate rounded bg-recessed/65 px-1.5 py-0.5 font-mono text-[10.5px] text-ink-muted"
-                            >
-                              {text}
-                            </span>
-                          );
-                        });
-                      })()}
-                    </div>
-                  ) : (
-                    "—"
-                  )}
+                <td
+                  title={
+                    Array.isArray(samples) && samples.length > 0
+                      ? samples.slice(0, 4).map(String).join(" · ")
+                      : undefined
+                  }
+                  className="max-w-sm truncate border-b border-subtle-border px-4 py-2.5 font-mono text-[11px] text-ink-muted"
+                >
+                  {Array.isArray(samples) && samples.length > 0
+                    ? samples.slice(0, 4).map(String).join(" · ")
+                    : "—"}
                 </td>
               </tr>
             );
@@ -352,7 +319,7 @@ export function SchemaTablesPanel({
                       `SELECT *\nFROM ${quoteSqlIdent(tbl.name)}\nLIMIT 20;`,
                     )
                   }
-                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-hairline bg-surface-subtle px-3 text-xs font-medium text-brand-accent whitespace-nowrap transition-colors hover:border-brand-accent-border hover:bg-warm-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-2 py-1 text-xs font-medium text-brand-accent whitespace-nowrap transition-colors hover:bg-warm-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span>Query table</span>
                   <ArrowUpRight className="size-3" aria-hidden="true" />

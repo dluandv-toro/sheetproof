@@ -39,9 +39,68 @@ export function createHeadingIdFactory(): (text: string) => string {
   };
 }
 
+export interface MdastNode {
+  type: string;
+  depth?: number;
+  value?: string;
+  children?: MdastNode[];
+  data?: {
+    hProperties?: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+}
+
+export function extractMdastText(node: MdastNode | null | undefined): string {
+  if (!node) return "";
+  if (
+    (node.type === "text" || node.type === "inlineCode") &&
+    typeof node.value === "string"
+  ) {
+    return node.value;
+  }
+  if (Array.isArray(node.children)) {
+    return node.children.map(extractMdastText).join("");
+  }
+  return "";
+}
+
+/**
+ * Remark plugin that assigns deterministic `hProperties.id` values to `h2`/`h3`
+ * headings once per AST parse (immune to React StrictMode double-renders).
+ */
+export function remarkHeadingIds() {
+  return (tree: MdastNode) => {
+    const nextId = createHeadingIdFactory();
+    const visit = (node: MdastNode | null | undefined) => {
+      if (!node) return;
+      if (node.type === "heading" && (node.depth === 2 || node.depth === 3)) {
+        const text = extractMdastText(node).replace(/\s+/g, " ").trim();
+        if (text) {
+          const id = nextId(text);
+          const existingData = node.data ?? {};
+          const existingHProps = existingData.hProperties ?? {};
+          node.data = {
+            ...existingData,
+            hProperties: {
+              ...existingHProps,
+              id,
+            },
+          };
+        }
+      }
+      if (Array.isArray(node.children)) {
+        for (const child of node.children) {
+          visit(child);
+        }
+      }
+    };
+    visit(tree);
+  };
+}
+
 /**
  * Extracts `##` and `###` headings outside fenced code blocks (` ``` ` / `~~~`)
- * using the exact same ID factory as `MarkdownDocument`.
+ * using the exact same ID factory as `remarkHeadingIds()`.
  */
 export function extractMarkdownHeadings(markdown: string): MarkdownHeading[] {
   const headings: MarkdownHeading[] = [];

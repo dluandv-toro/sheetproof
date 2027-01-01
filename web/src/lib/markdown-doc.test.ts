@@ -4,6 +4,8 @@ import {
   createHeadingIdFactory,
   extractMarkdownHeadings,
   isSafeMarkdownHref,
+  type MdastNode,
+  remarkHeadingIds,
   slugifyHeading,
   stripInlineMarkdown,
 } from "./markdown-doc.ts";
@@ -52,6 +54,70 @@ describe("markdown-doc helpers", () => {
       { id: "tong-quan", text: "Tổng quan", level: 2 },
       { id: "tong-quan-2", text: "Tổng quan", level: 2 },
     ]);
+  });
+
+  it("remarkHeadingIds assigns exact same IDs as extractMarkdownHeadings", () => {
+    const md = [
+      "# Title ignored",
+      "## **Tổng quan** (`VND`)",
+      "### Chi tiết đổi trả",
+      "## Tổng quan",
+      "## Tổng quan",
+    ].join("\n");
+
+    const tree: MdastNode = {
+      type: "root",
+      children: [
+        {
+          type: "heading",
+          depth: 1,
+          children: [{ type: "text", value: "Title ignored" }],
+        },
+        {
+          type: "heading",
+          depth: 2,
+          children: [
+            {
+              type: "strong",
+              children: [{ type: "text", value: "Tổng quan" }],
+            },
+            { type: "text", value: " (" },
+            { type: "inlineCode", value: "VND" },
+            { type: "text", value: ")" },
+          ],
+        },
+        {
+          type: "heading",
+          depth: 3,
+          children: [{ type: "text", value: "Chi tiết đổi trả" }],
+        },
+        {
+          type: "heading",
+          depth: 2,
+          children: [{ type: "text", value: "Tổng quan" }],
+        },
+        {
+          type: "heading",
+          depth: 2,
+          children: [{ type: "text", value: "Tổng quan" }],
+        },
+      ],
+    };
+
+    remarkHeadingIds()(tree);
+
+    const assigned = (tree.children ?? [])
+      .filter(
+        (node) =>
+          node.type === "heading" && (node.depth === 2 || node.depth === 3),
+      )
+      .map((node) => node.data?.hProperties?.id);
+
+    assert.equal(tree.children?.[0]?.data?.hProperties?.id, undefined);
+    assert.deepEqual(
+      assigned,
+      extractMarkdownHeadings(md).map((h) => h.id),
+    );
   });
 
   it("allows only https/http markdown links", () => {

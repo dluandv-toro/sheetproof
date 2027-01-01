@@ -1,15 +1,22 @@
 "use client";
 
 import { Check, Code2, Copy, FileText, Lock } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import {
+  memo,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { Button } from "@/components/ui/button";
 import {
-  createHeadingIdFactory,
   extractMarkdownHeadings,
   isSafeMarkdownHref,
+  remarkHeadingIds,
 } from "@/lib/markdown-doc";
 
 function extractNodeText(node: ReactNode): string {
@@ -68,126 +75,118 @@ function CodeBlockWithCopy({ children }: { children: ReactNode }) {
   );
 }
 
-export function MarkdownDocument({ content }: { content: string }) {
-  const nextHeadingId = createHeadingIdFactory();
+const REMARK_PLUGINS = [remarkGfm, remarkHeadingIds];
 
+const MARKDOWN_COMPONENTS: Components = {
+  h1: ({ children }) => (
+    <h1 className="mb-4 border-b border-subtle-border pb-2.5 font-serif text-2xl font-medium tracking-[-0.015em] text-ink">
+      {children}
+    </h1>
+  ),
+  h2: ({ id, children }) => (
+    <h2
+      id={id}
+      className="mt-7 mb-2.5 scroll-mt-20 border-b border-subtle-border/60 pb-1.5 font-serif text-[1.2rem] font-medium tracking-[-0.01em] text-ink first:mt-0"
+    >
+      {children}
+    </h2>
+  ),
+  h3: ({ id, children }) => (
+    <h3
+      id={id}
+      className="mt-5 mb-1.5 scroll-mt-20 font-serif text-[1.02rem] font-medium text-ink"
+    >
+      {children}
+    </h3>
+  ),
+  p: ({ children }) => (
+    <p className="mb-3.5 text-[14px] leading-[1.7] text-ink/95">{children}</p>
+  ),
+  ul: ({ children }) => (
+    <ul className="mb-3.5 list-disc space-y-1.5 pl-5 text-[14px] leading-[1.68] text-ink/95">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="mb-3.5 list-decimal space-y-1.5 pl-5 text-[14px] leading-[1.68] text-ink/95">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => <li className="pl-0.5">{children}</li>,
+  blockquote: ({ children }) => (
+    <blockquote className="my-4 rounded-r-md border-l-2 border-brand-accent bg-warm-tint/55 px-4 py-2.5 text-sm leading-relaxed text-ink [&>p:last-child]:mb-0">
+      {children}
+    </blockquote>
+  ),
+  hr: () => <hr className="my-6 border-subtle-border" />,
+  a: ({ href, children }) => {
+    if (!isSafeMarkdownHref(href)) {
+      return <span>{children}</span>;
+    }
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-brand-accent underline decoration-brand-accent/40 underline-offset-2 transition-colors hover:decoration-brand-accent"
+      >
+        {children}
+      </a>
+    );
+  },
+  pre: ({ children }) => <CodeBlockWithCopy>{children}</CodeBlockWithCopy>,
+  code: ({ children }) => (
+    <code className="rounded-sm border border-subtle-border bg-code px-1.5 py-0.5 font-mono text-[12.5px] text-ink">
+      {children}
+    </code>
+  ),
+  table: ({ children }) => (
+    <section
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for markdown tables
+      tabIndex={0}
+      aria-label="Markdown table"
+      className="my-4 overflow-x-auto rounded-md border border-hairline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <table className="w-full border-collapse text-sm">{children}</table>
+    </section>
+  ),
+  thead: ({ children }) => (
+    <thead className="bg-surface-subtle">{children}</thead>
+  ),
+  tbody: ({ children }) => (
+    <tbody className="divide-y divide-subtle-border">{children}</tbody>
+  ),
+  tr: ({ children }) => (
+    <tr className="transition-colors hover:bg-recessed/25">{children}</tr>
+  ),
+  th: ({ children }) => (
+    <th className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
+      {children}
+    </th>
+  ),
+  td: ({ children }) => (
+    <td className="px-3 py-2 text-xs leading-relaxed text-ink/90 tabular-nums">
+      {children}
+    </td>
+  ),
+};
+
+export const MarkdownDocument = memo(function MarkdownDocument({
+  content,
+}: {
+  content: string;
+}) {
   return (
     <div className="mx-auto w-full max-w-[68ch] text-ink">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          h1: ({ children }) => (
-            <h1 className="mb-4 border-b border-subtle-border pb-2.5 font-serif text-2xl font-medium tracking-[-0.015em] text-ink">
-              {children}
-            </h1>
-          ),
-          h2: ({ children }) => {
-            const id = nextHeadingId(extractNodeText(children));
-            return (
-              <h2
-                id={id}
-                className="mt-7 mb-2.5 scroll-mt-20 border-b border-subtle-border/60 pb-1.5 font-serif text-[1.2rem] font-medium tracking-[-0.01em] text-ink first:mt-0"
-              >
-                {children}
-              </h2>
-            );
-          },
-          h3: ({ children }) => {
-            const id = nextHeadingId(extractNodeText(children));
-            return (
-              <h3
-                id={id}
-                className="mt-5 mb-1.5 scroll-mt-20 font-serif text-[1.02rem] font-medium text-ink"
-              >
-                {children}
-              </h3>
-            );
-          },
-          p: ({ children }) => (
-            <p className="mb-3.5 text-[14px] leading-[1.7] text-ink/95">
-              {children}
-            </p>
-          ),
-          ul: ({ children }) => (
-            <ul className="mb-3.5 list-disc space-y-1.5 pl-5 text-[14px] leading-[1.68] text-ink/95">
-              {children}
-            </ul>
-          ),
-          ol: ({ children }) => (
-            <ol className="mb-3.5 list-decimal space-y-1.5 pl-5 text-[14px] leading-[1.68] text-ink/95">
-              {children}
-            </ol>
-          ),
-          li: ({ children }) => <li className="pl-0.5">{children}</li>,
-          blockquote: ({ children }) => (
-            <blockquote className="my-4 rounded-r-md border-l-2 border-brand-accent bg-warm-tint/55 px-4 py-2.5 text-sm leading-relaxed text-ink [&>p:last-child]:mb-0">
-              {children}
-            </blockquote>
-          ),
-          hr: () => <hr className="my-6 border-subtle-border" />,
-          a: ({ href, children }) => {
-            if (!isSafeMarkdownHref(href)) {
-              return <span>{children}</span>;
-            }
-            return (
-              <a
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-brand-accent underline decoration-brand-accent/40 underline-offset-2 transition-colors hover:decoration-brand-accent"
-              >
-                {children}
-              </a>
-            );
-          },
-          pre: ({ children }) => (
-            <CodeBlockWithCopy>{children}</CodeBlockWithCopy>
-          ),
-          code: ({ children }) => (
-            <code className="rounded-sm border border-subtle-border bg-code px-1.5 py-0.5 font-mono text-[12.5px] text-ink">
-              {children}
-            </code>
-          ),
-          table: ({ children }) => (
-            <section
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling region for markdown tables
-              tabIndex={0}
-              aria-label="Markdown table"
-              className="my-4 overflow-x-auto rounded-md border border-hairline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <table className="w-full border-collapse text-sm">
-                {children}
-              </table>
-            </section>
-          ),
-          thead: ({ children }) => (
-            <thead className="bg-surface-subtle">{children}</thead>
-          ),
-          tbody: ({ children }) => (
-            <tbody className="divide-y divide-subtle-border">{children}</tbody>
-          ),
-          tr: ({ children }) => (
-            <tr className="transition-colors hover:bg-recessed/25">
-              {children}
-            </tr>
-          ),
-          th: ({ children }) => (
-            <th className="border-b border-subtle-border px-3 py-2 text-left text-[11px] font-medium tracking-wider text-ink-muted uppercase whitespace-nowrap">
-              {children}
-            </th>
-          ),
-          td: ({ children }) => (
-            <td className="px-3 py-2 text-xs leading-relaxed text-ink/90 tabular-nums">
-              {children}
-            </td>
-          ),
-        }}
+        remarkPlugins={REMARK_PLUGINS}
+        components={MARKDOWN_COMPONENTS}
       >
         {content}
       </ReactMarkdown>
     </div>
   );
-}
+});
 
 export function RulebookViewer({
   rulebook,
@@ -208,6 +207,7 @@ export function RulebookViewer({
   const [copied, setCopied] = useState(false);
   const [copiedHash, setCopiedHash] = useState(false);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+  const clickLockUntilRef = useRef(0);
 
   const effectiveDoc: "rulebook" | "readme" =
     (activeDoc === "readme" && hasReadme) || !hasRulebook
@@ -231,6 +231,7 @@ export function RulebookViewer({
 
     const observer = new IntersectionObserver(
       (entries) => {
+        if (performance.now() < clickLockUntilRef.current) return;
         const visible = entries
           .filter((entry) => entry.isIntersecting)
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
@@ -280,6 +281,7 @@ export function RulebookViewer({
     id: string,
   ) {
     event.preventDefault();
+    clickLockUntilRef.current = performance.now() + 650;
     setActiveHeadingId(id);
     const el = document.getElementById(id);
     if (!el) return;
@@ -315,8 +317,8 @@ export function RulebookViewer({
 
   return (
     <div className="space-y-3">
-      {/* Unified rounded-2xl toolbar matching Data Traps & Schema */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-hairline bg-surface px-3.5 py-2.5 text-xs shadow-(--shadow-card)">
+      {/* Unboxed flat toolbar matching Data Traps & Schema */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           {hasRulebook && hasReadme && (
             <SegmentedControl<"rulebook" | "readme">
@@ -445,7 +447,7 @@ export function RulebookViewer({
       {viewMode === "formatted" ? (
         showToc ? (
           <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start lg:gap-8">
-            <article className="min-w-0 rounded-2xl border border-hairline bg-surface px-6 py-7 shadow-(--shadow-card) sm:px-10">
+            <article className="min-w-0 rounded-xl border border-hairline bg-surface px-6 py-7 sm:px-10">
               <MarkdownDocument content={activeContent} />
             </article>
 
@@ -463,6 +465,7 @@ export function RulebookViewer({
                     <li key={h.id}>
                       <a
                         href={`#${h.id}`}
+                        aria-current={isActive ? "location" : undefined}
                         onClick={(e) => handleTocClick(e, h.id)}
                         className={`-ml-px block border-l py-1 pr-1 leading-snug transition-colors ${
                           h.level === 3
@@ -483,12 +486,12 @@ export function RulebookViewer({
             </nav>
           </div>
         ) : (
-          <article className="w-full rounded-2xl border border-hairline bg-surface px-6 py-7 shadow-(--shadow-card) sm:px-10">
+          <article className="w-full rounded-xl border border-hairline bg-surface px-6 py-7 sm:px-10">
             <MarkdownDocument content={activeContent} />
           </article>
         )
       ) : (
-        <pre className="overflow-x-auto whitespace-pre-wrap rounded-2xl border border-hairline bg-surface p-5 font-mono text-xs leading-relaxed text-ink shadow-(--shadow-card)">
+        <pre className="overflow-x-auto whitespace-pre-wrap rounded-xl border border-hairline bg-surface p-5 font-mono text-xs leading-relaxed text-ink">
           {activeContent}
         </pre>
       )}

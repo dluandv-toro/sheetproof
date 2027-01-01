@@ -281,7 +281,7 @@ export function WorkspaceAuditView({ workspaceId }: { workspaceId: string }) {
                 <dd className="flex flex-wrap items-baseline gap-x-1.5 font-sans text-xl font-semibold tracking-tight text-ink tabular-nums">
                   <span>{formatNumber(ws.traps.length)}</span>
                   {stats.highCount > 0 && (
-                    <span className="rounded-full bg-danger-bg px-2 py-0.5 font-sans text-[11px] font-medium text-danger">
+                    <span className="font-sans text-xs font-medium text-danger">
                       {formatNumber(stats.highCount)} high
                     </span>
                   )}

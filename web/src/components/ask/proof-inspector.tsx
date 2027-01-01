@@ -576,8 +576,8 @@ export function ProofInspector({
             </div>
           ) : (
             <>
-              {/* Compact Proof Summary Strip */}
-              <div className="space-y-2 rounded-xl border border-hairline bg-surface px-4 py-3">
+              {/* Flat Proof Summary Header — keeps SQL & Evidence as the only 2 bordered cards */}
+              <div className="space-y-1.5 border-b border-subtle-border pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                     <ResponseStatusBadge status={selectedResponse.status} />

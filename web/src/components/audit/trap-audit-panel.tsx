@@ -3,6 +3,7 @@
 import { ArrowUpRight, CheckCircle2, ChevronDown, Search } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useMemo, useState } from "react";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import { StatusClassificationBadge } from "@/components/shared/status-badge";
 import { formatCellValue, formatDateSpan, formatNumber } from "@/lib/format";
 import { EDITORIAL_EASE } from "@/lib/motion";
@@ -391,17 +392,11 @@ function TrapRow({
     !isExcluded && trap.severity === "high",
   );
 
-  const severityDot = GROUP_META[trap.severity]?.dotClass ?? "bg-info";
-
   return (
     <article className="bg-surface">
       <div className="px-4 py-3 transition-colors hover:bg-recessed/20">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span
-              className={`size-1.5 shrink-0 rounded-full ${severityDot}`}
-              aria-hidden="true"
-            />
             <h3 className="text-sm font-medium text-ink">{copy.title}</h3>
             {trap.table && (
               <span className="truncate font-mono text-[11px] text-ink-muted">
@@ -431,11 +426,11 @@ function TrapRow({
           </div>
         </div>
 
-        <p className="mt-1 pl-3.5 text-xs leading-relaxed text-ink-muted">
-          {copy.detail}{" "}
-          <code className="ml-1 font-mono text-[10.5px] text-ink-subtle">
-            {trap.code}
-          </code>
+        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+          {copy.detail}
+        </p>
+        <p className="mt-1 font-mono text-[10.5px] text-ink-subtle">
+          {trap.code}
         </p>
       </div>
 
@@ -531,8 +526,6 @@ function GroupedTrapRow({
     });
   }
 
-  const groupDot = GROUP_META[items[0]?.severity ?? "warning"].dotClass;
-
   return (
     <div className="bg-surface">
       <button
@@ -542,10 +535,6 @@ function GroupedTrapRow({
         className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-recessed/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span
-            className={`size-1.5 shrink-0 rounded-full ${groupDot}`}
-            aria-hidden="true"
-          />
           <span className="text-sm font-medium text-ink">{title}</span>
           <span className="font-mono text-[11px] text-ink-muted tabular-nums">
             · {formatNumber(items.length)}{" "}
@@ -854,77 +843,31 @@ export function TrapAuditPanel({
     );
   }
 
-  const filterItems: Array<{
-    key: "all" | TrapSeverity;
-    label: string;
-    count: number;
-    dotClass?: string;
-    activeClass: string;
-  }> = [
-    {
-      key: "all",
-      label: "All",
-      count: counts.all,
-      activeClass: "border-hairline bg-recessed font-medium text-ink",
-    },
-    {
-      key: "high",
-      label: "Action required",
-      count: counts.high,
-      dotClass: "bg-danger",
-      activeClass:
-        "border-danger-border/80 bg-danger-bg/65 font-medium text-danger",
-    },
-    {
-      key: "warning",
-      label: "Attention",
-      count: counts.warning,
-      dotClass: "bg-warning",
-      activeClass:
-        "border-warning-border/80 bg-warning-bg/65 font-medium text-warning",
-    },
-    {
-      key: "info",
-      label: "Info",
-      count: counts.info,
-      dotClass: "bg-info",
-      activeClass: "border-info-border/80 bg-info-bg/65 font-medium text-info",
-    },
-  ];
-
   return (
     <div className="space-y-4">
-      {/* Unboxed flat toolbar */}
+      {/* Unboxed flat toolbar using shared compact SegmentedControl (zero dot soup) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          {filterItems.map((item) => {
-            const active = filter === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setFilter(item.key)}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  active
-                    ? item.activeClass
-                    : "border-transparent text-ink-muted hover:bg-recessed/70 hover:text-ink"
-                }`}
-              >
-                {item.dotClass && (
-                  <span
-                    className={`size-1.5 shrink-0 rounded-full ${item.dotClass}`}
-                    aria-hidden="true"
-                  />
-                )}
-                <span>{item.label}</span>
-                <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-                  {formatNumber(item.count)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl<"all" | TrapSeverity>
+          legend="Filter traps by severity"
+          variant="compact"
+          layoutId="traps-severity-filter"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: "All", count: formatNumber(counts.all) },
+            {
+              value: "high",
+              label: "Action required",
+              count: formatNumber(counts.high),
+            },
+            {
+              value: "warning",
+              label: "Attention",
+              count: formatNumber(counts.warning),
+            },
+            { value: "info", label: "Info", count: formatNumber(counts.info) },
+          ]}
+        />
 
         <div className="relative min-w-48 flex-1 sm:max-w-xs">
           <Search
@@ -960,14 +903,10 @@ export function TrapAuditPanel({
             const meta = GROUP_META[group.severity];
             return (
               <section key={group.severity} className="space-y-2">
-                <div className="flex items-center gap-2 px-0.5 text-xs font-medium text-ink">
-                  <span
-                    className={`size-2 shrink-0 rounded-full ${meta.dotClass}`}
-                    aria-hidden="true"
-                  />
-                  <span>{meta.label}</span>
-                  <span className="font-mono text-[11px] font-normal text-ink-muted tabular-nums">
-                    {formatNumber(group.rawCount)}
+                <div className="flex items-center gap-1.5 px-0.5 text-xs font-medium">
+                  <span className={meta.textClass}>{meta.label}</span>
+                  <span className="font-mono text-[11px] font-normal text-ink-subtle tabular-nums">
+                    · {formatNumber(group.rawCount)}
                   </span>
                 </div>
 
