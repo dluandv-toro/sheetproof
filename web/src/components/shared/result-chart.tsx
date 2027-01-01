@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import type { ChartKind, DetectedChartConfig } from "@/lib/chart-detect";
 import { formatNumber } from "@/lib/format";
 
@@ -158,35 +159,25 @@ export function ResultChart({
           )}
         </div>
 
-        <fieldset className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-subtle-border bg-recessed/75 p-0.5 text-[11px]">
-          <legend className="sr-only">Chart type</legend>
-          <button
-            type="button"
-            aria-pressed={kind === "bar"}
-            onClick={() => setKind("bar")}
-            className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 transition-colors ${
-              kind === "bar"
-                ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
-                : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            <BarChart3 className="size-3" aria-hidden="true" />
-            Bar
-          </button>
-          <button
-            type="button"
-            aria-pressed={kind === "line"}
-            onClick={() => setKind("line")}
-            className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 transition-colors ${
-              kind === "line"
-                ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
-                : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            <TrendingUp className="size-3" aria-hidden="true" />
-            Line
-          </button>
-        </fieldset>
+        <SegmentedControl<ChartKind>
+          legend="Chart type"
+          variant="compact"
+          size="xs"
+          value={kind}
+          onChange={setKind}
+          options={[
+            {
+              value: "bar",
+              label: "Bar",
+              icon: <BarChart3 className="size-3" aria-hidden="true" />,
+            },
+            {
+              value: "line",
+              label: "Line",
+              icon: <TrendingUp className="size-3" aria-hidden="true" />,
+            },
+          ]}
+        />
       </div>
 
       <div style={{ width: "100%", height }} className="min-w-0">

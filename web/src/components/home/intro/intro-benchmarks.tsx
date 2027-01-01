@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import {
   BEFORE_AFTER_24_COMPANION_STATS,
   BEFORE_AFTER_24_PCT_SERIES,
@@ -424,33 +425,18 @@ export function IntroBenchmarks({ introOpen }: { introOpen: boolean }) {
               </p>
             </div>
 
-            <fieldset className="inline-flex items-center rounded-lg bg-recessed p-0.5 text-[11.5px]">
-              <legend className="sr-only">Benchmark view</legend>
-              {(
-                [
-                  { key: "outcomes", label: "Outcomes" },
-                  { key: "precision", label: "Precision" },
-                  { key: "table", label: "Table" },
-                ] as const
-              ).map((opt) => {
-                const active = view === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setView(opt.key)}
-                    className={`cursor-pointer rounded-md px-3 py-1 font-medium transition-colors ${
-                      active
-                        ? "bg-surface text-ink shadow-(--shadow-pill)"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </fieldset>
+            <SegmentedControl<BenchmarkView>
+              legend="Benchmark view"
+              variant="compact"
+              layoutId="intro-benchmark-view-toggle"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "outcomes", label: "Outcomes" },
+                { value: "precision", label: "Precision" },
+                { value: "table", label: "Table" },
+              ]}
+            />
           </div>
 
           {view === "table" ? (

@@ -4,6 +4,7 @@ import { Check, Code2, Copy, FileText, Lock } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import { Button } from "@/components/ui/button";
 import {
   createHeadingIdFactory,
@@ -318,32 +319,17 @@ export function RulebookViewer({
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-hairline bg-surface px-3.5 py-2.5 text-xs shadow-(--shadow-card)">
         <div className="flex flex-wrap items-center gap-2.5">
           {hasRulebook && hasReadme && (
-            <div className="inline-flex items-center rounded-lg border border-hairline bg-recessed p-0.5">
-              <button
-                type="button"
-                aria-pressed={effectiveDoc === "rulebook"}
-                onClick={() => handleSelectDoc("rulebook")}
-                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  effectiveDoc === "rulebook"
-                    ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                Rulebook
-              </button>
-              <button
-                type="button"
-                aria-pressed={effectiveDoc === "readme"}
-                onClick={() => handleSelectDoc("readme")}
-                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  effectiveDoc === "readme"
-                    ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                Notes (README)
-              </button>
-            </div>
+            <SegmentedControl<"rulebook" | "readme">
+              legend="Document selector"
+              variant="compact"
+              layoutId="docs-doc-toggle"
+              value={effectiveDoc}
+              onChange={handleSelectDoc}
+              options={[
+                { value: "rulebook", label: "Rulebook" },
+                { value: "readme", label: "Notes (README)" },
+              ]}
+            />
           )}
 
           {effectiveDoc === "rulebook" ? (
@@ -394,38 +380,37 @@ export function RulebookViewer({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex items-center rounded-lg border border-hairline bg-recessed p-0.5 text-xs">
-            <button
-              type="button"
-              aria-pressed={viewMode === "formatted"}
-              onClick={() => setViewMode("formatted")}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                viewMode === "formatted"
-                  ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <FileText
-                className="size-3"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              Formatted
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewMode === "raw"}
-              onClick={() => setViewMode("raw")}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                viewMode === "raw"
-                  ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <Code2 className="size-3" strokeWidth={1.75} aria-hidden="true" />
-              Raw
-            </button>
-          </div>
+          <SegmentedControl<"formatted" | "raw">
+            legend="Document format"
+            variant="compact"
+            layoutId="docs-format-toggle"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              {
+                value: "formatted",
+                label: "Formatted",
+                icon: (
+                  <FileText
+                    className="size-3"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                ),
+              },
+              {
+                value: "raw",
+                label: "Raw",
+                icon: (
+                  <Code2
+                    className="size-3"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                ),
+              },
+            ]}
+          />
 
           <Button
             type="button"

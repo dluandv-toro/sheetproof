@@ -16,6 +16,7 @@ import {
   Type,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import {
   Collapsible,
   CollapsibleContent,
@@ -274,84 +275,66 @@ export function SchemaTablesPanel({
         </div>
 
         <div className="flex items-center gap-2">
-          <fieldset className="inline-flex items-center gap-1 rounded-md border border-subtle-border bg-recessed/70 p-0.5 text-xs">
-            <legend className="sr-only">Schema view</legend>
-            <button
-              type="button"
-              aria-pressed={view === "main"}
-              onClick={() => setView("main")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                view === "main"
-                  ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <span>Main tables</span>
-              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-                {formatNumber(filteredTables.length)}
-              </span>
-            </button>
+          <SegmentedControl<"main" | "excluded">
+            legend="Schema view"
+            variant="compact"
+            layoutId="schema-view-toggle"
+            value={view}
+            onChange={setView}
+            options={[
+              {
+                value: "main",
+                label: "Main tables",
+                count: formatNumber(filteredTables.length),
+              },
+              {
+                value: "excluded",
+                label: "Excluded rows",
+                count: formatNumber(filteredExcluded.length),
+                disabled: excludedEntries.length === 0,
+              },
+            ]}
+          />
 
-            <button
-              type="button"
-              aria-pressed={view === "excluded"}
-              disabled={excludedEntries.length === 0}
-              onClick={() => setView("excluded")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                view === "excluded"
-                  ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <span>Excluded rows</span>
-              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-                {formatNumber(filteredExcluded.length)}
-              </span>
-            </button>
-          </fieldset>
-
-          <fieldset
-            className="hidden items-center gap-0.5 rounded-md border border-subtle-border bg-recessed/70 p-0.5 lg:inline-flex"
+          <SegmentedControl<"grid" | "list">
+            legend="Schema column layout"
+            variant="compact"
+            layoutId="schema-layout-toggle"
+            value={layout}
+            onChange={handleLayoutChange}
             disabled={view === "excluded"}
-          >
-            <legend className="sr-only">Schema column layout</legend>
-            <button
-              type="button"
-              aria-pressed={layout === "grid"}
-              aria-label="Two-column grid view"
-              title="2-column grid"
-              onClick={() => handleLayoutChange("grid")}
-              className={`inline-flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                layout === "grid"
-                  ? "bg-surface text-ink shadow-(--shadow-pill)"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <LayoutGrid
-                className="size-3.5"
-                strokeWidth={1.7}
-                aria-hidden="true"
-              />
-            </button>
-            <button
-              type="button"
-              aria-pressed={layout === "list"}
-              aria-label="Single-column list view"
-              title="1-column list"
-              onClick={() => handleLayoutChange("list")}
-              className={`inline-flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                layout === "list"
-                  ? "bg-surface text-ink shadow-(--shadow-pill)"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <Rows3
-                className="size-3.5"
-                strokeWidth={1.7}
-                aria-hidden="true"
-              />
-            </button>
-          </fieldset>
+            className="hidden lg:inline-flex"
+            options={[
+              {
+                value: "grid",
+                label: "Grid",
+                ariaLabel: "Two-column grid view",
+                title: "2-column grid",
+                hideLabel: true,
+                icon: (
+                  <LayoutGrid
+                    className="size-3.5"
+                    strokeWidth={1.7}
+                    aria-hidden="true"
+                  />
+                ),
+              },
+              {
+                value: "list",
+                label: "List",
+                ariaLabel: "Single-column list view",
+                title: "1-column list",
+                hideLabel: true,
+                icon: (
+                  <Rows3
+                    className="size-3.5"
+                    strokeWidth={1.7}
+                    aria-hidden="true"
+                  />
+                ),
+              },
+            ]}
+          />
         </div>
       </div>
 

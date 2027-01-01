@@ -42,6 +42,7 @@ import {
 } from "@/components/ask/dictate-button";
 import { HomeAmbientBackdrop } from "@/components/home/home-ambient-backdrop";
 import { useWorkspaceShell } from "@/components/layout/workspace-shell";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import { WorkspaceSwitcherDropdown } from "@/components/shared/workspace-switcher";
 
 const loadHomeIntroScene = () =>
@@ -56,7 +57,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { EDITORIAL_SPRING, fadeUpItem, staggerContainer } from "@/lib/motion";
+import { fadeUpItem, staggerContainer } from "@/lib/motion";
 import { useDefaultAskMode } from "@/lib/preferences";
 import { queryKeys, useWorkspaceDetailQuery } from "@/lib/queries";
 import {
@@ -704,40 +705,21 @@ export function WorkspaceHome() {
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">
-                        <fieldset className="inline-flex items-center rounded-full border border-subtle-border bg-recessed/75 p-0.5 text-xs">
-                          <legend className="sr-only">Inference mode</legend>
-                          {(["fast", "thorough"] as const).map((m) => {
-                            const active = mode === m;
-                            return (
-                              <button
-                                key={m}
-                                type="button"
-                                aria-pressed={active}
-                                onClick={() => {
-                                  userChangedModeRef.current = true;
-                                  setMode(m);
-                                }}
-                                className={`relative cursor-pointer rounded-full px-3 py-0.5 font-medium whitespace-nowrap transition-colors ${
-                                  active
-                                    ? "text-ink"
-                                    : "text-ink-muted hover:text-ink"
-                                }`}
-                              >
-                                {active && (
-                                  <motion.span
-                                    layoutId="home-mode-pill"
-                                    transition={EDITORIAL_SPRING}
-                                    aria-hidden="true"
-                                    className="absolute inset-0 rounded-full bg-surface shadow-(--shadow-pill)"
-                                  />
-                                )}
-                                <span className="relative z-10">
-                                  {m === "fast" ? "Fast" : "Deep"}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </fieldset>
+                        <SegmentedControl<InferenceMode>
+                          legend="Inference mode"
+                          variant="pill"
+                          size="xs"
+                          layoutId="home-mode-pill"
+                          value={mode}
+                          onChange={(next) => {
+                            userChangedModeRef.current = true;
+                            setMode(next);
+                          }}
+                          options={[
+                            { value: "fast", label: "Fast" },
+                            { value: "thorough", label: "Deep" },
+                          ]}
+                        />
 
                         <DictateMicTrigger
                           dictate={dictate}

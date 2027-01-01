@@ -34,7 +34,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ApiError } from "@/lib/api";
 import { computeColumnQuickStats, detectResultChart } from "@/lib/chart-detect";
-import { formatDurationMs, formatNumber } from "@/lib/format";
+import {
+  formatDurationMs,
+  formatGuard2Detail,
+  formatNumber,
+} from "@/lib/format";
 import type { SqlPlaygroundResult } from "@/lib/types";
 
 const SqlEditor = lazy(() =>
@@ -438,7 +442,7 @@ export function SqlPlayground({
                 Blocked by read-only sandbox (Guard 2 · HTTP 400)
               </p>
               <p className="font-mono text-[11px] text-danger/90">
-                {result.detail}
+                {formatGuard2Detail(result.detail)}
               </p>
             </div>
           </div>

@@ -115,7 +115,7 @@ export function RenameWorkspaceDialog({
                 disabled={saving}
                 autoFocus
                 placeholder="e.g. Q2 Retail Ledger"
-                className="h-9 w-full rounded-lg border border-transparent bg-recessed/75 px-3 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-hairline focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
+                className="h-9 w-full rounded-lg border border-hairline bg-surface-subtle px-3 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-brand-accent/60 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
               />
               {workspace && (
                 <p className="font-mono text-[11px] text-ink-muted">

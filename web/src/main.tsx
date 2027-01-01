@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { AdapterProvider } from "@/adapters/context";
 import { MotionProvider } from "@/components/layout/motion-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ApiError } from "@/lib/api";
 import {
   createTelemetryBeforeSend,
   shouldEnableTelemetry,
@@ -18,7 +19,17 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 15_000,
-      retry: 1,
+      retry: (failureCount, error) => {
+        if (
+          error instanceof ApiError &&
+          error.status >= 400 &&
+          error.status < 500
+        ) {
+          return false;
+        }
+        return failureCount < 1;
+      },
+      retryDelay: 450,
       refetchOnWindowFocus: false,
     },
   },

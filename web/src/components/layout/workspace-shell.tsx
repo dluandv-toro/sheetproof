@@ -21,7 +21,7 @@ import {
   useEffect,
   useState,
 } from "react";
-import { useExecutionAdapter } from "@/adapters/context";
+import { useExecutionAdapter, useExecutionMode } from "@/adapters/context";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { SettingsDialog } from "@/components/layout/settings-dialog";
 import { SheetProofLogo } from "@/components/layout/sheetproof-logo";
@@ -160,6 +160,7 @@ function SidebarList({
   onRefresh: () => void;
 }) {
   const adapter = useExecutionAdapter();
+  const { setMode: setEngineMode } = useExecutionMode();
   const isBrowserMode = adapter.mode === "browser";
   const statusDotClass = isBrowserMode
     ? "bg-verified"
@@ -281,7 +282,7 @@ function SidebarList({
               />
               Search
             </span>
-            <kbd className="rounded border border-subtle-border bg-recessed/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-ink-subtle">
+            <kbd className="hidden rounded border border-subtle-border bg-recessed/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-ink-subtle lg:inline">
               ⌘K
             </kbd>
           </button>
@@ -427,9 +428,21 @@ function SidebarList({
         )}
 
         {!collapsed && error && (
-          <p className="mx-1 rounded-md border border-danger-border bg-danger-bg px-2.5 py-2 text-xs text-danger">
-            {error}
-          </p>
+          <div className="mx-1 space-y-2 rounded-lg border border-danger-border bg-danger-bg px-2.5 py-2 text-xs text-danger">
+            <p>{error}</p>
+            {!isBrowserMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectNavigate?.();
+                  setEngineMode("browser");
+                }}
+                className="inline-flex cursor-pointer items-center rounded-full border border-danger-border bg-surface px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-recessed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Switch to Browser Wasm
+              </button>
+            )}
+          </div>
         )}
 
         {!collapsed && !loading && !error && workspaces.length === 0 && (
@@ -1090,7 +1103,7 @@ export function WorkspaceShell({
             showCloseButton={true}
             className="top-0 left-0 flex h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-r border-hairline bg-sidebar p-0 sm:max-w-xs dark:ring-1 dark:ring-white/6"
           >
-            <DialogHeader className="shrink-0 border-b border-subtle-border px-4 py-3">
+            <DialogHeader className="flex h-12 shrink-0 justify-center border-b border-subtle-border px-4">
               <DialogTitle className="flex items-center gap-2 font-serif text-[16px] font-medium text-ink">
                 <SheetProofLogo className="size-4.5 shrink-0" />
                 SheetProof

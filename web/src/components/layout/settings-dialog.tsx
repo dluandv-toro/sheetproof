@@ -16,6 +16,7 @@ import {
   PythonIcon,
 } from "@/components/shared/brand-icons";
 import { InfoHint } from "@/components/shared/info-hint";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import {
   Dialog,
   DialogContent,
@@ -74,24 +75,6 @@ export function SettingsDialog({
     setDraftKey(byok.config.apiKey);
     setSavedToast(false);
   }, [byok.config, open]);
-
-  const themeOptions: Array<{
-    value: ThemePreference;
-    label: string;
-    Icon: typeof Sun;
-  }> = [
-    { value: "light", label: "Light", Icon: Sun },
-    { value: "dark", label: "Dark", Icon: Moon },
-    { value: "system", label: "System", Icon: Monitor },
-  ];
-
-  const modeOptions: Array<{
-    value: InferenceMode;
-    label: string;
-  }> = [
-    { value: "fast", label: "Fast" },
-    { value: "thorough", label: "Deep" },
-  ];
 
   const isBrowser = engineMode === "browser";
   const isHealthy = isBrowser || Boolean(health?.llm_configured);
@@ -170,7 +153,7 @@ export function SettingsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg gap-0 overflow-hidden border-hairline p-0 sm:max-w-lg dark:ring-1 dark:ring-white/6">
-        <DialogHeader className="border-b border-subtle-border bg-popover px-5 py-4">
+        <DialogHeader className="border-b border-subtle-border px-5 py-3.5">
           <DialogTitle className="font-serif text-lg font-medium tracking-[-0.015em] text-ink">
             Settings
           </DialogTitle>
@@ -179,44 +162,61 @@ export function SettingsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="chat-scrollbar max-h-[70vh] space-y-4 overflow-y-auto bg-surface-subtle/85 px-5 py-4 dark:bg-canvas/70">
-          {/* Section 1: Preferences */}
-          <section aria-label="Preferences">
-            <p className="mb-1.5 px-0.5 font-mono text-[10px] font-medium tracking-wider text-ink-subtle uppercase">
+        {/* Flat SheetProof bg-popover body (no inverted surface or box-in-box nesting) */}
+        <div className="chat-scrollbar max-h-[70vh] divide-y divide-subtle-border overflow-y-auto px-5 pb-2">
+          {/* Preferences */}
+          <div className="pt-3 pb-1">
+            <p className="mb-1 font-mono text-[10px] font-medium tracking-wider text-ink-subtle uppercase">
               Preferences
             </p>
-            <div className="divide-y divide-subtle-border overflow-hidden rounded-xl border border-hairline bg-surface shadow-(--shadow-card)">
-              <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <div className="divide-y divide-subtle-border/70">
+              <div className="flex items-center justify-between gap-4 py-2.5">
                 <span className="text-xs font-medium text-ink">Appearance</span>
-                <fieldset className="inline-flex items-center gap-0.5 rounded-lg border border-subtle-border bg-recessed/80 p-0.5">
-                  <legend className="sr-only">Theme preference</legend>
-                  {themeOptions.map(({ value, label, Icon }) => {
-                    const active = preference === value;
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setPreference(value)}
-                        className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                          active
-                            ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
-                            : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        <Icon
+                <SegmentedControl<ThemePreference>
+                  legend="Theme preference"
+                  variant="pill"
+                  layoutId="settings-theme-pill"
+                  value={preference}
+                  onChange={setPreference}
+                  options={[
+                    {
+                      value: "light",
+                      label: "Light",
+                      icon: (
+                        <Sun
                           className="size-3 shrink-0"
                           strokeWidth={1.75}
                           aria-hidden="true"
                         />
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
-                </fieldset>
+                      ),
+                    },
+                    {
+                      value: "dark",
+                      label: "Dark",
+                      icon: (
+                        <Moon
+                          className="size-3 shrink-0"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      ),
+                    },
+                    {
+                      value: "system",
+                      label: "System",
+                      icon: (
+                        <Monitor
+                          className="size-3 shrink-0"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      ),
+                    },
+                  ]}
+                />
               </div>
 
-              <div className="flex items-center justify-between gap-4 px-4 py-3">
+              <div className="flex items-center justify-between gap-4 py-2.5">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-medium text-ink">
                     Default Ask mode
@@ -226,38 +226,28 @@ export function SettingsDialog({
                     text="Fast runs Wave 1 (2 streams) + Wave 2 (+2 on split), capped at 4–6 LLM calls / 90s (Guard 1). Deep runs thorough voting."
                   />
                 </div>
-                <fieldset className="inline-flex items-center gap-0.5 rounded-lg border border-subtle-border bg-recessed/80 p-0.5">
-                  <legend className="sr-only">Default ask mode</legend>
-                  {modeOptions.map((opt) => {
-                    const active = defaultMode === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setDefaultMode(opt.value)}
-                        className={`inline-flex cursor-pointer items-center justify-center rounded-md px-3 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                          active
-                            ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
-                            : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </fieldset>
+                <SegmentedControl<InferenceMode>
+                  legend="Default ask mode"
+                  variant="pill"
+                  layoutId="settings-ask-mode-pill"
+                  value={defaultMode}
+                  onChange={setDefaultMode}
+                  options={[
+                    { value: "fast", label: "Fast" },
+                    { value: "thorough", label: "Deep" },
+                  ]}
+                />
               </div>
             </div>
-          </section>
+          </div>
 
-          {/* Section 2: Engine & Credentials */}
-          <section aria-label="Engine and credentials">
-            <p className="mb-1.5 px-0.5 font-mono text-[10px] font-medium tracking-wider text-ink-subtle uppercase">
+          {/* Engine & Credentials */}
+          <div className="pt-3.5 pb-1">
+            <p className="mb-1 font-mono text-[10px] font-medium tracking-wider text-ink-subtle uppercase">
               Engine &amp; Credentials
             </p>
-            <div className="divide-y divide-subtle-border overflow-hidden rounded-xl border border-hairline bg-surface shadow-(--shadow-card)">
-              <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <div className="divide-y divide-subtle-border/70">
+              <div className="flex items-center justify-between gap-4 py-2.5">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-medium text-ink">
                     Execution engine
@@ -267,38 +257,29 @@ export function SettingsDialog({
                     text="Server runs FastAPI + DuckDB 2.0 + SQLite. Browser Wasm runs DuckDB-Wasm + OPFS locally with zero backend required."
                   />
                 </div>
-                <fieldset className="inline-flex items-center gap-0.5 rounded-lg border border-subtle-border bg-recessed/80 p-0.5">
-                  <legend className="sr-only">Execution engine</legend>
-                  {(["server", "browser"] as const).map((m) => {
-                    const active = engineMode === m;
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => void handleSelectEngine(m)}
-                        className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                          active
-                            ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
-                            : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        {m === "server" ? (
-                          <PythonIcon className="size-3 shrink-0" />
-                        ) : (
-                          <DuckDbIcon className="size-3 shrink-0" />
-                        )}
-                        <span>
-                          {m === "server" ? "Server" : "Browser Wasm"}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </fieldset>
+                <SegmentedControl<ExecutionMode>
+                  legend="Execution engine"
+                  variant="pill"
+                  layoutId="settings-engine-pill"
+                  value={engineMode}
+                  onChange={(next) => void handleSelectEngine(next)}
+                  options={[
+                    {
+                      value: "server",
+                      label: "Server",
+                      icon: <PythonIcon className="size-3 shrink-0" />,
+                    },
+                    {
+                      value: "browser",
+                      label: "Browser Wasm",
+                      icon: <DuckDbIcon className="size-3 shrink-0" />,
+                    },
+                  ]}
+                />
               </div>
 
               {isBrowser && (
-                <div className="space-y-2.5 px-4 py-3">
+                <div className="space-y-2.5 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-medium text-ink">
@@ -309,32 +290,31 @@ export function SettingsDialog({
                         text="Your API key stays in this tab's sessionStorage (cleared when the tab closes) and provider/model settings stay in localStorage. Questions, table schema/sample labels, and up to 3 recent follow-up turns (including short answer summaries) are sent directly to your chosen provider; raw spreadsheet rows stay local in DuckDB-Wasm."
                       />
                     </div>
-                    <fieldset className="inline-flex items-center gap-0.5 rounded-lg border border-subtle-border bg-recessed/80 p-0.5">
-                      <legend className="sr-only">LLM provider preset</legend>
-                      {(["gemini", "openrouter", "custom"] as const).map(
-                        (p) => {
-                          const active = draftPreset === p;
-                          return (
-                            <button
-                              key={p}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => handleSelectPreset(p)}
-                              className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors ${
-                                active
-                                  ? "bg-surface font-medium text-ink shadow-(--shadow-pill) dark:ring-1 dark:ring-white/6"
-                                  : "text-ink-muted hover:text-ink"
-                              }`}
-                            >
-                              {p === "gemini" && (
-                                <GeminiMarkIcon className="size-2.5 shrink-0" />
-                              )}
-                              <span>{BYOK_PRESETS[p].label}</span>
-                            </button>
-                          );
+                    <SegmentedControl<ByokPreset>
+                      legend="LLM provider preset"
+                      variant="pill"
+                      size="xs"
+                      layoutId="settings-byok-preset-pill"
+                      value={draftPreset}
+                      onChange={handleSelectPreset}
+                      options={[
+                        {
+                          value: "gemini",
+                          label: BYOK_PRESETS.gemini.label,
+                          icon: (
+                            <GeminiMarkIcon className="size-2.5 shrink-0" />
+                          ),
                         },
-                      )}
-                    </fieldset>
+                        {
+                          value: "openrouter",
+                          label: BYOK_PRESETS.openrouter.label,
+                        },
+                        {
+                          value: "custom",
+                          label: BYOK_PRESETS.custom.label,
+                        },
+                      ]}
+                    />
                   </div>
 
                   {draftPreset === "custom" && (
@@ -347,7 +327,7 @@ export function SettingsDialog({
                       }}
                       placeholder="https://api.openai.com/v1"
                       aria-label="Custom OpenAI-compatible base URL"
-                      className="h-8 rounded-lg border-subtle-border bg-recessed/65 font-mono text-xs focus:border-hairline focus:bg-surface"
+                      className="h-8 rounded-lg border-hairline bg-surface-subtle font-mono text-xs focus:border-brand-accent/60 focus:bg-surface"
                     />
                   )}
 
@@ -360,7 +340,7 @@ export function SettingsDialog({
                     }}
                     placeholder="Model name"
                     aria-label="BYOK model name"
-                    className="h-8 rounded-lg border-subtle-border bg-recessed/65 font-mono text-xs focus:border-hairline focus:bg-surface"
+                    className="h-8 rounded-lg border-hairline bg-surface-subtle font-mono text-xs focus:border-brand-accent/60 focus:bg-surface"
                   />
 
                   <div className="flex items-center gap-1.5">
@@ -374,7 +354,7 @@ export function SettingsDialog({
                         }}
                         placeholder="Paste your API key (optional)"
                         aria-label="BYOK API key"
-                        className="h-8 rounded-lg border-subtle-border bg-recessed/65 pr-8 font-mono text-xs focus:border-hairline focus:bg-surface"
+                        className="h-8 rounded-lg border-hairline bg-surface-subtle pr-8 font-mono text-xs focus:border-brand-accent/60 focus:bg-surface"
                       />
                       <button
                         type="button"
@@ -392,7 +372,7 @@ export function SettingsDialog({
                     <button
                       type="button"
                       onClick={handleSaveByok}
-                      className="h-8 shrink-0 cursor-pointer rounded-md bg-cta px-3 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90"
+                      className="h-8 shrink-0 cursor-pointer rounded-full bg-cta px-3.5 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {savedToast ? "Saved" : "Save"}
                     </button>
@@ -400,7 +380,7 @@ export function SettingsDialog({
                       <button
                         type="button"
                         onClick={handleClearByokKey}
-                        className="h-8 shrink-0 cursor-pointer rounded-md border border-hairline px-2.5 text-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink"
+                        className="h-8 shrink-0 cursor-pointer rounded-full border border-hairline bg-surface px-3 text-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         Clear
                       </button>
@@ -409,15 +389,15 @@ export function SettingsDialog({
                 </div>
               )}
             </div>
-          </section>
+          </div>
 
-          {/* Section 3: Runtime */}
-          <section aria-label="Runtime">
-            <p className="mb-1.5 px-0.5 font-mono text-[10px] font-medium tracking-wider text-ink-subtle uppercase">
+          {/* Runtime */}
+          <div className="pt-3.5 pb-1">
+            <p className="mb-1 font-mono text-[10px] font-medium tracking-wider text-ink-subtle uppercase">
               Runtime
             </p>
-            <div className="divide-y divide-subtle-border overflow-hidden rounded-xl border border-hairline bg-surface shadow-(--shadow-card)">
-              <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <div className="divide-y divide-subtle-border/70">
+              <div className="flex items-center justify-between gap-4 py-2.5">
                 <span className="text-xs font-medium text-ink">Status</span>
                 <div className="flex items-center gap-1.5">
                   <span
@@ -444,7 +424,7 @@ export function SettingsDialog({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-4 px-4 py-3">
+              <div className="flex items-center justify-between gap-4 py-2.5">
                 <span className="text-xs font-medium text-ink">Model</span>
                 <span className="max-w-56 truncate rounded-md border border-subtle-border bg-recessed/70 px-2 py-0.5 font-mono text-xs text-ink">
                   {isBrowser
@@ -455,7 +435,7 @@ export function SettingsDialog({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-4 px-4 py-3">
+              <div className="flex items-center justify-between gap-4 py-2.5">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-medium text-ink">
                     SQL engine
@@ -475,21 +455,21 @@ export function SettingsDialog({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-4 px-4 py-3">
+              <div className="flex items-center justify-between gap-4 py-2.5">
                 <span className="text-xs font-medium text-ink">Workspaces</span>
                 <span className="font-mono text-xs text-ink-muted tabular-nums">
                   {formatNumber(workspacesCount)} active
                 </span>
               </div>
             </div>
-          </section>
+          </div>
         </div>
 
-        <div className="flex items-center justify-end border-t border-subtle-border bg-surface px-5 py-3">
+        <div className="flex items-center justify-end border-t border-subtle-border bg-surface-subtle px-5 py-3">
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-lg bg-cta px-4 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full bg-cta px-4 text-xs font-medium text-cta-fg transition-colors hover:bg-cta/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Done
           </button>

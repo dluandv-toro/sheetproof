@@ -40,6 +40,7 @@ import { ProofInspector } from "@/components/ask/proof-inspector";
 import { useWorkspaceShell } from "@/components/layout/workspace-shell";
 import { WorkspaceTopbar } from "@/components/layout/workspace-topbar";
 import { PanelToggleIcon } from "@/components/shared/panel-toggle-icon";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import { ResponseStatusBadge } from "@/components/shared/status-badge";
 import { WorkspaceSwitcherDropdown } from "@/components/shared/workspace-switcher";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -1617,19 +1618,22 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
                   </Tooltip>
 
                   <PopoverContent side="top" align="start" sideOffset={8}>
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       <label
                         htmlFor={`${baseId}-${idSuffix}-date`}
                         className="block text-xs font-medium text-ink"
                       >
-                        As-of date (<code>as_of_date</code>)
+                        As-of date
                       </label>
+                      <p className="text-[11px] leading-snug text-ink-muted">
+                        Anchors relative dates like &ldquo;last month&rdquo;.
+                      </p>
                       <input
                         id={`${baseId}-${idSuffix}-date`}
                         type="date"
                         value={asOfDate}
                         onChange={(e) => setAsOfDate(e.target.value)}
-                        className="h-8 w-full rounded-md border border-hairline bg-surface-subtle px-2 font-mono text-xs text-ink focus:border-brand-accent focus:outline-none"
+                        className="h-8 w-full rounded-lg border border-hairline bg-surface-subtle px-2.5 font-mono text-xs text-ink transition-colors focus:border-brand-accent/60 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
                       />
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         {latestDate ? (
@@ -1659,38 +1663,21 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                <fieldset className="inline-flex items-center rounded-full border border-subtle-border bg-recessed/75 p-0.5 text-xs">
-                  <legend className="sr-only">Inference mode</legend>
-                  {(["fast", "thorough"] as const).map((m) => {
-                    const active = mode === m;
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => {
-                          userChangedModeRef.current = true;
-                          setMode(m);
-                        }}
-                        className={`relative cursor-pointer rounded-full px-2.5 py-0.5 font-medium whitespace-nowrap transition-colors ${
-                          active ? "text-ink" : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId={`ask-mode-pill-${idSuffix}`}
-                            transition={EDITORIAL_SPRING}
-                            aria-hidden="true"
-                            className="absolute inset-0 rounded-full bg-surface shadow-(--shadow-pill)"
-                          />
-                        )}
-                        <span className="relative z-10">
-                          {m === "fast" ? "Fast" : "Deep"}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </fieldset>
+                <SegmentedControl<InferenceMode>
+                  legend="Inference mode"
+                  variant="pill"
+                  size="xs"
+                  layoutId={`ask-mode-pill-${idSuffix}`}
+                  value={mode}
+                  onChange={(next) => {
+                    userChangedModeRef.current = true;
+                    setMode(next);
+                  }}
+                  options={[
+                    { value: "fast", label: "Fast" },
+                    { value: "thorough", label: "Deep" },
+                  ]}
+                />
 
                 <DictateMicTrigger
                   dictate={dictate}
@@ -1894,17 +1881,33 @@ export function QaWorkbench({ workspaceId }: { workspaceId: string }) {
           >
             <TabsTrigger
               value="chat"
-              className="cursor-pointer gap-1.5 rounded-none py-2.5 text-xs font-medium text-ink-muted data-active:text-ink after:bottom-0"
+              className="relative cursor-pointer gap-1.5 rounded-none border-0 py-2.5 text-xs font-medium text-ink-muted data-active:text-ink after:hidden"
             >
               <MessageSquareText className="size-3.5" aria-hidden="true" />
-              Chat
+              <span>Chat</span>
+              {mobilePane === "chat" && (
+                <motion.span
+                  layoutId="mobile-ask-tab-underline"
+                  transition={EDITORIAL_SPRING}
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
+                />
+              )}
             </TabsTrigger>
             <TabsTrigger
               value="inspector"
-              className="cursor-pointer gap-1.5 rounded-none py-2.5 text-xs font-medium text-ink-muted data-active:text-ink after:bottom-0"
+              className="relative cursor-pointer gap-1.5 rounded-none border-0 py-2.5 text-xs font-medium text-ink-muted data-active:text-ink after:hidden"
             >
               <Scale className="size-3.5" aria-hidden="true" />
-              Proof
+              <span>Proof</span>
+              {mobilePane === "inspector" && (
+                <motion.span
+                  layoutId="mobile-ask-tab-underline"
+                  transition={EDITORIAL_SPRING}
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-accent"
+                />
+              )}
             </TabsTrigger>
           </TabsList>
           <TabsContent

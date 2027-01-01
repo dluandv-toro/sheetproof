@@ -18,6 +18,7 @@ import {
 import { motion } from "motion/react";
 import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { EvidenceTable } from "@/components/shared/evidence-table";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import { SqlHighlight } from "@/components/shared/sql-highlight";
 import {
   ResponseStatusBadge,
@@ -317,35 +318,26 @@ function UnifiedProofCell({
       <div className="border-t border-hairline">
         {chartConfig && (
           <div className="flex items-center justify-end border-b border-subtle-border bg-surface-subtle/60 px-3 py-1.5">
-            <fieldset className="inline-flex items-center gap-0.5 rounded-md border border-subtle-border bg-recessed/75 p-0.5 text-[11px]">
-              <legend className="sr-only">Proof view</legend>
-              <button
-                type="button"
-                aria-pressed={viewMode === "table"}
-                onClick={() => setViewMode("table")}
-                className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 transition-colors ${
-                  viewMode === "table"
-                    ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                <Table2 className="size-3" aria-hidden="true" />
-                Table
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === "chart"}
-                onClick={() => setViewMode("chart")}
-                className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 transition-colors ${
-                  viewMode === "chart"
-                    ? "bg-surface font-medium text-ink shadow-(--shadow-pill)"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                <BarChart3 className="size-3" aria-hidden="true" />
-                Chart
-              </button>
-            </fieldset>
+            <SegmentedControl<"table" | "chart">
+              legend="Proof view"
+              variant="compact"
+              size="xs"
+              layoutId="proof-evidence-view-toggle"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                {
+                  value: "table",
+                  label: "Table",
+                  icon: <Table2 className="size-3" aria-hidden="true" />,
+                },
+                {
+                  value: "chart",
+                  label: "Chart",
+                  icon: <BarChart3 className="size-3" aria-hidden="true" />,
+                },
+              ]}
+            />
           </div>
         )}
         {chartConfig && viewMode === "chart" ? (
